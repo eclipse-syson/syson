@@ -20,6 +20,7 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 import org.eclipse.syson.application.services.SysONResourceService;
 import org.eclipse.syson.services.ContextualFeatureChain;
+import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureDirectionKind;
 import org.eclipse.syson.sysml.SysmlFactory;
@@ -91,17 +92,21 @@ public class TreeQuerySelectionDialogFeatureChainTest {
         assertThat(this.service.getFeatureChainSelectionDialogElements(context)).containsExactly(new ContextualFeatureChain(context, List.of(projectAttribute)));
     }
 
+    /**
+     * Collects inherited directed usages, a directionless parameter and a generic KerML feature, checking that only
+     * chains ending in usages are offered while parameter validity remains deferred to confirmation.
+     */
     @Test
-    @DisplayName("GIVEN features requiring later validation, WHEN collecting selectable chains, THEN directed attributes, parameters and generic features are included")
-    public void leavesUnsupportedFeatureValidationToTheRedefinitionService() {
+    @DisplayName("GIVEN an directionless parameter and a generic KerML feature owning a Usage, WHEN collecting selectable chains, THEN only chains ending in usages are offered including directionless parameters")
+    public void includesUsagesAndDefersParameterValidityToConfirmation() {
+        // GIVEN inherited usages including a directionless parameter and a generic KerML feature with a usage child
         // SysML/KerML sketch with illustrative names for the unnamed fixture elements:
         // part def Definition {
         //     in attribute directed;
         //     attribute parameter; // Attached through ParameterMembership in this fixture.
-        //     feature feature; // Generic KerML Feature, rather than a SysML Usage.
+        //     feature feature { attribute nested; } // Generic KerML Feature containing a SysML Usage.
         // }
         // part context : Definition;
-        // This deliberately mixed fixture tests collection without redefinition validation.
         var definition = SysmlFactory.eINSTANCE.createPartDefinition();
         var context = SysmlFactory.eINSTANCE.createPartUsage();
         this.addType(context, definition);
@@ -114,9 +119,15 @@ public class TreeQuerySelectionDialogFeatureChainTest {
         parameterMembership.getOwnedRelatedElement().add(parameter);
         var feature = SysmlFactory.eINSTANCE.createFeature();
         this.addFeature(definition, feature);
+        AttributeUsage nested = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(feature, nested);
 
-        assertThat(this.service.getFeatureChainSelectionDialogElements(context))
-                .containsExactly(new ContextualFeatureChain(context, List.of(directed)), new ContextualFeatureChain(context, List.of(parameter)), new ContextualFeatureChain(context, List.of(feature)));
+        // WHEN the dialog collects selectable chains
+        List<ContextualFeatureChain> chains = this.service.getFeatureChainSelectionDialogElements(context);
+
+        // THEN usage terminals are offered even without a parameter direction or when reached through a generic feature
+        assertThat(chains).containsExactly(new ContextualFeatureChain(context, List.of(directed)), new ContextualFeatureChain(context, List.of(parameter)),
+                new ContextualFeatureChain(context, List.of(feature, nested)));
     }
 
     @Test
