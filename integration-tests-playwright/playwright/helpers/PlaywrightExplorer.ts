@@ -47,7 +47,7 @@ export class PlaywrightExplorer {
     await this.explorerLocator.getByTestId(`${treeItemLabel}-more`).click();
     const contextMenu = this.page.getByTestId('Palette');
     await expect(contextMenu).toBeVisible();
-    await contextMenu.getByTestId('new-representation').click();
+    await contextMenu.getByTestId('palette-tool-section').getByTestId('new-representation').click();
 
     const dialog = this.page.locator('[aria-labelledby="dialog-title"]');
     await expect(dialog).toBeVisible();
@@ -69,13 +69,20 @@ export class PlaywrightExplorer {
   }
 
   async expand(treeItemLabel: string) {
-    await this.explorerLocator.locator(`[data-treeitemlabel="${treeItemLabel}"]`).dblclick();
+    const matchingItem = this.explorerLocator.locator(`[data-treeitemlabel="${treeItemLabel}"]`);
+    await matchingItem.waitFor();
+    const treeItemId = await matchingItem.getAttribute('data-treeitemid');
+    expect(treeItemId).toBeTruthy();
+    const item = this.explorerLocator.locator(`[data-treeitemid="${treeItemId}"]`);
+    if ((await item.getAttribute('data-expanded')) !== 'true') {
+      await item.locator('..').getByTestId(`${treeItemLabel}-toggle`).click();
+    }
+    await expect(item).toHaveAttribute('data-expanded', 'true');
   }
 
   async expandAll(treeItemLabel: string) {
     await this.explorerLocator.getByTestId(`${treeItemLabel}-more`).click();
-    await this.page.getByTestId('expand-all').isVisible();
-    await this.page.getByTestId('expand-all').click();
+    await this.page.getByTestId('palette-tool-section').getByTestId('expand-all').click();
   }
 
   async collapseAll(treeItemLabel: string) {
@@ -118,12 +125,16 @@ export class PlaywrightExplorer {
     await expect(this.page.getByTestId(submitButton)).toBeAttached();
     await expect(this.page.getByTestId(submitButton)).toBeDisabled();
 
-    await this.page.getByTestId(textarea).click({ force: true });
-    await this.page.getByTestId(textarea).type(textualContent);
+    await this.page.getByTestId(textarea).locator('textarea:visible').fill(textualContent);
     await expect(this.page.getByTestId(submitButton)).toBeEnabled();
     await this.page.getByTestId(submitButton).click();
 
     await expect(this.page.getByTestId(submitButton)).toBeDisabled();
+    await expect(
+      this.page
+        .getByTestId('insert-textual-sysmlv2-modal')
+        .getByText(/The new object has been (successfully|partially) created/)
+    ).toBeVisible({ timeout: 30_000 });
 
     await this.page.getByTestId(closeButton).click();
   }

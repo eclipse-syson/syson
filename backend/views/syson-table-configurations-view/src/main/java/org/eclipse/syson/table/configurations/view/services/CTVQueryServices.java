@@ -53,9 +53,10 @@ public class CTVQueryServices {
 
     /**
      * Collects configurable attributes and variations, including their shorthand redefinitions. Local attribute
-     * redefinitions that assign their own fixed value remain visible even when {@link #isConfigurableFeature(Feature)}
-     * returns {@code false}. Attributes with inherited fixed values and ordinary parts are excluded without pruning
-     * their descendants.
+     * declarations and redefinitions that assign their own fixed value remain visible on fully local paths even when
+     * {@link #isConfigurableFeature(Feature)} returns {@code false}, including enumeration values.
+     * Inherited fixed values and ordinary parts are excluded
+     * without pruning their descendants.
      *
      * @param type
      *            the context from which feature chains are accessed
@@ -69,7 +70,7 @@ public class CTVQueryServices {
                     if (this.isConfigurableFeature(feature)) {
                         return true;
                     }
-                    return this.isAttribute(feature) && !feature.getOwnedRedefinition().isEmpty()
+                    return this.isAttribute(feature)
                             && this.metamodelQueryElementService.getValueExpression(feature).isPresent()
                             && !requiresRedefinition.test(context, chain);
                 }, new CTVFeatureMembershipOrder()::order).compute()
@@ -150,9 +151,9 @@ public class CTVQueryServices {
 
     /**
      * Pages through the configurable feature chains in declaration order, keeping the positions of redefined
-     * features, after filtering their labels. If the cursor row is absent from the filtered results, returns the first page.
-     * Local attribute redefinitions that assign their own fixed value remain visible. Excluding a row does not prune
-     * its descendants.
+     * features, after filtering their labels. A cursor can follow a local redefinition. If the resolved cursor
+     * row is absent from the filtered results, returns the first page.
+     * Attributes with their own fixed values remain visible on fully local paths. Excluding a row does not prune its descendants.
      *
      * @param type
      *            the context from which feature chains are accessed
@@ -174,11 +175,26 @@ public class CTVQueryServices {
                     .toList();
         }
         List<Object> rows = new ArrayList<>(featureChains);
-        Object currentCursor = cursor;
-        if (cursor != null && !rows.contains(cursor)) {
+        Object currentCursor = null;
+        if (cursor instanceof ContextualFeatureChain chain && chain.context() == type) {
+            currentCursor = this.resolveEffectiveChain(chain).orElse(null);
+        }
+        if (currentCursor != null && !rows.contains(currentCursor)) {
             currentCursor = null;
         }
         return this.cursorBasedNavigationServices.toPaginatedData(rows, currentCursor, direction, size);
+    }
+
+    /**
+     * Checks whether the last feature of a contextual chain has an expression defined locally.
+     * Inherited expressions are ignored, including when a local redefinition exists without an expression of its own.
+     *
+     * @param chain
+     *            the feature chain resolved relative to its configuration context
+     * @return {@code true} if the last local feature owns a value expression
+     */
+    public boolean hasLocalExpression(ContextualFeatureChain chain) {
+        return chain.getLastLocalFeature().flatMap(this.metamodelQueryElementService::getValueExpression).isPresent();
     }
 
     /**
@@ -196,6 +212,18 @@ public class CTVQueryServices {
         return this.isAttribute(feature) && this.getEffectiveFeatureValues(feature).stream()
                 .allMatch(FeatureValue::isIsDefault)
                 || this.isVariation(feature);
+    }
+
+    /**
+     * Checks whether a feature chain can be edited with the expression editor.
+     *
+     * @param chain
+     *            the non-null, non-empty feature chain to edit
+     * @return whether the last feature is an attribute that is not a variation
+     */
+    public boolean isExpressionEditableFeatureChain(ContextualFeatureChain chain) {
+        Feature feature = chain.features().getLast();
+        return this.isAttribute(feature) && !this.isVariation(feature);
     }
 
     private List<FeatureValue> getEffectiveFeatureValues(Feature feature) {
@@ -311,6 +339,28 @@ public class CTVQueryServices {
                 .map(Usage.class::cast)
                 .anyMatch(usage -> usage.isIsVariation() || usage.getDefinition().stream()
                         .anyMatch(type -> type instanceof Definition definition && !(definition instanceof EnumerationDefinition) && definition.isIsVariation()));
+    }
+
+    /**
+     * Resolves a pagination cursor after an edit may have replaced one or more inherited segments.
+     *
+     * @param chain
+     *            the cursor chain to resolve against its current context
+     * @return the effective chain, or an empty optional if any segment cannot be resolved uniquely
+     */
+    private Optional<ContextualFeatureChain> resolveEffectiveChain(ContextualFeatureChain chain) {
+        List<Feature> effectiveFeatures = new ArrayList<>(chain.features().size());
+        Type owner = chain.context();
+        for (Feature source : chain.features()) {
+            Optional<Feature> effective = this.metamodelQueryElementService.resolveEffectiveFeature(owner, source);
+            if (effective.isEmpty()) {
+                return Optional.empty();
+            }
+            Feature feature = effective.get();
+            effectiveFeatures.add(feature);
+            owner = feature;
+        }
+        return Optional.of(new ContextualFeatureChain(chain.context(), effectiveFeatures));
     }
 
 }

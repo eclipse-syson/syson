@@ -73,7 +73,13 @@ public class CreateExpressionEventHandler implements IEditingContextEventHandler
 
     @Override
     public boolean canHandle(IEditingContext editingContext, IInput input) {
-        return editingContext instanceof IEMFEditingContext && input instanceof CreateExpressionInput;
+        // if object found instance of Element -> true
+        // if object found has other type -> false
+        // if object not found -> true -> ErrorPayload
+        return editingContext instanceof IEMFEditingContext && input instanceof CreateExpressionInput expressionInput
+                && this.objectSearchService.getObject(editingContext, expressionInput.parentElementId())
+                        .map(Element.class::isInstance)
+                        .orElse(true);
     }
 
     @Override

@@ -17,12 +17,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.eclipse.sirius.components.emf.tables.CursorBasedNavigationServices;
 import org.eclipse.sirius.components.interpreter.AQLInterpreter;
 import org.eclipse.sirius.components.tables.descriptions.PaginatedData;
+import org.eclipse.sirius.components.view.View;
+import org.eclipse.sirius.components.view.form.FormDescription;
+import org.eclipse.sirius.components.view.table.CellDescription;
 import org.eclipse.sirius.components.view.table.TableDescription;
+import org.eclipse.sirius.components.view.widget.tablewidget.TableWidgetDescription;
 import org.eclipse.syson.services.ContextualFeatureChain;
+import org.eclipse.syson.sysml.AttributeDefinition;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Conjugation;
 import org.eclipse.syson.sysml.EnumerationDefinition;
@@ -51,10 +57,14 @@ import org.eclipse.syson.sysml.VariantMembership;
 import org.eclipse.syson.sysml.VisibilityKind;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
 import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinitionResult;
+import org.eclipse.syson.table.configurations.view.CTVFormViewDescriptionProvider;
+import org.eclipse.syson.table.configurations.view.CTVJavaServiceProvider;
 import org.eclipse.syson.table.configurations.view.CTVTableDescriptionProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -67,7 +77,38 @@ import org.junit.jupiter.params.provider.ValueSource;
 public class CTVQueryServicesTest {
 
     private static final String ELECTRIC = "electric";
+    private static final String NEXT = "NEXT";
     private final CTVQueryServices service = new CTVQueryServices();
+
+    /**
+     * Evaluates the example form's table rows on a definition with a configurable attribute using only the form's
+     * semantic target. The widget returns its row without standalone pagination variables, and its services remain
+     * available when a downstream application renames the form.
+     */
+    @Test
+    @DisplayName("GIVEN a form with a configuration table widget, WHEN evaluating rows without pagination variables, THEN its configurable attribute is returned")
+    public void evaluatesFormWidgetRowsWithoutPaginationVariables() {
+        // GIVEN part def System { attribute count default = 1; } and a form embedding the configuration widget
+        PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage count = this.addAttribute(definition, "count");
+        this.addValue(count, 1, true);
+        View view = new CTVFormViewDescriptionProvider().getRepresentationDescriptions().getFirst();
+        FormDescription form = (FormDescription) view.getDescriptions().getFirst();
+        form.setName("Downstream configuration form");
+        TableWidgetDescription widget = (TableWidgetDescription) form.getPages().getFirst().getGroups().getFirst().getChildren().getFirst();
+        AQLInterpreter interpreter = new AQLInterpreter(List.of(), List.of(this.service, new CursorBasedNavigationServices()), List.of(SysmlPackage.eINSTANCE));
+
+        // WHEN evaluating the actual widget's row expression with only self
+        PaginatedData rows = (PaginatedData) interpreter.evaluateExpression(Map.of("self", definition),
+                widget.getRowDescription().getSemanticCandidatesExpression()).asObject().orElseThrow();
+
+        // THEN the widget has one row and its configuration services are registered independently of the form's name
+        assertThat(rows.rows()).containsExactly(new ContextualFeatureChain(definition, List.of(count)));
+        assertThat(rows.totalRowCount()).isEqualTo(1);
+        assertThat(rows.hasPreviousPage()).isFalse();
+        assertThat(rows.hasNextPage()).isFalse();
+        assertThat(new CTVJavaServiceProvider().getServiceClasses(view)).contains(CTVQueryServices.class);
+    }
 
     /**
      * Collects the configuration rows for a part that renames an inherited fixed attribute without assigning a value.
@@ -125,9 +166,8 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Verifies that local ownership alone does not make a fixed declaration configurable, whether the root is a usage
-     * or a definition. Fixed attributes at both levels and an unrelated reference are excluded; the default-valued
-     * attribute and the nested attribute without a value remain visible.
+     * Collects direct and nested declarations on a usage or definition. Fully local fixed attributes remain visible,
+     * while an unrelated reference is excluded.
      *
      * <pre>
      * part def Context {
@@ -143,20 +183,14 @@ public class CTVQueryServicesTest {
      *
      * The usage case places the same declarations directly inside {@code part context} instead of a definition.
      *
-     * @param usageContext
-     *            true for a {@link PartUsage} root, false for a {@link PartDefinition} root
+     * @param context
+     *            the usage or definition owning the declarations
      */
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    @DisplayName("GIVEN local fixed declarations, WHEN collecting rows on a usage or definition, THEN only configurable attributes are displayed")
-    public void excludesLocalFixedDeclarations(boolean usageContext) {
+    @MethodSource("directAttributeContexts")
+    @DisplayName("GIVEN direct and nested fixed declarations, WHEN collecting rows, THEN all fully local fixed attributes remain visible")
+    public void includesFullyLocalFixedDeclarations(Type context) {
         // GIVEN fixed and configurable attributes declared directly and inside a nested part
-        Type context;
-        if (usageContext) {
-            context = SysmlFactory.eINSTANCE.createPartUsage();
-        } else {
-            context = SysmlFactory.eINSTANCE.createPartDefinition();
-        }
         AttributeUsage fixed = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(context, fixed);
         this.addValue(fixed, 4, false);
@@ -169,16 +203,124 @@ public class CTVQueryServicesTest {
         this.addFeature(nestedPart, nestedConfigurable);
         AttributeUsage defaultAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(context, defaultAttribute);
-        this.addValue(defaultAttribute, 1, true);
+        FeatureValue defaultValue = this.addValue(defaultAttribute, 1, true);
         this.addFeature(context, SysmlFactory.eINSTANCE.createReferenceUsage());
 
         // WHEN collecting the configurable rows
         List<ContextualFeatureChain> chains = this.service.getConfigurableFeatureChains(context);
 
-        // THEN the nested attribute precedes the default attribute, following declaration order
+        // THEN the direct and nested fixed attributes remain visible
         assertThat(chains).containsExactly(
+                new ContextualFeatureChain(context, List.of(fixed)),
+                new ContextualFeatureChain(context, List.of(nestedPart, nestedFixed)),
                 new ContextualFeatureChain(context, List.of(nestedPart, nestedConfigurable)),
                 new ContextualFeatureChain(context, List.of(defaultAttribute)));
+
+        // WHEN replacing the direct attribute's default with a fixed value
+        defaultValue.setIsDefault(false);
+        ((LiteralInteger) defaultValue.getValue()).setValue(2);
+
+        // THEN the same rows remain visible and the attribute displays its fixed value
+        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactlyElementsOf(chains);
+        assertThat(this.service.getLocalFeatureChainValueLabel(chains.getLast())).isEqualTo("2");
+    }
+
+    /**
+     * Replaces the default value of an attribute inside a local part with a fixed value. Its row remains visible
+     * and editable in its declaring context, while an occurrence inheriting the path excludes the fixed value.
+     *
+     * @param context
+     *            the usage or definition owning the local part
+     */
+    @ParameterizedTest
+    @MethodSource("directAttributeContexts")
+    @DisplayName("GIVEN a fully local nested attribute, WHEN replacing its default with a fixed value, THEN its row remains editable only locally")
+    public void keepsNestedAttributeAfterAssigningFixedValue(Type context) {
+        // GIVEN part def Context { part component { attribute count default = 1; } }
+        // part inherited : Context;
+        // The usage case owns the same declarations inside part context instead of a definition.
+        PartUsage component = SysmlFactory.eINSTANCE.createPartUsage();
+        component.setDeclaredName("component");
+        this.addFeature(context, component);
+        AttributeUsage count = this.addAttribute(component, "count");
+        FeatureValue value = this.addValue(count, 1, true);
+        PartUsage inherited = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(inherited, context);
+        ContextualFeatureChain chain = new ContextualFeatureChain(context, List.of(component, count));
+
+        // WHEN collecting rows before changing the default value
+        List<ContextualFeatureChain> initialRows = this.service.getConfigurableFeatureChains(context);
+
+        // THEN the local and inherited paths are both available
+        assertThat(initialRows).containsExactly(chain);
+        assertThat(this.service.getLocalFeatureChainValueLabel(chain)).isEqualTo("1 (default)");
+        assertThat(this.service.getConfigurableFeatureChains(inherited))
+                .containsExactly(new ContextualFeatureChain(inherited, List.of(component, count)));
+
+        // WHEN assigning a fixed value to the nested attribute
+        value.setIsDefault(false);
+        ((LiteralInteger) value.getValue()).setValue(2);
+
+        // THEN the same local row remains editable with its new value and the inherited fixed path is excluded
+        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactlyElementsOf(initialRows);
+        assertThat(this.service.getLocalFeatureChainValueLabel(chain)).isEqualTo("2");
+        assertThat(this.service.hasLocalExpression(chain)).isTrue();
+        assertThat(this.service.isExpressionEditableFeatureChain(chain)).isTrue();
+        assertThat(this.service.getConfigurableFeatureChains(inherited)).isEmpty();
+    }
+
+    /**
+     * Provides contexts in which attributes can be declared directly.
+     *
+     * @return a usage and a definition
+     */
+    private static Stream<Type> directAttributeContexts() {
+        return Stream.of(SysmlFactory.eINSTANCE.createPartUsage(), SysmlFactory.eINSTANCE.createPartDefinition());
+    }
+
+    /**
+     * Reads a directly owned enumeration attribute before and after replacing its default with a fixed value.
+     * Its row stays visible, alongside a fixed enumeration attribute below a local nested part.
+     *
+     * @param context the usage or definition owning the direct attribute
+     */
+    @ParameterizedTest
+    @MethodSource("directAttributeContexts")
+    @DisplayName("GIVEN a direct enumeration attribute, WHEN replacing its default with a fixed value, THEN its row remains visible")
+    public void keepsDirectEnumerationAttributeAfterAssigningFixedValue(Type context) {
+        // GIVEN enum def Modes { enum manual; enum automatic; }
+        // part def Context { attribute mode : Modes default = Modes::manual;
+        //     part nested { attribute fixed : Modes = Modes::manual; } }
+        // The usage case owns the same declarations directly in a part instead of a definition.
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        EnumerationUsage manual = this.addEnumerationValue(modes, "manual");
+        EnumerationUsage automatic = this.addEnumerationValue(modes, "automatic");
+        AttributeUsage mode = this.addAttribute(context, "mode");
+        this.addTyping(mode, modes);
+        FeatureValue value = this.addValue(mode, this.referenceTo(manual), true);
+        PartUsage nested = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addFeature(context, nested);
+        AttributeUsage nestedFixed = this.addAttribute(nested, "fixed");
+        this.addTyping(nestedFixed, modes);
+        this.addValue(nestedFixed, this.referenceTo(manual), false);
+
+        // WHEN collecting rows with the default value
+        List<ContextualFeatureChain> initialRows = this.service.getConfigurableFeatureChains(context);
+
+        // THEN both fully local enumeration attributes are displayed
+        assertThat(initialRows).containsExactly(new ContextualFeatureChain(context, List.of(mode)),
+                new ContextualFeatureChain(context, List.of(nested, nestedFixed)));
+        assertThat(this.service.getLocalFeatureChainValueLabel(initialRows.getFirst())).isEqualTo("manual (default)");
+
+        // WHEN assigning a fixed enumeration value to the same attribute
+        value.setIsDefault(false);
+        value.getOwnedRelatedElement().clear();
+        value.getOwnedRelatedElement().add(this.referenceTo(automatic));
+        List<ContextualFeatureChain> updatedRows = this.service.getConfigurableFeatureChains(context);
+
+        // THEN the same row remains visible with the fixed value
+        assertThat(updatedRows).containsExactlyElementsOf(initialRows);
+        assertThat(this.service.getLocalFeatureChainValueLabel(updatedRows.getFirst())).isEqualTo("automatic");
     }
 
     /**
@@ -208,6 +350,14 @@ public class CTVQueryServicesTest {
         AttributeUsage fixedAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(definition, fixedAttribute);
         this.addValue(fixedAttribute, 4, false);
+
+        // Additional inherited fixed value: enum def Modes { enum manual; }
+        // part def Definition { attribute fixedEnumeration : Modes = Modes::manual; }
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        EnumerationUsage manual = this.addEnumerationValue(modes, "manual");
+        AttributeUsage fixedEnumeration = this.addAttribute(definition, "fixedEnumeration");
+        this.addTyping(fixedEnumeration, modes);
+        this.addValue(fixedEnumeration, this.referenceTo(manual), false);
 
         // The ordinary part is not configurable itself, but its attribute without a value must remain reachable.
         PartUsage nestedPart = SysmlFactory.eINSTANCE.createPartUsage();
@@ -529,11 +679,11 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Pages through twelve configurable attributes and refreshes the second page after its cursor becomes fixed.
-     * The refresh returns the first page with updated rows, a correct total and a next page.
+     * Pages through twelve attributes and assigns a fixed value to the cursor attribute without losing the page.
+     * Removing that attribute then returns the first page with an updated total and a next page.
      */
     @Test
-    @DisplayName("GIVEN a second page of configurable attributes, WHEN its cursor becomes fixed, THEN refresh returns the first page")
+    @DisplayName("GIVEN a second page, WHEN its direct cursor becomes fixed then is removed, THEN the page is preserved until removal")
     public void returnsFirstPageWhenPaginationCursorDisappears() {
         // GIVEN a definition with twelve configurable attributes and a page size of ten
         // part def Example {
@@ -552,7 +702,7 @@ public class CTVQueryServicesTest {
         TableDescription table = (TableDescription) new CTVTableDescriptionProvider().create(colorName -> null);
         String rowsExpression = table.getRowDescription().getSemanticCandidatesExpression();
         AQLInterpreter interpreter = new AQLInterpreter(List.of(), List.of(this.service, new CursorBasedNavigationServices()), List.of(SysmlPackage.eINSTANCE));
-        Map<String, Object> variables = new HashMap<>(Map.of("self", definition, "globalFilterData", "", "direction", "NEXT", "size", pageSize));
+        Map<String, Object> variables = new HashMap<>(Map.of("self", definition, "globalFilterData", "", "direction", NEXT, "size", pageSize));
         variables.put("cursor", null);
         PaginatedData firstPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
         ContextualFeatureChain cursor = (ContextualFeatureChain) firstPage.rows().getLast();
@@ -567,6 +717,15 @@ public class CTVQueryServicesTest {
 
         // WHEN the cursor attribute becomes fixed and the second page is refreshed with the same cursor
         this.addValue(cursor.features().getLast(), 1, false);
+
+        // THEN the same second page and total are retained
+        PaginatedData fixedPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
+        assertThat(fixedPage.rows()).containsExactlyElementsOf(secondPage.rows());
+        assertThat(fixedPage.totalRowCount()).isEqualTo(12);
+        assertThat(fixedPage.hasPreviousPage()).isTrue();
+
+        // WHEN the cursor attribute is removed and the table is refreshed
+        definition.getOwnedRelationship().remove(cursor.features().getLast().getOwningRelationship());
         PaginatedData refreshedPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
 
         // THEN the first page is shown again, with a11 replacing a10 and one more row on the next page
@@ -603,7 +762,7 @@ public class CTVQueryServicesTest {
         TableDescription table = (TableDescription) new CTVTableDescriptionProvider().create(colorName -> null);
         String rowsExpression = table.getRowDescription().getSemanticCandidatesExpression();
         AQLInterpreter interpreter = new AQLInterpreter(List.of(), List.of(this.service), List.of(SysmlPackage.eINSTANCE));
-        Map<String, Object> variables = new HashMap<>(Map.of("self", context, "globalFilterData", "", "direction", "NEXT", "size", 10));
+        Map<String, Object> variables = new HashMap<>(Map.of("self", context, "globalFilterData", "", "direction", NEXT, "size", 10));
         variables.put("cursor", null);
         PaginatedData unfilteredPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
         ContextualFeatureChain matchingRow = new ContextualFeatureChain(context, List.of(speed));
@@ -943,6 +1102,199 @@ public class CTVQueryServicesTest {
         namespaceImport.setVisibility(VisibilityKind.PUBLIC);
     }
 
+    /**
+     * Saves a value in a branch shared by two pages. The cursor from before the save still locates the
+     * second page through the local parent, unless a filter excludes the replacement.
+     */
+    @Test
+    @DisplayName("GIVEN a second page sharing the cursor's inherited parent, WHEN configuring a row, THEN the page survives the parent redefinition")
+    public void keepsPageWhenItsCursorParentIsRedefined() {
+        // GIVEN an inherited parent spanning two pages, with its middle child on the second page
+        // part def Base { part child { attribute a; attribute b; attribute c; attribute d; } }
+        // part occurrence : Base;
+        // Base and occurrence name the otherwise anonymous contexts in the snippet.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        PartUsage child = SysmlFactory.eINSTANCE.createPartUsage();
+        child.setDeclaredName("child");
+        this.addFeature(base, child);
+        this.addAttribute(child, "a");
+        this.addAttribute(child, "b");
+        AttributeUsage configured = this.addAttribute(child, "c");
+        this.addAttribute(child, "d");
+        PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(occurrence, base);
+        PaginatedData originalPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", null, NEXT, 2);
+        ContextualFeatureChain originalCursor = (ContextualFeatureChain) originalPage.rows().getLast();
+        PaginatedData secondPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", originalCursor, NEXT, 2);
+        ContextualFeatureChain originalSecondPageStart = (ContextualFeatureChain) secondPage.rows().getFirst();
+        assertThat(secondPage.rows()).extracting(row -> this.service.getFeatureChainLabel((ContextualFeatureChain) row))
+                .containsExactly("^child.c", "^child.d");
+
+        // WHEN saving the value and refreshing with the original cursor
+        FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(occurrence, List.of(child, configured));
+        assertThat(result.isSuccess()).isTrue();
+        this.addValue(result.chain().getLast(), 42, false);
+        PaginatedData refreshedPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", originalCursor, NEXT, 2);
+
+        // THEN the same page shows the configured value through the local parent
+        assertThat(refreshedPage.rows()).extracting(row -> this.service.getFeatureChainLabel((ContextualFeatureChain) row))
+                .containsExactly("child.c", "child.^d");
+        assertThat(this.service.getLocalFeatureChainValueLabel((ContextualFeatureChain) refreshedPage.rows().getFirst())).isEqualTo("42");
+        assertThat(refreshedPage.hasPreviousPage()).isTrue();
+        assertThat(refreshedPage.hasNextPage()).isFalse();
+
+        // WHEN navigating backwards from the old identifier of the newly configured row
+        PaginatedData previousPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", originalSecondPageStart, "PREV", 1);
+
+        // THEN the previous page is available through the same replacement branch
+        assertThat(previousPage.rows()).extracting(row -> this.service.getFeatureChainLabel((ContextualFeatureChain) row))
+                .containsExactly("child.^b");
+        assertThat(previousPage.hasNextPage()).isTrue();
+        assertThat(previousPage.hasPreviousPage()).isTrue();
+
+        // WHEN a new filter only matches the configured row and excludes the cursor's replacement
+        PaginatedData filteredPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "child.c", originalCursor, NEXT, 2);
+
+        // THEN pagination starts from the first filtered page
+        assertThat(filteredPage.rows()).containsExactly(refreshedPage.rows().getFirst());
+        assertThat(filteredPage.hasPreviousPage()).isFalse();
+    }
+
+    /**
+     * Selects the value cell for an ordinary attribute or its shorthand redefinition and verifies that the expression
+     * editor remains available in both cases.
+     *
+     * @param redefined
+     *            whether the row targets a shorthand redefinition of the attribute
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisplayName("GIVEN an ordinary attribute, WHEN selecting its value cell directly or after redefinition, THEN the expression cell is used")
+    public void keepsOrdinaryAttributeCellsEditable(boolean redefined) {
+        // GIVEN an ordinary attribute, optionally redefined in a typed occurrence
+        // part def Base { attribute count; }
+        // part context : Base { :>> count; } // Only in the redefined case.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage count = this.addAttribute(base, "count");
+        Type context = base;
+        Feature feature = count;
+        if (redefined) {
+            PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+            this.addTyping(occurrence, base);
+            ReferenceUsage localCount = SysmlFactory.eINSTANCE.createReferenceUsage();
+            this.addFeature(occurrence, localCount);
+            this.addRedefinition(localCount, count);
+            context = occurrence;
+            feature = localCount;
+        }
+
+        // WHEN evaluating the real value-cell preconditions for the attribute row
+        CellDescription cell = this.getValueCell(new ContextualFeatureChain(context, List.of(feature)));
+
+        // THEN exactly one cell matches and it is the expression editor cell
+        assertThat(cell.getName()).isEqualTo(CTVTableDescriptionProvider.NEW_VALUE_CELL_DESCRIPTION_NAME);
+    }
+
+    /**
+     * Selects the cell for an attribute variation declared directly or through its typing definition, optionally
+     * redefined locally. The cell stays read-only and displays the selected variant rather than an expression.
+     *
+     * @param fromDefinition
+     *            whether the variation marker and variants belong to the typing definition
+     * @param redefined
+     *            whether the row targets a shorthand redefinition of the variation
+     */
+    @ParameterizedTest
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    @DisplayName("GIVEN an attribute variation, WHEN selecting its value cell, THEN the read-only cell displays the selected variant")
+    public void keepsVariationAttributeCellsReadOnly(boolean fromDefinition, boolean redefined) {
+        // GIVEN an attribute variation with one variant, optionally typed and locally redefined
+        // part def Base { variation attribute mode { variant attribute fast; } }
+        // The typing alternative is: variation attribute def Modes { variant attribute fast; }
+        // part def Base { attribute mode : Modes; }
+        // The redefinition alternative adds: part context : Base { :>> mode; }
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage mode = this.addAttribute(base, "mode");
+        Type variantOwner = mode;
+        if (fromDefinition) {
+            AttributeDefinition modes = SysmlFactory.eINSTANCE.createAttributeDefinition();
+            modes.setIsVariation(true);
+            this.addTyping(mode, modes);
+            variantOwner = modes;
+        } else {
+            mode.setIsVariation(true);
+        }
+        AttributeUsage fast = SysmlFactory.eINSTANCE.createAttributeUsage();
+        fast.setDeclaredName("fast");
+        VariantMembership membership = SysmlFactory.eINSTANCE.createVariantMembership();
+        variantOwner.getOwnedRelationship().add(membership);
+        membership.getOwnedRelatedElement().add(fast);
+        Type context = base;
+        Feature feature = mode;
+        if (redefined) {
+            PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+            this.addTyping(occurrence, base);
+            ReferenceUsage localMode = SysmlFactory.eINSTANCE.createReferenceUsage();
+            this.addFeature(occurrence, localMode);
+            this.addRedefinition(localMode, mode);
+            context = occurrence;
+            feature = localMode;
+        }
+        var chain = new ContextualFeatureChain(context, List.of(feature));
+
+        // WHEN evaluating the value-cell preconditions before selecting a variant
+        CellDescription cell = this.getValueCell(chain);
+        var interpreter = new AQLInterpreter(List.of(), List.of(this.service), List.of(SysmlPackage.eINSTANCE));
+        Map<String, Object> variables = Map.of("self", chain, "columnTargetObject", "value");
+
+        // THEN exactly one read-only cell matches and its value is initially empty
+        assertThat(cell.getName()).isEqualTo("CTV-CellDescription-ReadOnlyValue");
+        assertThat(interpreter.evaluateExpression(variables, cell.getValueExpression()).asObject()).contains("");
+
+        // WHEN selecting fast through subsetting on the row's local feature
+        Subsetting selection = SysmlFactory.eINSTANCE.createSubsetting();
+        feature.getOwnedRelationship().add(selection);
+        selection.setSubsettingFeature(feature);
+        selection.setSubsettedFeature(fast);
+
+        // THEN the same read-only cell displays the selected variant label
+        assertThat(this.getValueCell(chain)).extracting(CellDescription::getName).isEqualTo(cell.getName());
+        assertThat(interpreter.evaluateExpression(variables, cell.getValueExpression()).asObject()).contains("fast");
+    }
+
+    /**
+     * Selects the value cell for an enumeration-typed attribute and verifies that an enumeration's variation marker
+     * does not disable expression editing.
+     */
+    @Test
+    @DisplayName("GIVEN an enumeration-typed attribute, WHEN selecting its value cell, THEN expression editing remains available")
+    public void keepsEnumerationAttributeCellsEditable() {
+        // GIVEN an attribute typed by an enumeration marked as a variation
+        // enum def Modes; part def Base { attribute mode : Modes; }
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        modes.setIsVariation(true);
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage mode = this.addAttribute(base, "mode");
+        this.addTyping(mode, modes);
+
+        // WHEN evaluating the real value-cell preconditions for the enumeration attribute
+        CellDescription cell = this.getValueCell(new ContextualFeatureChain(base, List.of(mode)));
+
+        // THEN the enumeration attribute still uses the expression editor cell
+        assertThat(cell.getName()).isEqualTo(CTVTableDescriptionProvider.NEW_VALUE_CELL_DESCRIPTION_NAME);
+    }
+
+    private CellDescription getValueCell(ContextualFeatureChain chain) {
+        TableDescription table = (TableDescription) new CTVTableDescriptionProvider().create(colorName -> null);
+        var interpreter = new AQLInterpreter(List.of(), List.of(this.service), List.of(SysmlPackage.eINSTANCE));
+        Map<String, Object> variables = Map.of("self", chain, "columnTargetObject", "value");
+        List<CellDescription> cells = table.getCellDescriptions().stream()
+                .filter(cell -> Boolean.TRUE.equals(interpreter.evaluateExpression(variables, cell.getPreconditionExpression()).asObject().orElseThrow()))
+                .toList();
+        assertThat(cells).hasSize(1);
+        return cells.getFirst();
+    }
+
     private AttributeUsage addAttribute(Type owner, String name) {
         AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         attribute.setDeclaredName(name);
@@ -1017,7 +1369,7 @@ public class CTVQueryServicesTest {
     }
 
     private List<ContextualFeatureChain> getAllRows(Type type) {
-        PaginatedData page = this.service.getPaginatedConfigurableFeatureChains(type, "", null, "NEXT", 100);
+        PaginatedData page = this.service.getPaginatedConfigurableFeatureChains(type, "", null, NEXT, 100);
         assertThat(page.hasNextPage()).as("All fixture rows fit on the first page").isFalse();
         return page.rows().stream().map(ContextualFeatureChain.class::cast).toList();
     }
@@ -1442,8 +1794,7 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Verifies that a locally owned attribute with a fixed value is excluded when it has no inherited
-     * default. Its local value remains accessible but does not make the declaration configurable.
+     * Reads a directly owned attribute with a fixed value and no inherited default and checks that its row is visible.
      *
      * <pre>
      * part context {
@@ -1452,19 +1803,22 @@ public class CTVQueryServicesTest {
      * </pre>
      */
     @Test
-    @DisplayName("GIVEN a locally declared attribute with a fixed value, WHEN reading its values and collecting rows, THEN the local value is available and the attribute is excluded from the table")
-    public void excludesLocallyAssignedAttributesWithoutARedefinition() {
-        // Own the fixed-valued attribute directly, with no typing or redefinition supplying an inherited default.
+    @DisplayName("GIVEN a direct attribute with a fixed value, WHEN reading its values and collecting rows, THEN its local value and row are available")
+    public void includesLocallyAssignedAttributesWithoutARedefinition() {
+        // GIVEN a fixed-valued direct attribute without typing or redefinition
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
         AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(context, attribute);
         this.addValue(attribute, 200, false);
         var path = new ContextualFeatureChain(context, List.of(attribute));
 
-        // A fixed local declaration without a redefinition is excluded from configurable paths.
+        // WHEN reading the local value and collecting the table rows
+        List<ContextualFeatureChain> rows = this.getAllRows(context);
+
+        // THEN the fixed local value is available in the table without an inherited default
         assertThat(this.service.getInheritedFeatureChainValue(path)).isEmpty();
         assertThat(this.service.getLocalFeatureChainValueLabel(path)).isEqualTo("200");
-        assertThat(this.getAllRows(context)).doesNotContain(path);
+        assertThat(rows).containsExactly(path);
     }
 
 }

@@ -52,6 +52,7 @@ import {
   treeItemContextMenuEntryOverrideExtensionPoint,
   TreeItemContextMenuOverrideContribution,
 } from '@eclipse-sirius/sirius-components-trees';
+import { TableCellContribution, tableCellExtensionPoint } from '@eclipse-sirius/sirius-components-tables';
 import {
   ApolloClientOptionsConfigurer,
   apolloClientOptionsConfigurersExtensionPoint,
@@ -76,6 +77,8 @@ import { EditExpressionDiagramToolOverriddenContribution } from '../expressions/
 import { EditExpressionExplorerToolOverriddenContribution } from '../expressions/EditExpressionExplorerToolOverriddenContribution';
 import { EditSysMLExpressionMenuContribution } from '../expressions/EditSysMLExpressionMenuContribution';
 import { ExpressionPropertySection } from '../expressions/ExpressionPropertySection';
+import { CTVExpressionCell } from '../expressions/CTVExpressionCell';
+import { ctvExpressionCellsDocumentTransform } from '../expressions/CTVExpressionCellsDocumentTransform';
 import { NewExpressionDiagramToolOverriddenContribution } from '../expressions/NewExpressionDiagramToolOverriddenContribution';
 import { NewExpressionExplorerToolOverriddenContribution } from '../expressions/NewExpressionExplorerToolOverriddenContribution';
 import { NewSysMLExpressionMenuContribution } from '../expressions/NewSysMLExpressionMenuContribution';
@@ -98,6 +101,18 @@ sysONExtensionRegistry.putData(representationFactoryExtensionPoint, {
     (representationMetadata) =>
       representationMetadata.kind === TEXTUAL_VIEW_REPRESENTATION_KIND ? TextualViewRepresentation : null,
   ],
+});
+
+const tableCellContributions: TableCellContribution[] = [
+  {
+    canHandle: (cell) => cell.__typename === 'CTVExpressionCell',
+    component: CTVExpressionCell,
+  },
+];
+
+sysONExtensionRegistry.putData<TableCellContribution[]>(tableCellExtensionPoint, {
+  identifier: `syson_${tableCellExtensionPoint.identifier}`,
+  data: tableCellContributions,
 });
 
 const omniboxCommandOverrides: OmniboxCommandOverrideContribution[] = [
@@ -131,7 +146,7 @@ const apolloClientOptionsConfigurer: ApolloClientOptionsConfigurer = (currentOpt
     link: currentOptions.link
       ? ApolloLink.from([redefineNestedFeatureSelectionLink, currentOptions.link])
       : redefineNestedFeatureSelectionLink,
-    documentTransform: newDocumentTransform,
+    documentTransform: newDocumentTransform.concat(ctvExpressionCellsDocumentTransform),
   };
 };
 sysONExtensionRegistry.putData(apolloClientOptionsConfigurersExtensionPoint, {

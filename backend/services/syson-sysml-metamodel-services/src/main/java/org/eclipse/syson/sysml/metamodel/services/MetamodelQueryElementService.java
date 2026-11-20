@@ -45,6 +45,7 @@ import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureChainExpression;
 import org.eclipse.syson.sysml.FeatureChaining;
+import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.FlowUsage;
@@ -749,6 +750,39 @@ public class MetamodelQueryElementService {
             }
         }
         return List.copyOf(mostSpecific);
+    }
+
+    /**
+     * Finds the feature that represents a previously selected feature in an accessing context.
+     * The selected feature is returned when it is still accessible, whether locally owned or inherited.
+     * Otherwise, its unique local redefinition is returned, including redefinitions through intermediate features.
+     * No feature is returned when the selection is no longer accessible and has no unique local replacement.
+     * The model is left unchanged.
+     *
+     * @param context
+     *            the non-null type from which the selected feature is accessed
+     * @param source
+     *            the non-null previously selected feature
+     * @return the accessible selected feature or its unique local redefinition, or an empty optional if the selection
+     *         is unavailable or its replacement is ambiguous
+     */
+    public Optional<Feature> resolveEffectiveFeature(Type context, Feature source) {
+        List<FeatureMembership> memberships = context.getFeatureMembership();
+        if (memberships.stream().anyMatch(membership -> membership.getOwnedMemberFeature() == source)) {
+            return Optional.of(source);
+        }
+        List<Feature> replacements = memberships.stream()
+                .filter(membership -> membership.getOwningType() == context)
+                .map(FeatureMembership::getOwnedMemberFeature)
+                .filter(Objects::nonNull)
+                .filter(feature -> feature.allRedefinedFeatures().contains(source))
+                .limit(2) // Two candidates are enough to establish that the replacement is ambiguous.
+                .toList();
+        Optional<Feature> result = Optional.empty();
+        if (replacements.size() == 1) {
+            result = Optional.of(replacements.getFirst());
+        }
+        return result;
     }
 
     /**

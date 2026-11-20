@@ -24,9 +24,14 @@ Create the table from the _Explorer_ view.
 
 The *Value* column shows the local value, and *Inherited Value* shows the inherited default.
 In the pump station example, `pump.pressure` has a local value of `4.0` and an inherited default of `3.0`.
-Both columns are read-only.
+The *Inherited Value* column is read-only.
 
-image::configurations-table-read-only.png[Pump station table with local pressure 4.0 and inherited pressure 3.0 in read-only columns]
+To set a local value with a SysML expression, click the attribute's cell in the *Value* column.
+For example, enter `1500 + 300` for `pump.^speed` and click *Update*.
+When you submit a valid expression, the editor automatically creates the local redefinitions required along the feature path.
+The inherited value of `1500` remains visible in *Inherited Value*.
+
+image::configurations-table-expression-editor.png[Expression editor with 1500 + 300 entered for pump speed]
 --
 
 * In the _Explorer_ view:

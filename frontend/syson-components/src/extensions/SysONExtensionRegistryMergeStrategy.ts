@@ -22,6 +22,7 @@ import {
   paletteToolExtensionPoint,
   paletteToolOverrideExtensionPoint,
 } from '@eclipse-sirius/sirius-components-palette';
+import { tableCellExtensionPoint } from '@eclipse-sirius/sirius-components-tables';
 import { treeItemContextMenuEntryOverrideExtensionPoint } from '@eclipse-sirius/sirius-components-trees';
 import {
   apolloClientOptionsConfigurersExtensionPoint,
@@ -51,6 +52,9 @@ export class SysONExtensionRegistryMergeStrategy
     }
     if (identifier === widgetContributionExtensionPoint.identifier) {
       return this.mergeWidgetContributions(existingValues, newValues);
+    }
+    if (identifier === tableCellExtensionPoint.identifier) {
+      return this.mergeTableCellContributions(existingValues, newValues);
     }
     if (identifier === paletteToolOverrideExtensionPoint.identifier) {
       return this.mergePaletteOverrideContributions(existingValues, newValues);
@@ -87,6 +91,16 @@ export class SysONExtensionRegistryMergeStrategy
   ): DataExtension<any> {
     return {
       identifier: `syson_${treeItemContextMenuEntryOverrideExtensionPoint.identifier}`,
+      data: [...existingContributions.data, ...newContributions.data],
+    };
+  }
+
+  private mergeTableCellContributions(
+    existingContributions: DataExtension<any>,
+    newContributions: DataExtension<any>
+  ): DataExtension<any> {
+    return {
+      identifier: `syson_${tableCellExtensionPoint.identifier}`,
       data: [...existingContributions.data, ...newContributions.data],
     };
   }

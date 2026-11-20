@@ -55,7 +55,13 @@ public class ExpressionTextualRepresentationEventHandler implements IEditingCont
 
     @Override
     public boolean canHandle(IEditingContext editingContext, IInput input) {
-        return input instanceof ExpressionTextualRepresentationInput;
+        // if object found instance of Element -> true
+        // if object found has other type -> false
+        // if object not found -> true -> let handle reply the error
+        return input instanceof ExpressionTextualRepresentationInput expressionInput
+                && this.objectSearchService.getObject(editingContext, expressionInput.elementId())
+                        .map(Element.class::isInstance)
+                        .orElse(true);
     }
 
     @Override
