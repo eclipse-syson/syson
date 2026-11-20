@@ -1,0 +1,9 @@
+type CTVExpressionCell implements Cell {
+  id: ID!
+  columnId: ID!
+  targetObjectId: ID!
+  targetObjectKind: String!
+  tooltipValue: String!
+  value: String!
+  hasLocalExpression: Boolean!
+}

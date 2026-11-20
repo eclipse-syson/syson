@@ -31,6 +31,7 @@ import org.eclipse.sirius.components.core.api.IObjectSearchServiceDelegate;
 import org.eclipse.sirius.components.core.api.labels.StyledString;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -49,6 +50,8 @@ public class ContextualFeatureChainObjectService implements IIdentityServiceDele
     private final IDefaultObjectSearchService objectSearchService;
 
     private final IDefaultLabelService labelService;
+
+    private final MetamodelQueryElementService metamodelQueryElementService = new MetamodelQueryElementService();
 
     public ContextualFeatureChainObjectService(IDefaultIdentityService identityService, IDefaultObjectSearchService objectSearchService, IDefaultLabelService labelService) {
         this.identityService = Objects.requireNonNull(identityService);
@@ -112,6 +115,7 @@ public class ContextualFeatureChainObjectService implements IIdentityServiceDele
     @Override
     public Optional<Object> getObject(IEditingContext editingContext, String objectId) {
         Optional<Object> result = Optional.empty();
+        // Direct calls bypass the composed service selection, so reject unrelated identifiers before decoding them.
         if (this.canHandle(editingContext, objectId)) {
             try {
                 var segments = objectId.substring(ID_PREFIX.length()).split("\\.", -1);
@@ -120,14 +124,17 @@ public class ContextualFeatureChainObjectService implements IIdentityServiceDele
                     var features = new ArrayList<Feature>();
                     Type accessingContext = context.get();
                     for (int index = 1; index < segments.length; index++) {
-                        var object = this.resolveSegment(editingContext, segments[index]).orElse(null);
-                        if (object instanceof Feature feature && accessingContext.getFeatureMembership().stream()
-                                .anyMatch(membership -> membership.getOwnedMemberFeature() == feature)) {
-                            features.add(feature);
-                            accessingContext = feature;
-                        } else {
+                        Object object = this.resolveSegment(editingContext, segments[index]).orElse(null);
+                        if (!(object instanceof Feature source)) {
                             break;
                         }
+                        Optional<Feature> effective = this.metamodelQueryElementService.resolveEffectiveFeature(accessingContext, source);
+                        if (effective.isEmpty()) {
+                            break;
+                        }
+                        Feature feature = effective.get();
+                        features.add(feature);
+                        accessingContext = feature;
                     }
                     if (features.size() == segments.length - 1) {
                         // Every feature still belongs to the effective memberships of its preceding context.

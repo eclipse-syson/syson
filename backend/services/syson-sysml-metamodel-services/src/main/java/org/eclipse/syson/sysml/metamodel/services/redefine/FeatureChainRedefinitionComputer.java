@@ -29,13 +29,20 @@ import org.eclipse.syson.sysml.Usage;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
 
 /**
- * Resolves and materializes a feature chain, undoing new memberships if any segment fails.
+ * Resolves and materializes one feature chain, undoing new memberships if any segment fails.
+ * Each instance accepts a single call to {@link #compute(Type, List)} and keeps track of the memberships it creates.
+ * After a successful computation, callers can use {@link #rollback()} if a subsequent operation fails.
+ * Rollback preserves features that existed before this computation.
  *
  * @author Arthur Daussy
  */
 public final class FeatureChainRedefinitionComputer {
 
     private final MetamodelMutationElementService metamodelMutationElementService;
+
+    private final FeatureMembershipChanges membershipChanges = new FeatureMembershipChanges();
+
+    private boolean computed;
 
     /**
      * Creates a computation that uses the initiating service to initialize local redefinitions.
@@ -55,13 +62,28 @@ public final class FeatureChainRedefinitionComputer {
      * @param chain
      *            the selected relative feature chain
      * @return the local chain on success, or user-facing failure messages
+     * @throws IllegalStateException
+     *             if this instance has already performed a computation
      */
     public FeatureChainRedefinitionResult compute(Type context, List<Feature> chain) {
+        if (this.computed) {
+            throw new IllegalStateException("A feature-chain redefinition computer can only be used once");
+        }
+        this.computed = true;
         FeatureChainRedefinitionResult result = this.validateRedefinitionChain(context, chain);
         if (result == null) {
             result = this.materializeFeatureChain(context, List.copyOf(chain));
         }
         return result;
+    }
+
+    /**
+     * Detaches the memberships created by this computation, including additional required parameters, in reverse
+     * containment order. Existing local features and their relationships are preserved. Calling this method before
+     * computation or after an earlier rollback has no effect on the model.
+     */
+    public void rollback() {
+        this.membershipChanges.rollback();
     }
 
     /**
@@ -106,15 +128,14 @@ public final class FeatureChainRedefinitionComputer {
      * Records each new membership so a failure can undo the additions in reverse containment order.
      */
     private FeatureChainRedefinitionResult materializeFeatureChain(Type context, List<Feature> chain) {
-        FeatureMembershipChanges created = new FeatureMembershipChanges();
         boolean success = false;
         try {
-            FeatureChainRedefinitionResult result = this.redefineSegments(context, chain, created);
+            FeatureChainRedefinitionResult result = this.redefineSegments(context, chain, this.membershipChanges);
             success = result.isSuccess();
             return result;
         } finally {
             if (!success) {
-                created.rollback();
+                this.rollback();
             }
         }
     }

@@ -16,11 +16,13 @@ import java.util.List;
 
 import org.eclipse.sirius.components.view.RepresentationDescription;
 import org.eclipse.sirius.components.view.builder.generated.table.TableBuilders;
+import org.eclipse.sirius.components.view.builder.generated.tablewidget.TableWidgetBuilders;
 import org.eclipse.sirius.components.view.builder.providers.IColorProvider;
 import org.eclipse.sirius.components.view.builder.providers.IRepresentationDescriptionProvider;
-import org.eclipse.sirius.components.view.table.RowDescription;
 import org.eclipse.sirius.components.view.table.CellDescription;
 import org.eclipse.sirius.components.view.table.ColumnDescription;
+import org.eclipse.sirius.components.view.table.RowDescription;
+import org.eclipse.sirius.components.view.widget.tablewidget.TableWidgetDescription;
 import org.eclipse.syson.services.ContextualFeatureChainObjectService;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.table.configurations.view.services.CTVQueryServices;
@@ -37,10 +39,12 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
 
     public static final String DESCRIPTION_NAME = "Configurations Table View";
 
+    public static final String NEW_VALUE_CELL_DESCRIPTION_NAME = "CTV-CellDescription-NewValue";
+
     private final TableBuilders tableBuilders = new TableBuilders();
 
     /**
-     * Creates the configurations table description with feature-chain rows and read-only value columns.
+     * Creates the configurations table description with feature-chain rows and editable value columns.
      *
      * @param colorProvider
      *            the available view colors
@@ -48,28 +52,35 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
      */
     @Override
     public RepresentationDescription create(IColorProvider colorProvider) {
-        RowDescription attributeRowDescription = this.tableBuilders.newRowDescription()
-                .name("CTV-RowDescription-Feature")
-                .semanticCandidatesExpression(ServiceMethod.of4(CTVQueryServices::getPaginatedConfigurableFeatureChains)
-                        .aqlSelf("globalFilterData", "cursor", "direction", "size"))
-                .depthLevelExpression("0")
-                .hasChildrenExpression(AQLConstants.AQL_FALSE)
-                .headerIconExpression(ServiceMethod.of0(ContextualFeatureChainObjectService::getImagePaths).aqlSelf())
-                .headerLabelExpression(ServiceMethod.of0(CTVQueryServices::getFeatureChainLabel).aqlSelf())
-                .initialHeightExpression("-1")
-                .isResizableExpression(AQLConstants.AQL_FALSE)
-                .build();
-
         return this.tableBuilders.newTableDescription()
                 .name(DESCRIPTION_NAME)
                 .titleExpression("aql:'view'+ Sequence{self.existingViewUsagesCountForRepresentationCreation(), 1}->sum()")
                 .domainType(SysMLMetamodelHelper.buildQualifiedName(SysmlPackage.eINSTANCE.getType()))
                 .columnDescriptions(this.createColumns().toArray(ColumnDescription[]::new))
                 .cellDescriptions(this.createCells().toArray(CellDescription[]::new))
-                .rowDescription(attributeRowDescription)
+                .rowDescription(this.createRowDescription(ServiceMethod.of4(CTVQueryServices::getPaginatedConfigurableFeatureChains)
+                        .aqlSelf("globalFilterData", "cursor", "direction", "size")))
                 .pageSizeOptionsExpression("aql:Sequence{10,20,50}")
                 .useStripedRowsExpression(AQLConstants.AQL_TRUE)
                 .enableSubRows(false)
+                .build();
+    }
+
+    /**
+     * Creates a configuration table widget sharing the standalone table's columns and cells. Its rows use the
+     * unpaginated configuration query because forms do not provide standalone table pagination variables.
+     *
+     * @return a new widget description that can be contained in a form group
+     */
+    public TableWidgetDescription createTableWidget() {
+        return new TableWidgetBuilders().newTableWidgetDescription()
+                .name("CTV-TableWidget-Configurations")
+                .labelExpression("Configurations")
+                .columnDescriptions(this.createColumns().toArray(ColumnDescription[]::new))
+                .cellDescriptions(this.createCells().toArray(CellDescription[]::new))
+                .rowDescription(this.createRowDescription(ServiceMethod.of0(CTVQueryServices::getConfigurableFeatureChains).aqlSelf()
+                        + "->toPaginatedData()"))
+                .useStripedRowsExpression(AQLConstants.AQL_TRUE)
                 .build();
     }
 
@@ -97,8 +108,13 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
 
     private List<CellDescription> createCells() {
         CellDescription newValueCellDescription = this.tableBuilders.newCellDescription()
-                .name("CTV-CellDescription-NewValue")
-                .preconditionExpression("aql:columnTargetObject == 'value'")
+                .name(NEW_VALUE_CELL_DESCRIPTION_NAME)
+                .preconditionExpression("aql:columnTargetObject == 'value' and self.isExpressionEditableFeatureChain()")
+                .build();
+
+        CellDescription readOnlyValueCellDescription = this.tableBuilders.newCellDescription()
+                .name("CTV-CellDescription-ReadOnlyValue")
+                .preconditionExpression("aql:columnTargetObject == 'value' and not self.isExpressionEditableFeatureChain()")
                 .valueExpression(ServiceMethod.of0(CTVQueryServices::getLocalFeatureChainValueLabel).aqlSelf())
                 .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
                 .build();
@@ -110,6 +126,26 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
                 .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
                 .build();
 
-        return List.of(newValueCellDescription, inheritedValueCellDescription);
+        return List.of(newValueCellDescription, readOnlyValueCellDescription, inheritedValueCellDescription);
+    }
+
+    /**
+     * Creates the shared row presentation using the candidates expression appropriate to its hosting representation.
+     *
+     * @param semanticCandidatesExpression
+     *            the expression returning configuration rows as paginated data
+     * @return a new configuration row description
+     */
+    private RowDescription createRowDescription(String semanticCandidatesExpression) {
+        return this.tableBuilders.newRowDescription()
+                .name("CTV-RowDescription-Feature")
+                .semanticCandidatesExpression(semanticCandidatesExpression)
+                .depthLevelExpression("0")
+                .hasChildrenExpression(AQLConstants.AQL_FALSE)
+                .headerIconExpression(ServiceMethod.of0(ContextualFeatureChainObjectService::getImagePaths).aqlSelf())
+                .headerLabelExpression(ServiceMethod.of0(CTVQueryServices::getFeatureChainLabel).aqlSelf())
+                .initialHeightExpression("-1")
+                .isResizableExpression(AQLConstants.AQL_FALSE)
+                .build();
     }
 }

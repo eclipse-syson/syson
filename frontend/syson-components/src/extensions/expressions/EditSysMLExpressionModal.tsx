@@ -120,17 +120,25 @@ export const EditSysMLExpressionModal = ({
 
   const { editorState, loading } = useExpressionTextualRepresentation(editingContextId, elementId);
   useEffect(() => {
-    if (loading) {
-      setState((prevState) => ({ ...prevState, operationInProgress: 'loading' }));
-    } else {
-      setState((prevState) => ({
+    setState((prevState) => {
+      // A refresh must preserve pending mutations and feedback until the user edits or submits again.
+      if (
+        prevState.operationInProgress === 'creating' ||
+        prevState.operationInProgress === 'editing' ||
+        prevState.validationResult !== null
+      ) {
+        return prevState;
+      }
+      if (loading) {
+        return { ...prevState, operationInProgress: 'loading' };
+      }
+      return {
         ...prevState,
         operationInProgress: null,
         textualContent: editorState?.textualRepresentation ?? '',
-        validationResult: null,
         properties: toExpressionProperties(editorState?.featureValueProperties),
-      }));
-    }
+      };
+    });
   }, [editorState, loading]);
 
   const supportsFeatureValueProperties = editorState?.featureValueProperties != null;
@@ -144,27 +152,37 @@ export const EditSysMLExpressionModal = ({
     return undefined;
   }, [fieldReady]);
 
-  const { createExpression, loading: creationInProgress, messages: postCreationMessages } = useCreateExpression();
-  const { editExpression, loading: editionInProgress, messages: postEditionMessages } = useEditExpression();
+  const {
+    createExpression,
+    loading: creationInProgress,
+    messages: postCreationMessages,
+    newExpressionId: createdExpressionId,
+  } = useCreateExpression();
+  const {
+    editExpression,
+    loading: editionInProgress,
+    messages: postEditionMessages,
+    newExpressionId: editedExpressionId,
+  } = useEditExpression();
   const { deleteExpression } = useDeleteExpression();
 
   const onUpdate = (event: React.MouseEvent<HTMLButtonElement, MouseEvent> | null) => {
     event?.preventDefault();
     if (state.textualContent !== null) {
       if (mode === 'create' && state.textualContent.trim() !== '') {
-        setState((prevState) => ({ ...prevState, operationInProgress: 'creating' }));
+        setState((prevState) => ({ ...prevState, operationInProgress: 'creating', validationResult: null }));
         createExpression(
           editingContextId,
           elementId,
           state.textualContent,
           supportsFeatureValueProperties ? state.properties : null
         );
-      } else if (mode === 'edit' && state.textualContent !== null) {
+      } else if (mode === 'edit') {
         if (state.textualContent.trim() === '') {
           deleteExpression(editingContextId, elementId);
           onClose();
         } else {
-          setState((prevState) => ({ ...prevState, operationInProgress: 'editing' }));
+          setState((prevState) => ({ ...prevState, operationInProgress: 'editing', validationResult: null }));
           editExpression(
             editingContextId,
             elementId,
@@ -189,10 +207,10 @@ export const EditSysMLExpressionModal = ({
   }, [state.operationInProgress, editionInProgress, postEditionMessages]);
 
   useEffect(() => {
-    if (!busy && validationStatus === 'valid') {
-      onClose(); // We're done: operation finished successfully
+    if (createdExpressionId !== null || editedExpressionId !== null) {
+      onClose();
     }
-  }, [busy, validationStatus, onClose]);
+  }, [createdExpressionId, editedExpressionId, onClose]);
 
   return (
     <Dialog
@@ -243,6 +261,7 @@ export const EditSysMLExpressionModal = ({
               onChange={(featureValue: FeatureValueExpressionProperties) =>
                 setState((prevState) => ({
                   ...prevState,
+                  validationResult: null,
                   properties: {
                     ...prevState.properties,
                     featureValue,

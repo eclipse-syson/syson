@@ -75,7 +75,13 @@ public class EditExpressionEventHandler implements IEditingContextEventHandler {
 
     @Override
     public boolean canHandle(IEditingContext editingContext, IInput input) {
-        return editingContext instanceof IEMFEditingContext && input instanceof EditExpressionInput;
+        // if object found instance of Element -> true
+        // if object found has other type -> false
+        // if object not found -> true -> ErrorPayload
+        return editingContext instanceof IEMFEditingContext && input instanceof EditExpressionInput expressionInput
+                && this.objectSearchService.getObject(editingContext, expressionInput.elementId())
+                        .map(Element.class::isInstance)
+                        .orElse(true);
     }
 
     @Override
