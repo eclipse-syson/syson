@@ -21,9 +21,17 @@ public class ModelConfigurationTestProjectData {
 
     public static final String SCRIPT_PATH = "/scripts/database-content/ModelConfiguration-CCPExample.sql";
 
-    public static final String EDITING_CONTEXT_ID = "7c7f188c-3a29-40f6-9993-fbac59824caa";
+    public static final String EDITING_CONTEXT_ID = "59dfec1e-d90c-4f67-86c6-1950f2026dd3";
 
-    public static final String PACKAGE_ID = "91de7c88-472b-41ab-87a9-2d047ae8d42b";
+    public static final String PACKAGE_ID = "b716597c-59e1-4de5-bb20-6f3caa25c5a1";
 
-    public static final String PART_1_ID = "9cbdb3f6-2274-452a-95b9-6909d2990e98";
+    public static final String PART_1_ID = "266a2915-2146-4a8e-a80a-1437f7bbb471";
+
+    public static final String PART_2_ID = "432b8c9e-cce6-4f03-9d84-87c384e34b5d";
+
+    public static final String PART_3_ID = "b7baa634-0d11-4f07-84d1-7dfc8758dce7";
+
+    public static final String PART_PD3_ID = "0a6b5f5f-6c23-41fa-be29-5a0284440be8";
+
+    public static final String PART_3_TABLE_ID = "9bc74d68-6e36-4610-843c-e7aae20920c1";
 }

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
@@ -26,6 +27,7 @@ import org.eclipse.sirius.components.tables.descriptions.PaginatedData;
 import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Definition;
+import org.eclipse.syson.sysml.EnumerationDefinition;
 import org.eclipse.syson.sysml.EnumerationUsage;
 import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
@@ -76,6 +78,22 @@ public class CTVQueryServices {
                 .toList();
     }
 
+    public List<EnumerationUsage> getEnumerationCandidates(ContextualFeatureChain chain) {
+        return chain.features().getLast().getType().stream()
+                .filter(EnumerationDefinition.class::isInstance)
+                .map(EnumerationDefinition.class::cast)
+                .flatMap(definition -> definition.getEnumeratedValue().stream())
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * Computes the enumeration label shared by Select options and inherited values.
+     */
+    public String getEnumerationValueLabel(EnumerationUsage value) {
+        return this.getFeatureName(value);
+    }
+
     /**
      * Builds a dotted path using escaped names, falling back to short names or {@code <unnamed>}. Each segment requiring
      * redefinition in its accessing context is prefixed with {@code ^}; the context advances after each segment.
@@ -106,7 +124,7 @@ public class CTVQueryServices {
     }
 
     /**
-     * Formats the inherited variant selection for variations, or the inherited default expression for other features.
+     * Formats inherited defaults and variant selections for display, using simple names for enumeration values and variants.
      */
     public String getInheritedFeatureChainValue(ContextualFeatureChain chain) {
         Feature feature = chain.features().getLast();
@@ -118,6 +136,19 @@ public class CTVQueryServices {
                 .map(this::getExpressionLabel)
                 .sorted()
                 .collect(Collectors.joining(", "));
+    }
+
+    public EnumerationUsage getLocalEnumerationValue(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return null;
+        }
+        return this.metamodelQueryElementService.getValueExpression(chain.features().getLast())
+                .filter(FeatureReferenceExpression.class::isInstance)
+                .map(FeatureReferenceExpression.class::cast)
+                .map(FeatureReferenceExpression::getReferent)
+                .filter(EnumerationUsage.class::isInstance)
+                .map(EnumerationUsage.class::cast)
+                .orElse(null);
     }
 
     public String getLocalFeatureChainValue(ContextualFeatureChain chain) {
@@ -143,6 +174,16 @@ public class CTVQueryServices {
             label = this.getLocalExpressionLabel(feature);
         }
         return label;
+    }
+
+    public Usage getLocalVariationValue(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return null;
+        }
+        Feature feature = chain.features().getLast();
+        return this.getSelectedVariants(feature, this.getVariantCandidates(feature)).stream()
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -182,6 +223,10 @@ public class CTVQueryServices {
         return this.cursorBasedNavigationServices.toPaginatedData(rows, currentCursor, direction, size);
     }
 
+    public List<Usage> getVariationCandidates(ContextualFeatureChain chain) {
+        return this.getVariantCandidates(chain.features().getLast());
+    }
+
     /**
      * Checks whether the last feature of a contextual chain has an expression defined locally.
      * Inherited expressions are ignored, including when a local redefinition exists without an expression of its own.
@@ -215,6 +260,15 @@ public class CTVQueryServices {
                 || this.isVariation(feature);
     }
 
+    public boolean isEnumerationFeatureChain(ContextualFeatureChain chain) {
+        Feature feature = chain.features().getLast();
+        return !this.isVariation(feature) && feature.getType().stream().anyMatch(EnumerationDefinition.class::isInstance);
+    }
+
+    public boolean isVariationFeatureChain(ContextualFeatureChain chain) {
+        return this.isVariation(chain.features().getLast());
+    }
+
     private List<FeatureValue> getEffectiveFeatureValues(Feature feature) {
         Map<Feature, FeatureValue> values = new HashMap<>();
         for (Feature source : feature.allRedefinedFeatures()) {
@@ -232,7 +286,7 @@ public class CTVQueryServices {
     private String getExpressionLabel(Expression expression) {
         if (expression instanceof FeatureReferenceExpression reference
                 && reference.getReferent() instanceof EnumerationUsage enumerationValue && !enumerationValue.eIsProxy()) {
-            return this.getFeatureName(enumerationValue);
+            return this.getEnumerationValueLabel(enumerationValue);
         }
         return this.metamodelQueryElementService.getExpressionTextualRepresentation(expression);
     }
@@ -297,6 +351,7 @@ public class CTVQueryServices {
                         .filter(Definition.class::isInstance)
                         .map(Definition.class::cast)
                         .flatMap(definition -> definition.getVariant().stream())))
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
     }

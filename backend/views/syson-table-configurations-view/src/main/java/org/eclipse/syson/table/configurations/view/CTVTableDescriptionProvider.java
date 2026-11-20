@@ -16,6 +16,7 @@ import java.util.List;
 
 import org.eclipse.sirius.components.view.RepresentationDescription;
 import org.eclipse.sirius.components.view.builder.generated.table.TableBuilders;
+import org.eclipse.sirius.components.view.builder.generated.view.ViewBuilders;
 import org.eclipse.sirius.components.view.builder.providers.IColorProvider;
 import org.eclipse.sirius.components.view.builder.providers.IRepresentationDescriptionProvider;
 import org.eclipse.sirius.components.view.table.RowDescription;
@@ -23,6 +24,7 @@ import org.eclipse.sirius.components.view.table.CellDescription;
 import org.eclipse.sirius.components.view.table.ColumnDescription;
 import org.eclipse.syson.services.ContextualFeatureChainObjectService;
 import org.eclipse.syson.sysml.SysmlPackage;
+import org.eclipse.syson.table.configurations.view.services.CTVMutationServices;
 import org.eclipse.syson.table.configurations.view.services.CTVQueryServices;
 import org.eclipse.syson.util.AQLConstants;
 import org.eclipse.syson.util.ServiceMethod;
@@ -100,14 +102,33 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
     private List<CellDescription> createCells() {
         CellDescription newValueCellDescription = this.tableBuilders.newCellDescription()
                 .name(NEW_VALUE_CELL_DESCRIPTION_NAME)
-                .preconditionExpression("aql:columnTargetObject == 'value' and self.isAttributeFeatureChain()")
+                .preconditionExpression("aql:columnTargetObject == 'value' and not self.isEnumerationFeatureChain() and not self.isVariationFeatureChain()")
                 .build();
 
-        CellDescription readOnlyValueCellDescription = this.tableBuilders.newCellDescription()
-                .name("CTV-CellDescription-ReadOnlyValue")
-                .preconditionExpression("aql:columnTargetObject == 'value' and not self.isAttributeFeatureChain()")
-                .valueExpression(ServiceMethod.of0(CTVQueryServices::getLocalFeatureChainValueLabel).aqlSelf())
-                .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
+        CellDescription enumerationValueCellDescription = this.tableBuilders.newCellDescription()
+                .name("CTV-CellDescription-EnumerationValue")
+                .preconditionExpression("aql:columnTargetObject == 'value' and self.isEnumerationFeatureChain()")
+                .valueExpression(ServiceMethod.of0(CTVQueryServices::getLocalEnumerationValue).aqlSelf())
+                .cellWidgetDescription(this.tableBuilders.newCellSelectWidgetDescription()
+                        .candidatesExpression(ServiceMethod.of0(CTVQueryServices::getEnumerationCandidates).aqlSelf())
+                        .candidateLabelExpression(ServiceMethod.of0(CTVQueryServices::getEnumerationValueLabel).aql("candidate"))
+                        .body(new ViewBuilders().newChangeContext()
+                                .expression(ServiceMethod.of1(CTVMutationServices::setEnumerationValue).aqlSelf("newValue"))
+                                .build())
+                        .build())
+                .build();
+
+        CellDescription variationValueCellDescription = this.tableBuilders.newCellDescription()
+                .name("CTV-CellDescription-VariationValue")
+                .preconditionExpression("aql:columnTargetObject == 'value' and self.isVariationFeatureChain()")
+                .valueExpression(ServiceMethod.of0(CTVQueryServices::getLocalVariationValue).aqlSelf())
+                .cellWidgetDescription(this.tableBuilders.newCellSelectWidgetDescription()
+                        .candidatesExpression(ServiceMethod.of0(CTVQueryServices::getVariationCandidates).aqlSelf())
+                        .candidateLabelExpression("aql:candidate.name")
+                        .body(new ViewBuilders().newChangeContext()
+                                .expression(ServiceMethod.of1(CTVMutationServices::setVariationValue).aqlSelf("newValue"))
+                                .build())
+                        .build())
                 .build();
 
         CellDescription inheritedValueCellDescription = this.tableBuilders.newCellDescription()
@@ -117,6 +138,6 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
                 .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
                 .build();
 
-        return List.of(newValueCellDescription, readOnlyValueCellDescription, inheritedValueCellDescription);
+        return List.of(newValueCellDescription, enumerationValueCellDescription, variationValueCellDescription, inheritedValueCellDescription);
     }
 }

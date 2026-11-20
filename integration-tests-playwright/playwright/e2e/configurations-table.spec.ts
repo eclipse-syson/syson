@@ -47,6 +47,10 @@ ${pagedAttributes}
     part paged : PagedDefinition;
 }`;
 
+async function createConfigurationsTable(page: Page) {
+  await new PlaywrightExplorer(page).createRepresentation('c', 'Configurations Table View', 'Configurations');
+}
+
 async function updateValue(page: Page, row: Locator, previousValue: string, value: string) {
   await row.getByTestId('ctv-edit-expression').click();
   const dialog = page.getByTestId('edit-sysml-expression-modal');
@@ -82,7 +86,6 @@ test.describe('configurations table', () => {
     await explorer.insertTextualSysMLv2('Namespace', model);
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="P1"]')).toBeVisible();
     await explorer.expand('P1');
-    await explorer.createRepresentation('c', 'Configurations Table View', 'Configurations');
   });
 
   test.afterEach(async ({ request }) => {
@@ -94,6 +97,7 @@ test.describe('configurations table', () => {
   test('WHEN clearing a prefilled inherited value THEN the editor requires a local expression before saving', async ({
     page,
   }) => {
+    await createConfigurationsTable(page);
     const row = page.getByRole('row').filter({ has: page.getByRole('img', { name: /^\^?a3$/ }) });
     const value = row.getByTestId('ctv-edit-expression');
     const inheritedValueColumn = page.getByRole('columnheader', { name: /^Inherited Value/ });
@@ -126,7 +130,126 @@ test.describe('configurations table', () => {
     await expect(dialog.getByRole('heading', { name: 'Edit Expression' })).toBeVisible();
   });
 
+  test('WHEN configuring an enumeration THEN the Select saves the choice and preserves the inherited value', async ({
+    page,
+  }) => {
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.insertTextualSysMLv2(
+      'Namespace',
+      `package EnumerationConfiguration {
+        enum def Color {
+          enum red;
+          enum green;
+        }
+        part def PaintedPart {
+          attribute color : Color default = Color::red;
+        }
+        part painted : PaintedPart;
+      }`
+    );
+    await explorer.expand('EnumerationConfiguration');
+    await explorer.createRepresentation('painted', 'Configurations Table View', 'Enumeration configuration');
+
+    const table = page.getByRole('table');
+    const row = table.getByRole('row').filter({ has: page.getByRole('img', { name: /^\^?color$/ }) });
+    const select = row.getByRole('combobox');
+    const inheritedValue = row
+      .getByRole('cell', { name: 'red', exact: true })
+      .filter({ hasNot: page.getByRole('combobox') });
+    await expect(select).toBeVisible();
+    await expect(select).toHaveText('');
+    await expect(row.getByTestId('ctv-edit-expression')).toHaveCount(0);
+    await expect(inheritedValue).toBeVisible();
+
+    await select.click();
+    await expect(page.getByRole('option')).toHaveText(['red', 'green']);
+    await page.getByRole('option', { name: 'green', exact: true }).click();
+    await expect(select).toHaveText('green');
+    await expect(inheritedValue).toBeVisible();
+
+    await select.click();
+    await page.getByRole('option', { name: 'red', exact: true }).click();
+    await expect(select).toHaveText('red');
+    await page.reload();
+    await expect(select).toHaveText('red');
+    await expect(inheritedValue).toBeVisible();
+    await expect(row).toHaveCount(1);
+  });
+
+  for (const alreadyConfigured of [false, true]) {
+    test(`WHEN configuring a variation ${
+      alreadyConfigured ? 'with' : 'without'
+    } a local selection THEN the Select refreshes variant rows and persists the choice`, async ({ page }) => {
+      const explorer = new PlaywrightExplorer(page);
+      await explorer.insertTextualSysMLv2(
+        'Namespace',
+        `package VariationConfiguration {
+          part def Common {
+            attribute commonAttr default = 1;
+          }
+          part def Variant1 :> Common {
+            attribute attrVar1;
+          }
+          part def Variant2 :> Common {
+            attribute attr1Var2;
+            attribute attr2Var2;
+          }
+          part def Machine {
+            variation part variantPart : Common {
+              variant part var1 : Variant1;
+              variant part var2 : Variant2;
+            }
+          }
+          part machine : Machine ${alreadyConfigured ? '{ :>> variantPart :> Machine::variantPart::var1; }' : ';'}
+        }`
+      );
+      await explorer.expand('VariationConfiguration');
+      await explorer.createRepresentation('machine', 'Configurations Table View', 'Variation configuration');
+
+      const table = page.getByRole('table');
+      const variationRow = table.getByRole('row').filter({ has: page.getByRole('img', { name: /^\^?variantPart$/ }) });
+      const select = variationRow.getByRole('combobox');
+      const commonRow = table.getByRole('row').filter({
+        has: page.getByRole('img', { name: /^\^?variantPart\.\^?commonAttr$/ }),
+      });
+      const firstVariantRow = table.getByRole('row').filter({
+        has: page.getByRole('img', { name: /^\^?variantPart\.\^?attrVar1$/ }),
+      });
+      const secondVariantRows = table.getByRole('row').filter({
+        has: page.getByRole('img', { name: /^\^?variantPart\.\^?attr[12]Var2$/ }),
+      });
+      await expect(select).toBeVisible();
+      await expect(select).toHaveText(alreadyConfigured ? 'var1' : '');
+      await expect(variationRow.getByTestId('ctv-edit-expression')).toHaveCount(0);
+      await expect(commonRow).toHaveCount(1);
+      await expect(firstVariantRow).toHaveCount(alreadyConfigured ? 1 : 0);
+      await expect(secondVariantRows).toHaveCount(0);
+
+      await select.click();
+      await expect(page.getByRole('option')).toHaveText(['var1', 'var2']);
+      await page.getByRole('option', { name: 'var2', exact: true }).click();
+      await expect(select).toHaveText('var2');
+      await expect(firstVariantRow).toHaveCount(0);
+      await expect(secondVariantRows).toHaveCount(2);
+      await expect(commonRow).toHaveCount(1);
+
+      await select.click();
+      await page.getByRole('option', { name: 'var1', exact: true }).click();
+      await expect(select).toHaveText('var1');
+      await expect(firstVariantRow).toHaveCount(1);
+      await expect(secondVariantRows).toHaveCount(0);
+      await expect(commonRow).toHaveCount(1);
+
+      await page.reload();
+      await expect(select).toHaveText('var1');
+      await expect(firstVariantRow).toHaveCount(1);
+      await expect(secondVariantRows).toHaveCount(0);
+      await expect(commonRow).toHaveCount(1);
+    });
+  }
+
   test('WHEN configuring p1.x THEN inherited and enclosing attributes resolve in its expression', async ({ page }) => {
+    await createConfigurationsTable(page);
     const table = page.getByRole('table');
     await expect(table).toBeVisible();
     await expect(table.getByRole('columnheader', { name: /^Value/ })).toBeVisible();
@@ -206,6 +329,7 @@ test.describe('configurations table', () => {
   test('WHEN an inherited expression is invalid THEN the local branch is removed and a corrected value can be saved', async ({
     page,
   }) => {
+    await createConfigurationsTable(page);
     const row = page.getByRole('row').filter({ has: page.getByRole('img', { name: /^\^?p1\.\^?x$/ }) });
     await row.getByTestId('ctv-edit-expression').click();
     const dialog = page.getByTestId('edit-sysml-expression-modal');
@@ -267,6 +391,7 @@ test.describe('configurations table', () => {
   test('WHEN editing a configured value and another attribute THEN local redefinitions are reused without duplicates', async ({
     page,
   }) => {
+    await createConfigurationsTable(page);
     const row = page.getByRole('row').filter({ has: page.getByRole('img', { name: /^\^?p1\.\^?x$/ }) });
     await updateValue(page, row, '', 'a1 + a2 + a3');
 

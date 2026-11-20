@@ -112,7 +112,7 @@ export class PlaywrightExplorer {
     const submitButton = 'insert-textual-sysmlv2-submit';
     const closeButton = 'new-object-from-text-close';
 
-    await this.page.getByTestId(menu).click({ force: true });
+    await this.page.getByTestId('Palette').getByTestId('palette-tool-section').getByTestId(menu).click({ force: true });
     await expect(this.page.getByTestId(textarea)).toBeAttached();
     await expect(this.page.getByTestId(submitButton)).toBeAttached();
     await expect(this.page.getByTestId(submitButton)).toBeDisabled();

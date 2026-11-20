@@ -29,7 +29,11 @@ To set a local value with a SysML expression, click the attribute's cell in the 
 For example, enter `1500 + 300` for `pump.^speed` and click *Update*.
 The inherited value of `1500` remains visible in *Inherited Value*.
 
-image::configurations-table-expression-editor.png[Expression editor with 1500 + 300 entered for pump speed]
+For enumeration attributes and variations, the *Value* column provides drop-down lists.
+In the example, `pump.controlMode` shows a local selection of `automatic` and the inherited value `manual`.
+The `pump.^drive` selector offers the `electric` and `hydraulic` variants.
+
+image::configurations-table-selectors.png[Pump station table showing automatic control and the electric and hydraulic drive options]
 --
 
 * In the _Explorer_ view:

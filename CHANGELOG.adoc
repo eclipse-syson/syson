@@ -150,7 +150,7 @@ Support positional parameter redefinitions in feature chains, including multiple
 - https://github.com/eclipse-syson/syson/issues/2682[#2682] [diagrams] Add `Delete with impact analysis` to review model changes before deleting a diagram node or edge.
 - https://github.com/eclipse-syson/syson/issues/2585[#2585] [representation] Add a new _Configurations Table View_ that displays configurable nested feature paths within a `Usage` or `Definition`, with columns for local and inherited values.
 Position is preserved after redefinition of a feature chain.
-Local values of simple types can be edited with the expression editor.
+Edit local values of simple types with the expression editor, and use drop-down lists to select enumeration values or variants.
 
 == v2026.11.0
 
