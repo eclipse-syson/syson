@@ -26,6 +26,7 @@ import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.core.api.SuccessPayload;
 import org.eclipse.syson.application.expressions.dto.DeleteExpressionInput;
+import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Expression;
@@ -67,6 +68,13 @@ public class DeleteExpressionEventHandler implements IEditingContextEventHandler
         IPayload payload;
         if (input instanceof DeleteExpressionInput deleteExpressionInput) {
             Optional<Expression> optionalExpression = this.objectSearchService.getObject(editingContext, deleteExpressionInput.parentElementId())
+                    .map(target -> {
+                        Object element = target;
+                        if (target instanceof ContextualFeatureChain path) {
+                            element = path.getLocalLastFeature().orElse(null);
+                        }
+                        return element;
+                    })
                     .filter(Element.class::isInstance)
                     .map(Element.class::cast)
                     .flatMap(element -> this.metamodelQueryElementService.findSingleExpressionDefinition(element));

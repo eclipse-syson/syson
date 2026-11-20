@@ -15,11 +15,13 @@ package org.eclipse.syson.sysml.metamodel.services.redefine;
 import java.util.List;
 
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.Type;
 
 /**
  * Outcome of a feature-chain redefinition. A failure has no local chain and provides user-facing messages.
- * The lists are immutable; the features remain live model objects.
+ * The lists are immutable; the features and memberships remain live model objects.
+ * Created memberships are listed in insertion order so callers can undo them in reverse order.
  * Failure locations refer to the original context and selected source, which remain meaningful after rollback.
  *
  * @param isSuccess
@@ -34,10 +36,12 @@ import org.eclipse.syson.sysml.Type;
  *            the zero-based selected segment index, or null on success or for a failure concerning the whole request
  * @param failedFeature
  *            the selected source feature at the failed segment, or null on success or when the source is unavailable
+ * @param createdMemberships
+ *            the memberships created by this operation in insertion order, empty on failure
  * @author Arthur Daussy
  */
 public record FeatureChainRedefinitionResult(boolean isSuccess, List<Feature> chain, List<String> messages,
-        Type failureContext, Integer failedSegmentIndex, Feature failedFeature) {
+        Type failureContext, Integer failedSegmentIndex, Feature failedFeature, List<FeatureMembership> createdMemberships) {
 
     /**
      * Creates a result without failure location information.
@@ -50,7 +54,12 @@ public record FeatureChainRedefinitionResult(boolean isSuccess, List<Feature> ch
      *            the non-null messages, containing no null elements
      */
     public FeatureChainRedefinitionResult(boolean isSuccess, List<Feature> chain, List<String> messages) {
-        this(isSuccess, chain, messages, null, null, null);
+        this(isSuccess, chain, messages, null, null, null, List.of());
+    }
+
+    public FeatureChainRedefinitionResult(boolean isSuccess, List<Feature> chain, List<String> messages,
+            Type failureContext, Integer failedSegmentIndex, Feature failedFeature) {
+        this(isSuccess, chain, messages, failureContext, failedSegmentIndex, failedFeature, List.of());
     }
 
     /**
@@ -68,10 +77,13 @@ public record FeatureChainRedefinitionResult(boolean isSuccess, List<Feature> ch
      *            the zero-based failing segment index, or null when unavailable or on success
      * @param failedFeature
      *            the selected source feature, or null when unavailable or on success
+     * @param createdMemberships
+     *            the memberships created by this operation in insertion order
      */
     public FeatureChainRedefinitionResult {
         chain = List.copyOf(chain);
         messages = List.copyOf(messages);
+        createdMemberships = List.copyOf(createdMemberships);
     }
 
     /**
@@ -112,5 +124,8 @@ public record FeatureChainRedefinitionResult(boolean isSuccess, List<Feature> ch
      */
     public static FeatureChainRedefinitionResult success(List<Feature> chain) {
         return new FeatureChainRedefinitionResult(true, chain, List.of());
+    }
+    public static FeatureChainRedefinitionResult success(List<Feature> chain, List<FeatureMembership> createdMemberships) {
+        return new FeatureChainRedefinitionResult(true, chain, List.of(), null, null, null, createdMemberships);
     }
 }

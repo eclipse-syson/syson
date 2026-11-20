@@ -37,10 +37,12 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
 
     public static final String DESCRIPTION_NAME = "Configurations Table View";
 
+    public static final String NEW_VALUE_CELL_DESCRIPTION_NAME = "CTV-CellDescription-NewValue";
+
     private final TableBuilders tableBuilders = new TableBuilders();
 
     /**
-     * Creates the configurations table description with feature-chain rows and read-only value columns.
+     * Creates the configurations table description with feature-chain rows and editable value columns.
      *
      * @param colorProvider
      *            the available view colors
@@ -97,8 +99,13 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
 
     private List<CellDescription> createCells() {
         CellDescription newValueCellDescription = this.tableBuilders.newCellDescription()
-                .name("CTV-CellDescription-NewValue")
-                .preconditionExpression("aql:columnTargetObject == 'value'")
+                .name(NEW_VALUE_CELL_DESCRIPTION_NAME)
+                .preconditionExpression("aql:columnTargetObject == 'value' and self.isAttributeFeatureChain()")
+                .build();
+
+        CellDescription readOnlyValueCellDescription = this.tableBuilders.newCellDescription()
+                .name("CTV-CellDescription-ReadOnlyValue")
+                .preconditionExpression("aql:columnTargetObject == 'value' and not self.isAttributeFeatureChain()")
                 .valueExpression(ServiceMethod.of0(CTVQueryServices::getLocalFeatureChainValueLabel).aqlSelf())
                 .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
                 .build();
@@ -110,6 +117,6 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
                 .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
                 .build();
 
-        return List.of(newValueCellDescription, inheritedValueCellDescription);
+        return List.of(newValueCellDescription, readOnlyValueCellDescription, inheritedValueCellDescription);
     }
 }

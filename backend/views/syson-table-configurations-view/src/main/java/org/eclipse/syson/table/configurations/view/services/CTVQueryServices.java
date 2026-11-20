@@ -147,7 +147,8 @@ public class CTVQueryServices {
 
     /**
      * Pages through the configurable feature chains in declaration order, keeping the positions of redefined
-     * features, after filtering their labels. If the cursor row is absent from the filtered results, returns the first page.
+     * features, after filtering their labels. A cursor can follow a local redefinition. If the resolved cursor
+     * row is absent from the filtered results, returns the first page.
      * Local attribute redefinitions that assign their own fixed value remain visible. Excluding a row does not prune
      * its descendants.
      *
@@ -171,11 +172,30 @@ public class CTVQueryServices {
                     .toList();
         }
         List<Object> rows = new ArrayList<>(featureChains);
-        Object currentCursor = cursor;
-        if (cursor != null && !rows.contains(cursor)) {
+        Object currentCursor = null;
+        if (cursor instanceof ContextualFeatureChain chain && chain.context() == type) {
+            currentCursor = chain.resolveEffectiveChain().orElse(null);
+        }
+        if (currentCursor != null && !rows.contains(currentCursor)) {
             currentCursor = null;
         }
         return this.cursorBasedNavigationServices.toPaginatedData(rows, currentCursor, direction, size);
+    }
+
+    /**
+     * Checks whether the last feature of a contextual chain has an expression defined locally.
+     * Inherited expressions are ignored, including when a local redefinition exists without an expression of its own.
+     *
+     * @param chain
+     *            the feature chain resolved relative to its configuration context
+     * @return {@code true} if the last local feature owns a value expression
+     */
+    public boolean hasLocalExpression(ContextualFeatureChain chain) {
+        return chain.getLocalLastFeature().flatMap(this.metamodelQueryElementService::getValueExpression).isPresent();
+    }
+
+    public boolean isAttributeFeatureChain(ContextualFeatureChain chain) {
+        return this.isAttribute(chain.features().getLast());
     }
 
     /**

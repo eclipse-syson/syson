@@ -63,6 +63,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 public class CTVQueryServicesTest {
 
     private static final String ELECTRIC = "electric";
+    private static final String NEXT = "NEXT";
     private final CTVQueryServices service = new CTVQueryServices();
 
     /**
@@ -548,7 +549,7 @@ public class CTVQueryServicesTest {
         TableDescription table = (TableDescription) new CTVTableDescriptionProvider().create(colorName -> null);
         String rowsExpression = table.getRowDescription().getSemanticCandidatesExpression();
         AQLInterpreter interpreter = new AQLInterpreter(List.of(), List.of(this.service, new CursorBasedNavigationServices()), List.of(SysmlPackage.eINSTANCE));
-        Map<String, Object> variables = new HashMap<>(Map.of("self", definition, "globalFilterData", "", "direction", "NEXT", "size", pageSize));
+        Map<String, Object> variables = new HashMap<>(Map.of("self", definition, "globalFilterData", "", "direction", NEXT, "size", pageSize));
         variables.put("cursor", null);
         PaginatedData firstPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
         ContextualFeatureChain cursor = (ContextualFeatureChain) firstPage.rows().getLast();
@@ -599,7 +600,7 @@ public class CTVQueryServicesTest {
         TableDescription table = (TableDescription) new CTVTableDescriptionProvider().create(colorName -> null);
         String rowsExpression = table.getRowDescription().getSemanticCandidatesExpression();
         AQLInterpreter interpreter = new AQLInterpreter(List.of(), List.of(this.service), List.of(SysmlPackage.eINSTANCE));
-        Map<String, Object> variables = new HashMap<>(Map.of("self", context, "globalFilterData", "", "direction", "NEXT", "size", 10));
+        Map<String, Object> variables = new HashMap<>(Map.of("self", context, "globalFilterData", "", "direction", NEXT, "size", 10));
         variables.put("cursor", null);
         PaginatedData unfilteredPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
         ContextualFeatureChain matchingRow = new ContextualFeatureChain(context, List.of(speed));
@@ -789,6 +790,64 @@ public class CTVQueryServicesTest {
         assertThat(this.getAllRows(derived)).extracting(this.service::getFeatureChainLabel).containsExactly("^left", "configured");
     }
 
+    /**
+     * Saves a value in a branch shared by two pages. The cursor from before the save still locates the
+     * second page through the local parent, unless a filter excludes the replacement.
+     */
+    @Test
+    @DisplayName("GIVEN a second page sharing the cursor's inherited parent, WHEN configuring a row, THEN the page survives the parent redefinition")
+    public void keepsPageWhenItsCursorParentIsRedefined() {
+        // GIVEN an inherited parent spanning two pages, with its middle child on the second page
+        // part def Base { part child { attribute a; attribute b; attribute c; attribute d; } }
+        // part occurrence : Base;
+        // Base and occurrence name the otherwise anonymous contexts in the snippet.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        PartUsage child = SysmlFactory.eINSTANCE.createPartUsage();
+        child.setDeclaredName("child");
+        this.addFeature(base, child);
+        this.addAttribute(child, "a");
+        this.addAttribute(child, "b");
+        AttributeUsage configured = this.addAttribute(child, "c");
+        this.addAttribute(child, "d");
+        PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(occurrence, base);
+        PaginatedData originalPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", null, NEXT, 2);
+        ContextualFeatureChain originalCursor = (ContextualFeatureChain) originalPage.rows().getLast();
+        PaginatedData secondPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", originalCursor, NEXT, 2);
+        ContextualFeatureChain originalSecondPageStart = (ContextualFeatureChain) secondPage.rows().getFirst();
+        assertThat(secondPage.rows()).extracting(row -> this.service.getFeatureChainLabel((ContextualFeatureChain) row))
+                .containsExactly("^child.c", "^child.d");
+
+        // WHEN saving the value and refreshing with the original cursor
+        FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(occurrence, List.of(child, configured));
+        assertThat(result.isSuccess()).isTrue();
+        this.addValue(result.chain().getLast(), 42, false);
+        PaginatedData refreshedPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", originalCursor, NEXT, 2);
+
+        // THEN the same page shows the configured value through the local parent
+        assertThat(refreshedPage.rows()).extracting(row -> this.service.getFeatureChainLabel((ContextualFeatureChain) row))
+                .containsExactly("child.c", "child.^d");
+        assertThat(this.service.getLocalFeatureChainValue((ContextualFeatureChain) refreshedPage.rows().getFirst())).isEqualTo("42");
+        assertThat(refreshedPage.hasPreviousPage()).isTrue();
+        assertThat(refreshedPage.hasNextPage()).isFalse();
+
+        // WHEN navigating backwards from the old identifier of the newly configured row
+        PaginatedData previousPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "", originalSecondPageStart, "PREV", 1);
+
+        // THEN the previous page is available through the same replacement branch
+        assertThat(previousPage.rows()).extracting(row -> this.service.getFeatureChainLabel((ContextualFeatureChain) row))
+                .containsExactly("child.^b");
+        assertThat(previousPage.hasNextPage()).isTrue();
+        assertThat(previousPage.hasPreviousPage()).isTrue();
+
+        // WHEN a new filter only matches the configured row and excludes the cursor's replacement
+        PaginatedData filteredPage = this.service.getPaginatedConfigurableFeatureChains(occurrence, "child.c", originalCursor, NEXT, 2);
+
+        // THEN pagination starts from the first filtered page
+        assertThat(filteredPage.rows()).containsExactly(refreshedPage.rows().getFirst());
+        assertThat(filteredPage.hasPreviousPage()).isFalse();
+    }
+
     private AttributeUsage addAttribute(Type owner, String name) {
         AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         attribute.setDeclaredName(name);
@@ -862,7 +921,7 @@ public class CTVQueryServicesTest {
     }
 
     private List<ContextualFeatureChain> getAllRows(Type type) {
-        PaginatedData page = this.service.getPaginatedConfigurableFeatureChains(type, "", null, "NEXT", 100);
+        PaginatedData page = this.service.getPaginatedConfigurableFeatureChains(type, "", null, NEXT, 100);
         assertThat(page.hasNextPage()).as("All fixture rows fit on the first page").isFalse();
         return page.rows().stream().map(ContextualFeatureChain.class::cast).toList();
     }
