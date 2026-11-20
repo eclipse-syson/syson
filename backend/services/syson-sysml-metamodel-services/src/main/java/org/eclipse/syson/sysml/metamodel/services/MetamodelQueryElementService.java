@@ -12,11 +12,17 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.metamodel.services;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -49,6 +55,7 @@ import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.OwningMembership;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.PortUsage;
+import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.ReferenceSubsetting;
 import org.eclipse.syson.sysml.ReferenceUsage;
 import org.eclipse.syson.sysml.Relationship;
@@ -682,6 +689,66 @@ public class MetamodelQueryElementService {
                 .map(FeatureValue.class::cast)
                 .findFirst()
                 .map(FeatureValue::getValue);
+    }
+
+    /**
+     * Finds the most specific inherited default values for a non-empty feature chain, preserving their initialization flags.
+     * The last feature contributes its own default when the chain requires a local redefinition.
+     * Independent sources can contribute multiple defaults. The result order is unspecified.
+     *
+     * @param context
+     *            the type from which the chain is accessed
+     * @param chain
+     *            the feature chain in traversal order
+     * @return the default values whose sources are not redefined by another source with a default
+     */
+    public List<FeatureValue> getMostSpecificInheritedDefaultValues(Type context, List<Feature> chain) {
+        Feature lastFeature = chain.getLast();
+        boolean includeLastFeature = new RequiresRedefinitionFeatureChainPredicate().test(context, chain);
+        Map<Feature, FeatureValue> defaults = new HashMap<>();
+        for (Feature source : lastFeature.allRedefinedFeatures()) {
+            if (source != lastFeature || includeLastFeature) {
+                source.getOwnedRelationship().stream()
+                        .filter(FeatureValue.class::isInstance)
+                        .map(FeatureValue.class::cast)
+                        .filter(value -> value.isIsDefault() && value.getValue() != null)
+                        .findFirst()
+                        .ifPresent(value -> defaults.put(source, value));
+            }
+        }
+        return this.getMostSpecificFeatures(defaults.keySet()).stream()
+                .map(defaults::get)
+                .toList();
+    }
+
+    /**
+     * Finds the candidates that are not redefined by any other candidate.
+     * Each reachable feature's direct redefinitions are read at most once across all candidates.
+     *
+     * @param candidates
+     *            the features to compare
+     * @return the most specific candidates in unspecified order
+     */
+    public List<Feature> getMostSpecificFeatures(Set<Feature> candidates) {
+        if (candidates.size() < 2) {
+            return List.copyOf(candidates);
+        }
+        Set<Feature> mostSpecific = new HashSet<>(candidates);
+        Set<Feature> visited = new HashSet<>();
+        Deque<Feature> pending = new ArrayDeque<>(candidates);
+        while (!pending.isEmpty()) {
+            Feature current = pending.removeFirst();
+            if (visited.add(current)) {
+                for (Redefinition redefinition : current.getOwnedRedefinition()) {
+                    Feature redefined = redefinition.getRedefinedFeature();
+                    if (redefined != null && redefined != current) {
+                        mostSpecific.remove(redefined);
+                        pending.addLast(redefined);
+                    }
+                }
+            }
+        }
+        return List.copyOf(mostSpecific);
     }
 
     /**

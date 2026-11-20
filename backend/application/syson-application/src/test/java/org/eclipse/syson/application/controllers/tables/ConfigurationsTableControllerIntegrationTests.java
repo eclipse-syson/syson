@@ -25,6 +25,8 @@ import java.util.UUID;
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationInput;
 import org.eclipse.sirius.components.graphql.tests.RepresentationDescriptionsQueryRunner;
 import org.eclipse.sirius.components.graphql.tests.api.GraphQLResult;
+import org.eclipse.sirius.components.tables.Column;
+import org.eclipse.sirius.components.tables.IconLabelCell;
 import org.eclipse.sirius.components.tables.Line;
 import org.eclipse.sirius.web.tests.services.api.IGivenCreatedTableSubscription;
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
@@ -44,7 +46,7 @@ import reactor.test.StepVerifier;
 /**
  * Creates a Configurations Table for {@code Example::part1}. This occurrence inherits {@code PD1}
  * and already selects variant {@code var1} through local shorthand redefinitions.
- * Checks the sorted configurable paths, excluding intermediate parts and fixed attributes.
+ * Checks the read-only value columns and the configurable paths.
  *
  * @author Jerome Gout
  */
@@ -66,9 +68,12 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
         this.givenInitialServerState.initialize();
     }
 
+    /**
+     * Creates a configuration table on the fixture's part occurrence and checks its paths and read-only value cells.
+     */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
-    @DisplayName("GIVEN part1, WHEN creating a configuration table, THEN its configurable paths are displayed without columns")
+    @DisplayName("GIVEN part1, WHEN creating a configuration table, THEN its configurable paths are displayed with read-only value columns")
     public void createConfigurationTable() {
         // GIVEN a part and its dynamically retrieved configurations table description
         String editingContextId = ModelConfigurationTestProjectData.EDITING_CONTEXT_ID;
@@ -89,14 +94,24 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                 ModelConfigurationTestProjectData.PART_1_ID, "Part1 configurations");
         Flux<Object> flux = this.givenCreatedTableSubscription.createAndSubscribe(input).flux();
 
-        // THEN the sorted configurable paths are displayed without columns or cells
+        // THEN all configurable paths are displayed with read-only value cells
         StepVerifier.create(flux)
                 .consumeNextWith(assertRefreshedTableThat(table -> {
-                    assertThat(table.getColumns()).isEmpty();
+                    assertThat(table.getColumns()).extracting(Column::getHeaderLabel).containsExactly("Value", "Inherited Value");
                     assertThat(table.getLines()).extracting(Line::getHeaderLabel).containsExactly(
                             "^attr1_1", "^partPD2.^attr2_1", "partPD3.^attr3_1", "partPD3.variantPart",
                             "partPD3.variantPart.attrVar1", "partPD3.variantPart.^commonAttr");
-                    assertThat(table.getLines()).allSatisfy(line -> assertThat(line.getCells()).isEmpty());
+                    assertThat(table.getLines()).allSatisfy(line -> {
+                        assertThat(line.getCells()).hasSize(2).allSatisfy(cell -> assertThat(cell).isInstanceOf(IconLabelCell.class));
+                    });
+                    assertThat(table.getLines()).filteredOn(Line::getHeaderLabel, "^partPD2.^attr2_1").singleElement().satisfies(line -> {
+                        assertThat(((IconLabelCell) line.getCells().getFirst()).getValue()).isEmpty();
+                        assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEqualTo("\"value21\"");
+                    });
+                    assertThat(table.getLines()).filteredOn(Line::getHeaderLabel, "partPD3.variantPart").singleElement().satisfies(line -> {
+                        assertThat(((IconLabelCell) line.getCells().getFirst()).getValue()).isEqualTo("var1");
+                        assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEmpty();
+                    });
                 }))
                 .thenCancel()
                 .verify(Duration.ofSeconds(20));

@@ -13,18 +13,26 @@
 package org.eclipse.syson.table.configurations.view.services;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.sirius.components.emf.tables.CursorBasedNavigationServices;
 import org.eclipse.sirius.components.tables.descriptions.PaginatedData;
 import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.sysml.AttributeUsage;
+import org.eclipse.syson.sysml.Definition;
+import org.eclipse.syson.sysml.EnumerationDefinition;
+import org.eclipse.syson.sysml.EnumerationUsage;
+import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureValue;
+import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.Usage;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
@@ -94,6 +102,54 @@ public class CTVQueryServices {
     }
 
     /**
+     * Formats the inherited value of the last feature for the Inherited Value column. Variations display selected
+     * variant names; other features display default expressions from their most specific inherited value sources.
+     * The last feature's own value contributes when the chain requires a local redefinition in its accessing context.
+     * Multiple inherited values are sorted and joined with commas. Enumeration literals use unqualified names.
+     * Initializers are annotated with {@code (initial)}; the inherited default annotation is omitted.
+     *
+     * @param chain
+     *            the non-null, non-empty feature chain and its accessing context
+     * @return the inherited value label, or an empty string when no inherited value or variant selection is available
+     */
+    public String getInheritedFeatureChainValue(ContextualFeatureChain chain) {
+        Feature feature = chain.features().getLast();
+        if (this.isVariation(feature)) {
+            return this.getInheritedVariantLabel(feature, this.isInherited(chain));
+        }
+
+        return this.metamodelQueryElementService.getMostSpecificInheritedDefaultValues(chain.context(), chain.features()).stream()
+                .map(value -> this.getFeatureValueLabel(value, false))
+                .sorted()
+                .collect(Collectors.joining(", "));
+    }
+
+    /**
+     * Formats the local value of the last feature for the Value column. Returns an empty string when the chain
+     * requires a local redefinition in its accessing context. Otherwise, variations display their locally selected
+     * variant names, sorted and joined with commas; other features display their locally owned expression.
+     * Enumeration literals use unqualified names. Non-blank expression labels are annotated with {@code (default)}
+     * and {@code (initial)} when the corresponding feature value flags are set.
+     *
+     * @param chain
+     *            the non-null, non-empty feature chain and its accessing context
+     * @return the local value label, or an empty string for an inherited chain or a missing local value or selection
+     */
+    public String getLocalFeatureChainValueLabel(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return "";
+        }
+        Feature feature = chain.features().getLast();
+        String label;
+        if (this.isVariation(feature)) {
+            label = this.getVariantLabel(this.getSelectedVariants(feature, this.getVariantCandidates(feature)));
+        } else {
+            label = this.getLocalExpressionLabel(feature);
+        }
+        return label;
+    }
+
+    /**
      * Returns configurable feature chains according to filter content. If the cursor row is absent from the
      * results, returns the first page.
      *
@@ -125,9 +181,9 @@ public class CTVQueryServices {
     }
 
     /**
-     * Determines whether a feature is an attribute without a value or with a default value, or a variation of any usage
-     * kind. Redefined features supply the effective kind and value for shorthand redefinitions. Unlike row selection,
-     * this predicate excludes fixed local attribute overrides.
+     * Determines whether a feature is an attribute without a value or with only default values from its most specific
+     * value sources, or a variation of any usage kind. Redefined features supply the effective kind and values for
+     * shorthand redefinitions. Unlike row selection, this predicate excludes fixed local attribute overrides.
      *
      * @param feature
      *            the feature whose configurability is evaluated
@@ -136,30 +192,124 @@ public class CTVQueryServices {
     public boolean isConfigurableFeature(Feature feature) {
         // A declaration such as ':>> parameter;' creates a ReferenceUsage even when parameter is an attribute or a variation.
         // Check the redefined features as well to recognize these configurable parameters.
-        return this.isAttribute(feature) && this.getEffectiveFeatureValue(feature)
-                .map(FeatureValue::isIsDefault)
-                .orElse(true)
+        return this.isAttribute(feature) && this.getEffectiveFeatureValues(feature).stream()
+                .allMatch(FeatureValue::isIsDefault)
                 || this.isVariation(feature);
     }
 
-    private Optional<FeatureValue> getEffectiveFeatureValue(Feature feature) {
-        return feature.allRedefinedFeatures().stream()
-                .flatMap(candidate -> candidate.getOwnedRelationship().stream())
-                .filter(FeatureValue.class::isInstance)
-                .map(FeatureValue.class::cast)
-                .findFirst();
+    private List<FeatureValue> getEffectiveFeatureValues(Feature feature) {
+        Map<Feature, FeatureValue> values = new HashMap<>();
+        for (Feature source : feature.allRedefinedFeatures()) {
+            source.getOwnedRelationship().stream()
+                    .filter(FeatureValue.class::isInstance)
+                    .map(FeatureValue.class::cast)
+                    .findFirst()
+                    .ifPresent(value -> values.put(source, value));
+        }
+        return this.metamodelQueryElementService.getMostSpecificFeatures(values.keySet()).stream()
+                .map(values::get)
+                .toList();
+    }
+
+    private String getExpressionLabel(Expression expression) {
+        if (expression instanceof FeatureReferenceExpression reference
+                && reference.getReferent() instanceof EnumerationUsage enumerationValue && !enumerationValue.eIsProxy()) {
+            return this.getFeatureName(enumerationValue);
+        }
+        return this.metamodelQueryElementService.getExpressionTextualRepresentation(expression);
     }
 
     private String getFeatureName(Feature feature) {
         return Optional.ofNullable(feature.escapedName()).filter(name -> !name.isEmpty()).orElse("<unnamed>");
     }
 
+    private String getFeatureValueLabel(FeatureValue featureValue, boolean showDefault) {
+        if (featureValue == null || featureValue.getValue() == null) {
+            return "";
+        }
+        String value = this.getExpressionLabel(featureValue.getValue());
+        var label = new StringBuilder(value);
+        if (!value.isBlank()) {
+            if (showDefault && featureValue.isIsDefault()) {
+                label.append(" (default)");
+            }
+            if (featureValue.isIsInitial()) {
+                label.append(" (initial)");
+            }
+        }
+        return label.toString();
+    }
+
+    private String getInheritedVariantLabel(Feature feature, boolean includeFeature) {
+        List<Usage> candidates = this.getVariantCandidates(feature);
+        Map<Feature, List<Usage>> selections = new HashMap<>();
+        for (Feature source : this.getRedefinitionSources(feature, includeFeature)) {
+            List<Usage> variants = this.getSelectedVariants(source, candidates);
+            if (!variants.isEmpty()) {
+                selections.put(source, variants);
+            }
+        }
+        List<Usage> variants = this.metamodelQueryElementService.getMostSpecificFeatures(selections.keySet()).stream()
+                .flatMap(source -> selections.get(source).stream())
+                .toList();
+        return this.getVariantLabel(variants);
+    }
+
+    private String getLocalExpressionLabel(Feature feature) {
+        return this.getFeatureValueLabel(this.metamodelQueryElementService.getFeatureValue(feature), true);
+    }
+
+    private List<Feature> getRedefinitionSources(Feature feature, boolean includeFeature) {
+        return feature.allRedefinedFeatures().stream()
+                .filter(source -> includeFeature || source != feature)
+                .toList();
+    }
+
+    private List<Usage> getSelectedVariants(Feature feature, List<Usage> candidates) {
+        return feature.getOwnedSubsetting().stream()
+                .map(Subsetting::getSubsettedFeature)
+                .filter(Usage.class::isInstance)
+                .map(Usage.class::cast)
+                .filter(candidates::contains)
+                .toList();
+    }
+
+    private List<Usage> getVariantCandidates(Feature feature) {
+        return feature.allRedefinedFeatures().stream()
+                .filter(Usage.class::isInstance)
+                .map(Usage.class::cast)
+                .flatMap(usage -> Stream.concat(usage.getVariant().stream(), usage.getDefinition().stream()
+                        .filter(Definition.class::isInstance)
+                        .map(Definition.class::cast)
+                        .flatMap(definition -> definition.getVariant().stream())))
+                .distinct()
+                .toList();
+    }
+
+    private String getVariantLabel(List<Usage> variants) {
+        return variants.stream()
+                .map(this::getFeatureName)
+                .distinct()
+                .sorted()
+                .collect(Collectors.joining(", "));
+    }
+
     private boolean isAttribute(Feature feature) {
         return feature.allRedefinedFeatures().stream().anyMatch(AttributeUsage.class::isInstance);
     }
 
+    private boolean isInherited(ContextualFeatureChain chain) {
+        return new RequiresRedefinitionFeatureChainPredicate().test(chain.context(), chain.features());
+    }
+
     private boolean isVariation(Feature feature) {
-        return feature.allRedefinedFeatures().stream().anyMatch(candidate -> candidate instanceof Usage usage && usage.isIsVariation());
+        // A feature is a variation if it or any feature it redefines is a usage that is explicitly marked as a variation
+        // or is typed by a non-enumeration definition marked as a variation.
+        return feature.allRedefinedFeatures().stream()
+                .filter(Usage.class::isInstance)
+                .map(Usage.class::cast)
+                .anyMatch(usage -> usage.isIsVariation() || usage.getDefinition().stream()
+                        .anyMatch(type -> type instanceof Definition definition && !(definition instanceof EnumerationDefinition) && definition.isIsVariation()));
     }
 
 }
