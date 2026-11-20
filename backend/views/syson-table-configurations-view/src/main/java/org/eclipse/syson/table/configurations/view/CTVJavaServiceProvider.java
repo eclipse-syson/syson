@@ -21,6 +21,7 @@ import org.eclipse.sirius.components.view.emf.IJavaServiceProvider;
 import org.eclipse.sirius.components.view.table.CellDescription;
 import org.eclipse.syson.services.ContextualFeatureChainObjectService;
 import org.eclipse.syson.services.UtilService;
+import org.eclipse.syson.table.configurations.view.services.CTVMutationServices;
 import org.eclipse.syson.table.configurations.view.services.CTVQueryServices;
 import org.springframework.context.annotation.Configuration;
 
@@ -42,7 +43,7 @@ public class CTVJavaServiceProvider implements IJavaServiceProvider {
     @Override
     public List<Class<?>> getServiceClasses(View view) {
         if (this.isConfigurationTableView(view)) {
-            return List.of(CTVQueryServices.class, UtilService.class, ContextualFeatureChainObjectService.class);
+            return List.of(CTVQueryServices.class, CTVMutationServices.class, UtilService.class, ContextualFeatureChainObjectService.class);
         }
         return List.of();
     }
