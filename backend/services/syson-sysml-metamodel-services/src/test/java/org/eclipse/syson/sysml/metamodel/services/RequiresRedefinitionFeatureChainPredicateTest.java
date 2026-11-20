@@ -41,6 +41,37 @@ public class RequiresRedefinitionFeatureChainPredicateTest {
     private final RequiresRedefinitionFeatureChainPredicate predicate = new RequiresRedefinitionFeatureChainPredicate();
 
     /**
+     * Checks chains ending in generic KerML features, steps or SysML usages, verifying that only the terminal category
+     * controls eligibility while intermediate KerML features remain traversable.
+     */
+    @Test
+    @DisplayName("GIVEN chains containing KerML features and SysML usages, WHEN checking redefinition eligibility, THEN only chains ending in a usage are accepted")
+    public void requiresOnlyTheLastSegmentToBeAUsage() {
+        // GIVEN detached features used to isolate category and ownership checks from accessibility validation
+        /*
+         * SysML/KerML declarations (names are illustrative; the elements remain detached):
+         * part def Context;
+         * part usage;
+         * feature generic;
+         * step operation;
+         */
+        PartDefinition context = SysmlFactory.eINSTANCE.createPartDefinition();
+        Feature usage = SysmlFactory.eINSTANCE.createPartUsage();
+        Feature feature = SysmlFactory.eINSTANCE.createFeature();
+        Feature step = SysmlFactory.eINSTANCE.createStep();
+
+        // WHEN checking usage chains with unsupported segments at either end
+        // THEN the terminal must be a Usage while intermediate generic features and steps are accepted
+        assertThat(this.predicate.test(context, List.of(usage))).isTrue();
+        assertThat(this.predicate.test(context, List.of(feature))).isFalse();
+        assertThat(this.predicate.test(context, List.of(step))).isFalse();
+        assertThat(this.predicate.test(context, List.of(usage, feature))).isFalse();
+        assertThat(this.predicate.test(context, List.of(usage, step))).isFalse();
+        assertThat(this.predicate.test(context, List.of(feature, usage))).isTrue();
+        assertThat(this.predicate.test(context, List.of(step, usage))).isTrue();
+    }
+
+    /**
      * A parent and child already redefined under the root are excluded, while an inherited child remains eligible.
      */
     @Test
