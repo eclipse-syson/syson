@@ -14,18 +14,30 @@ package org.eclipse.syson.sysml.metamodel.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.eclipse.emf.common.util.EList;
 import org.eclipse.syson.sysml.ConnectionUsage;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.LibraryPackage;
 import org.eclipse.syson.sysml.LiteralBoolean;
 import org.eclipse.syson.sysml.MetadataDefinition;
 import org.eclipse.syson.sysml.PartUsage;
+import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.RequirementUsage;
 import org.eclipse.syson.sysml.SuccessionAsUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
+import org.eclipse.syson.sysml.impl.AttributeUsageImpl;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for {@link MetamodelQueryElementService}.
@@ -157,6 +169,76 @@ public class MetamodelQueryElementServiceTest {
     }
 
     /**
+     * Builds a chain where every attribute is a candidate. Selecting its most specific feature must retain only
+     * the last attribute and read each feature's direct redefinitions once, regardless of chain length.
+     *
+     * @param length
+     *            the number of attributes in the chain
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { 50, 100 })
+    @DisplayName("GIVEN a chain of candidate attributes, WHEN selecting the most specific feature, THEN each feature is visited once")
+    public void visitsEachFeatureOnceInAChain(int length) {
+        // GIVEN a chain of redefinitions with candidates ordered from the oldest to the most specific
+        // attribute a0; attribute a1 :>> a0; attribute a2 :>> a1; ... attribute aN :>> a(N-1);
+        // Indexed names describe the otherwise unnamed Java fixture elements; N is length minus one.
+        List<CountingAttributeUsage> attributes = new ArrayList<>();
+        for (int index = 0; index < length; index++) {
+            var attribute = new CountingAttributeUsage();
+            if (!attributes.isEmpty()) {
+                this.addRedefinition(attribute, attributes.getLast());
+            }
+            attributes.add(attribute);
+        }
+        Set<Feature> candidates = new LinkedHashSet<>(attributes);
+        attributes.forEach(CountingAttributeUsage::resetRedefinitionReads);
+
+        // WHEN selecting the most specific candidate across the entire chain
+        List<Feature> mostSpecific = new MetamodelQueryElementService().getMostSpecificFeatures(candidates);
+
+        // THEN only the last attribute remains and no feature's outgoing edges are read twice
+        assertThat(mostSpecific).containsExactly(attributes.getLast());
+        assertThat(attributes).allSatisfy(attribute -> assertThat(attribute.redefinitionReads).isEqualTo(1));
+        assertThat(candidates).containsExactlyElementsOf(attributes);
+    }
+
+    /**
+     * Builds two independent candidates sharing a non-candidate ancestor which redefines a third candidate.
+     * Selection must retain both branches, remove the transitive ancestor and read the shared edges only once.
+     */
+    @Test
+    @DisplayName("GIVEN a diamond with a non-candidate intermediate feature, WHEN selecting the most specific features, THEN both branches remain and shared ancestors are visited once")
+    public void visitsSharedAncestorsOnceInADiamond() {
+        // GIVEN two independent candidates sharing an intermediate ancestor outside the candidate set
+        // attribute base; attribute intermediate :>> base;
+        // attribute left :>> intermediate; attribute right :>> intermediate;
+        // These names describe the otherwise unnamed Java fixture elements.
+        var base = new CountingAttributeUsage();
+        var intermediate = new CountingAttributeUsage();
+        var left = new CountingAttributeUsage();
+        var right = new CountingAttributeUsage();
+        this.addRedefinition(intermediate, base);
+        this.addRedefinition(left, intermediate);
+        this.addRedefinition(right, intermediate);
+        List<CountingAttributeUsage> attributes = List.of(base, intermediate, left, right);
+        attributes.forEach(CountingAttributeUsage::resetRedefinitionReads);
+
+        // WHEN selecting candidates without including the intermediate ancestor
+        List<Feature> mostSpecific = new MetamodelQueryElementService().getMostSpecificFeatures(Set.of(base, left, right));
+
+        // THEN both branches remain and the intermediate feature still propagates the removal of base
+        assertThat(mostSpecific).containsExactlyInAnyOrder(left, right);
+        assertThat(attributes).allSatisfy(attribute -> assertThat(attribute.redefinitionReads).isEqualTo(1));
+    }
+
+    private void addRedefinition(Feature feature, Feature redefinedFeature) {
+        Redefinition redefinition = SysmlFactory.eINSTANCE.createRedefinition();
+        feature.getOwnedRelationship().add(redefinition);
+        redefinition.setRedefiningFeature(feature);
+        redefinition.setRedefinedFeature(redefinedFeature);
+    }
+
+    /**
      * Builds the equivalent of {@code #derivation connection { end #original ::> original; end #derive ::> derived; }}.
      *
      * @param annotateEnds
@@ -243,5 +325,25 @@ public class MetamodelQueryElementServiceTest {
         var featureMembership = SysmlFactory.eINSTANCE.createFeatureMembership();
         featureMembership.getOwnedRelatedElement().add(end);
         return featureMembership;
+    }
+
+    /**
+     * A real EMF attribute counting reads of its direct redefinitions.
+     *
+     * @author Jerome Gout
+     */
+    private static final class CountingAttributeUsage extends AttributeUsageImpl {
+
+        private int redefinitionReads;
+
+        @Override
+        public EList<Redefinition> getOwnedRedefinition() {
+            this.redefinitionReads++;
+            return super.getOwnedRedefinition();
+        }
+
+        private void resetRedefinitionReads() {
+            this.redefinitionReads = 0;
+        }
     }
 }
