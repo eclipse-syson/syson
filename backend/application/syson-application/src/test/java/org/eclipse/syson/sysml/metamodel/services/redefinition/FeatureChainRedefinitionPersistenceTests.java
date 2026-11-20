@@ -65,11 +65,11 @@ import reactor.test.StepVerifier;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class FeatureChainRedefinitionPersistenceTests extends AbstractIntegrationTests {
 
-    private static final String CONTEXT = "Example::part1";
+    private static final String CONTEXT = "Package1::Example::part1";
 
-    private static final String SOURCE_CHILD = "Example::PD1::partPD2";
+    private static final String SOURCE_CHILD = "Package1::Example::PD1::partPD2";
 
-    private static final String SOURCE_ATTRIBUTE = "Example::PD2::attr2_1";
+    private static final String SOURCE_ATTRIBUTE = "Package1::Example::PD2::attr2_1";
 
     @Autowired
     private IGivenInitialServerState givenInitialServerState;
@@ -130,8 +130,8 @@ public class FeatureChainRedefinitionPersistenceTests extends AbstractIntegratio
             // THEN the stored document restores the local chain and its links in a fresh resource set.
             SysMLTestModel reloaded = this.reloadDocument(document, root.eResource());
             Type context = reloaded.get(Type.class, CONTEXT);
-            Feature localChild = reloaded.get(Feature.class, "Example::part1::partPD2");
-            Feature localAttribute = reloaded.get(Feature.class, "Example::part1::partPD2::attr2_1");
+            Feature localChild = reloaded.get(Feature.class, "Package1::Example::part1::partPD2");
+            Feature localAttribute = reloaded.get(Feature.class, "Package1::Example::part1::partPD2::attr2_1");
             assertThat(localChild.getOwningType()).isSameAs(context);
             assertThat(localAttribute.getOwningType()).isSameAs(localChild);
             assertThat(localChild.getOwnedRedefinition()).singleElement().satisfies(redefinition ->

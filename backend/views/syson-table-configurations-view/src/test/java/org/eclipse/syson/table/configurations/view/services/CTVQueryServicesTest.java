@@ -35,6 +35,7 @@ import org.eclipse.syson.sysml.EnumerationDefinition;
 import org.eclipse.syson.sysml.EnumerationUsage;
 import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureDirectionKind;
 import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureTyping;
@@ -43,6 +44,8 @@ import org.eclipse.syson.sysml.LiteralInteger;
 import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.NamespaceImport;
+import org.eclipse.syson.sysml.OperatorExpression;
+import org.eclipse.syson.sysml.ParameterMembership;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.Redefinition;
@@ -56,6 +59,7 @@ import org.eclipse.syson.sysml.Usage;
 import org.eclipse.syson.sysml.VariantMembership;
 import org.eclipse.syson.sysml.VisibilityKind;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
+import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
 import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinitionResult;
 import org.eclipse.syson.table.configurations.view.CTVFormViewDescriptionProvider;
 import org.eclipse.syson.table.configurations.view.CTVJavaServiceProvider;
@@ -77,6 +81,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 public class CTVQueryServicesTest {
 
     private static final String ELECTRIC = "electric";
+    private static final String MANUAL = "manual";
+    private static final String MODE = "mode";
     private static final String NEXT = "NEXT";
     private final CTVQueryServices service = new CTVQueryServices();
 
@@ -166,8 +172,8 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Collects direct and nested declarations on a usage or definition. Fully local fixed attributes remain visible,
-     * while an unrelated reference is excluded.
+     * Collects direct and nested declarations on a usage or definition. Fixed attributes and an unrelated reference
+     * are excluded, while default-valued and unassigned attributes remain configurable.
      *
      * <pre>
      * part def Context {
@@ -188,8 +194,8 @@ public class CTVQueryServicesTest {
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN direct and nested fixed declarations, WHEN collecting rows, THEN all fully local fixed attributes remain visible")
-    public void includesFullyLocalFixedDeclarations(Type context) {
+    @DisplayName("GIVEN direct and nested fixed declarations, WHEN collecting rows, THEN only default-valued and unassigned attributes are included")
+    public void excludesFullyLocalFixedDeclarations(Type context) {
         // GIVEN fixed and configurable attributes declared directly and inside a nested part
         AttributeUsage fixed = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(context, fixed);
@@ -209,10 +215,8 @@ public class CTVQueryServicesTest {
         // WHEN collecting the configurable rows
         List<ContextualFeatureChain> chains = this.service.getConfigurableFeatureChains(context);
 
-        // THEN the direct and nested fixed attributes remain visible
+        // THEN only unassigned and default-valued attributes are available for configuration
         assertThat(chains).containsExactly(
-                new ContextualFeatureChain(context, List.of(fixed)),
-                new ContextualFeatureChain(context, List.of(nestedPart, nestedFixed)),
                 new ContextualFeatureChain(context, List.of(nestedPart, nestedConfigurable)),
                 new ContextualFeatureChain(context, List.of(defaultAttribute)));
 
@@ -220,22 +224,22 @@ public class CTVQueryServicesTest {
         defaultValue.setIsDefault(false);
         ((LiteralInteger) defaultValue.getValue()).setValue(2);
 
-        // THEN the same rows remain visible and the attribute displays its fixed value
-        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactlyElementsOf(chains);
+        // THEN the now-fixed declaration is excluded while its expression remains readable
+        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(chains.getFirst());
         assertThat(this.service.getLocalFeatureChainValueLabel(chains.getLast())).isEqualTo("2");
     }
 
     /**
-     * Replaces the default value of an attribute inside a local part with a fixed value. Its row remains visible
-     * and editable in its declaring context, while an occurrence inheriting the path excludes the fixed value.
+     * Replaces the default value of an attribute inside a local part with a fixed value. Its row is then excluded
+     * from both its declaring context and an occurrence inheriting the path.
      *
      * @param context
      *            the usage or definition owning the local part
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN a fully local nested attribute, WHEN replacing its default with a fixed value, THEN its row remains editable only locally")
-    public void keepsNestedAttributeAfterAssigningFixedValue(Type context) {
+    @DisplayName("GIVEN a fully local nested attribute, WHEN replacing its default with a fixed value, THEN its row is excluded locally and through inheritance")
+    public void excludesNestedAttributeAfterAssigningFixedValue(Type context) {
         // GIVEN part def Context { part component { attribute count default = 1; } }
         // part inherited : Context;
         // The usage case owns the same declarations inside part context instead of a definition.
@@ -261,11 +265,10 @@ public class CTVQueryServicesTest {
         value.setIsDefault(false);
         ((LiteralInteger) value.getValue()).setValue(2);
 
-        // THEN the same local row remains editable with its new value and the inherited fixed path is excluded
-        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactlyElementsOf(initialRows);
+        // THEN both configuration tables exclude the fixed declaration without modifying its expression
+        assertThat(this.service.getConfigurableFeatureChains(context)).isEmpty();
         assertThat(this.service.getLocalFeatureChainValueLabel(chain)).isEqualTo("2");
         assertThat(this.service.hasLocalExpression(chain)).isTrue();
-        assertThat(this.service.isExpressionEditableFeatureChain(chain)).isTrue();
         assertThat(this.service.getConfigurableFeatureChains(inherited)).isEmpty();
     }
 
@@ -280,22 +283,22 @@ public class CTVQueryServicesTest {
 
     /**
      * Reads a directly owned enumeration attribute before and after replacing its default with a fixed value.
-     * Its row stays visible, alongside a fixed enumeration attribute below a local nested part.
+     * Only the default-valued attribute is initially displayed; both fixed declarations are excluded afterward.
      *
      * @param context the usage or definition owning the direct attribute
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN a direct enumeration attribute, WHEN replacing its default with a fixed value, THEN its row remains visible")
-    public void keepsDirectEnumerationAttributeAfterAssigningFixedValue(Type context) {
+    @DisplayName("GIVEN a direct enumeration attribute, WHEN replacing its default with a fixed value, THEN fixed enumeration declarations are excluded")
+    public void excludesDirectEnumerationAttributeAfterAssigningFixedValue(Type context) {
         // GIVEN enum def Modes { enum manual; enum automatic; }
         // part def Context { attribute mode : Modes default = Modes::manual;
         //     part nested { attribute fixed : Modes = Modes::manual; } }
         // The usage case owns the same declarations directly in a part instead of a definition.
         EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
-        EnumerationUsage manual = this.addEnumerationValue(modes, "manual");
+        EnumerationUsage manual = this.addEnumerationValue(modes, MANUAL);
         EnumerationUsage automatic = this.addEnumerationValue(modes, "automatic");
-        AttributeUsage mode = this.addAttribute(context, "mode");
+        AttributeUsage mode = this.addAttribute(context, MODE);
         this.addTyping(mode, modes);
         FeatureValue value = this.addValue(mode, this.referenceTo(manual), true);
         PartUsage nested = SysmlFactory.eINSTANCE.createPartUsage();
@@ -307,9 +310,8 @@ public class CTVQueryServicesTest {
         // WHEN collecting rows with the default value
         List<ContextualFeatureChain> initialRows = this.service.getConfigurableFeatureChains(context);
 
-        // THEN both fully local enumeration attributes are displayed
-        assertThat(initialRows).containsExactly(new ContextualFeatureChain(context, List.of(mode)),
-                new ContextualFeatureChain(context, List.of(nested, nestedFixed)));
+        // THEN only the default-valued enumeration attribute is displayed
+        assertThat(initialRows).containsExactly(new ContextualFeatureChain(context, List.of(mode)));
         assertThat(this.service.getLocalFeatureChainValueLabel(initialRows.getFirst())).isEqualTo("manual (default)");
 
         // WHEN assigning a fixed enumeration value to the same attribute
@@ -318,9 +320,9 @@ public class CTVQueryServicesTest {
         value.getOwnedRelatedElement().add(this.referenceTo(automatic));
         List<ContextualFeatureChain> updatedRows = this.service.getConfigurableFeatureChains(context);
 
-        // THEN the same row remains visible with the fixed value
-        assertThat(updatedRows).containsExactlyElementsOf(initialRows);
-        assertThat(this.service.getLocalFeatureChainValueLabel(updatedRows.getFirst())).isEqualTo("automatic");
+        // THEN both fixed enumeration declarations are excluded without changing the assigned value
+        assertThat(updatedRows).isEmpty();
+        assertThat(this.service.getLocalFeatureChainValueLabel(initialRows.getFirst())).isEqualTo("automatic");
     }
 
     /**
@@ -354,7 +356,7 @@ public class CTVQueryServicesTest {
         // Additional inherited fixed value: enum def Modes { enum manual; }
         // part def Definition { attribute fixedEnumeration : Modes = Modes::manual; }
         EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
-        EnumerationUsage manual = this.addEnumerationValue(modes, "manual");
+        EnumerationUsage manual = this.addEnumerationValue(modes, MANUAL);
         AttributeUsage fixedEnumeration = this.addAttribute(definition, "fixedEnumeration");
         this.addTyping(fixedEnumeration, modes);
         this.addValue(fixedEnumeration, this.referenceTo(manual), false);
@@ -401,8 +403,8 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Verifies that an attribute redefinition remains visible in its local context before and after assigning a fixed
-     * value. Both the explicit attribute syntax and the shorthand syntax must retain the local replacement identity.
+     * Verifies that an attribute redefinition remains visible in its local context before and after removing Default
+     * from its value. Both explicit attribute syntax and shorthand syntax must retain the local replacement identity.
      * Once fixed, the value must not be configurable from another context inheriting the replacement.
      *
      * <pre>
@@ -415,15 +417,16 @@ public class CTVQueryServicesTest {
      * </pre>
      *
      * The shorthand case replaces {@code attribute :>> attribute;} with {@code :>> attribute;}, creating a
-     * ReferenceUsage. The test then assigns the local replacement a fixed value of 2 and creates an inheriting context.
+     * ReferenceUsage. The test assigns a default value of 2, removes its default flag and creates an inheriting context.
      *
      * @param shorthand
      *            true for a {@link ReferenceUsage} replacement, false for an {@link AttributeUsage} replacement
      */
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    @DisplayName("GIVEN an attribute redefinition, WHEN configuring it locally, THEN both explicit and shorthand overrides remain visible")
+    @DisplayName("GIVEN an attribute redefinition, WHEN removing Default from its local value, THEN explicit and shorthand overrides remain visible")
     public void keepsLocalAttributeOverridesVisible(boolean shorthand) {
+        // GIVEN an explicit or shorthand local redefinition of an attribute whose inherited default is 1
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
         AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(definition, attribute);
@@ -440,16 +443,28 @@ public class CTVQueryServicesTest {
         this.addRedefinition(localAttribute, attribute);
         ContextualFeatureChain expectedChain = new ContextualFeatureChain(context, List.of(localAttribute));
 
+        // WHEN collecting rows before assigning a local value
+        // THEN the local redefinition is configurable with the inherited default
         assertThat(this.service.isConfigurableFeature(localAttribute)).isTrue();
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(expectedChain);
 
-        this.addValue(localAttribute, 2, false);
+        // WHEN assigning a local default value
+        FeatureValue localValue = this.addValue(localAttribute, 2, true);
 
+        // THEN its row remains available
+        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(expectedChain);
+
+        // WHEN removing Default from the local value
+        localValue.setIsDefault(false);
+
+        // THEN the local redefinition stays visible even though its effective value is fixed
         assertThat(this.service.isConfigurableFeature(localAttribute)).isFalse();
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(expectedChain);
 
+        // WHEN another context inherits the fixed configuration
         PartUsage inheritingContext = SysmlFactory.eINSTANCE.createPartUsage();
         this.addTyping(inheritingContext, context);
+        // THEN its inherited fixed row is excluded
         assertThat(this.service.getConfigurableFeatureChains(inheritingContext)).isEmpty();
     }
 
@@ -550,7 +565,7 @@ public class CTVQueryServicesTest {
      * Verifies that configurable paths follow variant selection while keeping the inherited common attribute visible
      * exactly once. Without local attribute overrides, the initial and deselected states must expose two paths;
      * selecting variant1 must expose three paths, and selecting variant2 must expose four. Once attribute1 is redefined
-     * locally and assigned 10, its local path must remain visible even after switching or removing the selection.
+     * locally and assigned 10, its local path is hidden when its variant is inactive or no variant is selected.
      *
      * <pre>
      * part def AbstractVariant {
@@ -576,7 +591,7 @@ public class CTVQueryServicesTest {
      * The selection relationship belongs to the local variation.
      */
     @Test
-    @DisplayName("GIVEN a variation, WHEN changing variant selection, THEN selected attributes follow the selection while common attributes and local overrides remain visible")
+    @DisplayName("GIVEN a variation, WHEN changing variant selection, THEN only applicable parameters remain visible")
     public void showsOnlySelectedVariantAttributesAndKeepsCommonAttributesVisibleOnce() {
         // GIVEN a variation and a shared inherited default (1), before creating either variant
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
@@ -625,8 +640,7 @@ public class CTVQueryServicesTest {
                 new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation, attribute1)));
 
-        // WHEN switching selection before creating any local attribute override: such an override would remain owned by
-        // localVariation and correctly stay visible even after changing the selected variant.
+        // WHEN switching selection before creating any local attribute override
         selection.setSubsettedFeature(variant2);
         // THEN the common attribute precedes variant2's attributes in declaration order
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
@@ -661,29 +675,28 @@ public class CTVQueryServicesTest {
 
         // WHEN switching variants while retaining the explicit local attribute assigned 10
         selection.setSubsettedFeature(variant2);
-        // THEN variant2's inherited attributes precede the unrelated local declaration
+        // THEN only variant2's attributes are visible, while the saved override remains in the model
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
                 new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation, attribute21)),
-                new ContextualFeatureChain(context, List.of(localVariation, attribute22)),
-                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)));
+                new ContextualFeatureChain(context, List.of(localVariation, attribute22)));
 
         // WHEN removing the variant selection again
         localVariation.getOwnedRelationship().remove(selection);
-        // THEN the shared inherited default precedes the remaining local declaration
+        // THEN only the variation and common parameter are visible without an active variant
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
-                new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
-                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)));
+                new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)));
+
     }
 
     /**
-     * Pages through twelve attributes and assigns a fixed value to the cursor attribute without losing the page.
+     * Pages through twelve attributes and assigns a default value to the cursor attribute without losing the page.
      * Removing that attribute then returns the first page with an updated total and a next page.
      */
     @Test
-    @DisplayName("GIVEN a second page, WHEN its direct cursor becomes fixed then is removed, THEN the page is preserved until removal")
+    @DisplayName("GIVEN a second page, WHEN its direct cursor receives a default then is removed, THEN the page is preserved until removal")
     public void returnsFirstPageWhenPaginationCursorDisappears() {
         // GIVEN a definition with twelve configurable attributes and a page size of ten
         // part def Example {
@@ -715,14 +728,14 @@ public class CTVQueryServicesTest {
         assertThat(secondPage.rows()).hasSize(2);
         assertThat(secondPage.hasPreviousPage()).isTrue();
 
-        // WHEN the cursor attribute becomes fixed and the second page is refreshed with the same cursor
-        this.addValue(cursor.features().getLast(), 1, false);
+        // WHEN the cursor attribute receives a default and the second page is refreshed with the same cursor
+        this.addValue(cursor.features().getLast(), 1, true);
 
         // THEN the same second page and total are retained
-        PaginatedData fixedPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
-        assertThat(fixedPage.rows()).containsExactlyElementsOf(secondPage.rows());
-        assertThat(fixedPage.totalRowCount()).isEqualTo(12);
-        assertThat(fixedPage.hasPreviousPage()).isTrue();
+        PaginatedData updatedPage = (PaginatedData) interpreter.evaluateExpression(variables, rowsExpression).asObject().orElseThrow();
+        assertThat(updatedPage.rows()).containsExactlyElementsOf(secondPage.rows());
+        assertThat(updatedPage.totalRowCount()).isEqualTo(12);
+        assertThat(updatedPage.hasPreviousPage()).isTrue();
 
         // WHEN the cursor attribute is removed and the table is refreshed
         definition.getOwnedRelationship().remove(cursor.features().getLast().getOwningRelationship());
@@ -1197,7 +1210,7 @@ public class CTVQueryServicesTest {
 
     /**
      * Selects the cell for an attribute variation declared directly or through its typing definition, optionally
-     * redefined locally. The cell stays read-only and displays the selected variant rather than an expression.
+     * redefined locally. The variant selector retains the selected variant.
      *
      * @param fromDefinition
      *            whether the variation marker and variants belong to the typing definition
@@ -1206,15 +1219,15 @@ public class CTVQueryServicesTest {
      */
     @ParameterizedTest
     @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
-    @DisplayName("GIVEN an attribute variation, WHEN selecting its value cell, THEN the read-only cell displays the selected variant")
-    public void keepsVariationAttributeCellsReadOnly(boolean fromDefinition, boolean redefined) {
+    @DisplayName("GIVEN an attribute variation, WHEN selecting its value cell, THEN the variant selector retains the selected variant")
+    public void usesVariantSelectorsForAttributeVariations(boolean fromDefinition, boolean redefined) {
         // GIVEN an attribute variation with one variant, optionally typed and locally redefined
         // part def Base { variation attribute mode { variant attribute fast; } }
         // The typing alternative is: variation attribute def Modes { variant attribute fast; }
         // part def Base { attribute mode : Modes; }
         // The redefinition alternative adds: part context : Base { :>> mode; }
         PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
-        AttributeUsage mode = this.addAttribute(base, "mode");
+        AttributeUsage mode = this.addAttribute(base, MODE);
         Type variantOwner = mode;
         if (fromDefinition) {
             AttributeDefinition modes = SysmlFactory.eINSTANCE.createAttributeDefinition();
@@ -1247,9 +1260,9 @@ public class CTVQueryServicesTest {
         var interpreter = new AQLInterpreter(List.of(), List.of(this.service), List.of(SysmlPackage.eINSTANCE));
         Map<String, Object> variables = Map.of("self", chain, "columnTargetObject", "value");
 
-        // THEN exactly one read-only cell matches and its value is initially empty
-        assertThat(cell.getName()).isEqualTo("CTV-CellDescription-ReadOnlyValue");
-        assertThat(interpreter.evaluateExpression(variables, cell.getValueExpression()).asObject()).contains("");
+        // THEN exactly one variant selector matches and its value is initially empty
+        assertThat(cell.getName()).isEqualTo("CTV-CellDescription-VariationValue");
+        assertThat(interpreter.evaluateExpression(variables, cell.getValueExpression()).asObject()).isEmpty();
 
         // WHEN selecting fast through subsetting on the row's local feature
         Subsetting selection = SysmlFactory.eINSTANCE.createSubsetting();
@@ -1257,31 +1270,148 @@ public class CTVQueryServicesTest {
         selection.setSubsettingFeature(feature);
         selection.setSubsettedFeature(fast);
 
-        // THEN the same read-only cell displays the selected variant label
+        // THEN the same selector retains the selected variant
         assertThat(this.getValueCell(chain)).extracting(CellDescription::getName).isEqualTo(cell.getName());
-        assertThat(interpreter.evaluateExpression(variables, cell.getValueExpression()).asObject()).contains("fast");
+        assertThat(interpreter.evaluateExpression(variables, cell.getValueExpression()).asObject()).contains(fast);
     }
 
     /**
      * Selects the value cell for an enumeration-typed attribute and verifies that an enumeration's variation marker
-     * does not disable expression editing.
+     * uses the enumeration selector.
      */
     @Test
-    @DisplayName("GIVEN an enumeration-typed attribute, WHEN selecting its value cell, THEN expression editing remains available")
-    public void keepsEnumerationAttributeCellsEditable() {
+    @DisplayName("GIVEN an enumeration-typed attribute, WHEN selecting its value cell, THEN the enumeration selector is used")
+    public void usesEnumerationSelectorForEnumerationAttributes() {
         // GIVEN an attribute typed by an enumeration marked as a variation
         // enum def Modes; part def Base { attribute mode : Modes; }
         EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
         modes.setIsVariation(true);
         PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
-        AttributeUsage mode = this.addAttribute(base, "mode");
+        AttributeUsage mode = this.addAttribute(base, MODE);
         this.addTyping(mode, modes);
 
         // WHEN evaluating the real value-cell preconditions for the enumeration attribute
         CellDescription cell = this.getValueCell(new ContextualFeatureChain(base, List.of(mode)));
 
-        // THEN the enumeration attribute still uses the expression editor cell
+        // THEN the enumeration attribute uses its dedicated selector
+        assertThat(cell.getName()).isEqualTo("CTV-CellDescription-EnumerationValue");
+    }
+
+    /**
+     * Reads a local enumeration default referencing an ordinary attribute and selects the expression cell.
+     * The existing expression remains visible instead of appearing as an empty enumeration selector.
+     */
+    @Test
+    @DisplayName("GIVEN an enumeration default referencing an attribute, WHEN selecting its value cell, THEN the expression editor preserves the reference")
+    public void usesExpressionEditorForEnumerationAttributeReferences() {
+        // GIVEN enum def Modes; part def Base { attribute other : Modes; attribute mode : Modes default = other; }
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage other = this.addAttribute(base, "other");
+        this.addTyping(other, modes);
+        AttributeUsage mode = this.addAttribute(base, MODE);
+        this.addTyping(mode, modes);
+        FeatureReferenceExpression expression = this.referenceTo(other);
+        this.addValue(mode, expression, true);
+        ContextualFeatureChain chain = new ContextualFeatureChain(base, List.of(mode));
+
+        // WHEN evaluating the real value-cell preconditions
+        CellDescription cell = this.getValueCell(chain);
+
+        // THEN the expression editor retains the existing reference and its displayed value
         assertThat(cell.getName()).isEqualTo(CTVTableDescriptionProvider.NEW_VALUE_CELL_DESCRIPTION_NAME);
+        assertThat(this.service.getLocalFeatureChainValueLabel(chain)).isEqualTo("other (default)");
+        assertThat(new MetamodelQueryElementService().getValueExpression(mode)).contains(expression);
+    }
+
+    /**
+     * Reads an enumeration attribute with a non-reference expression and selects the expression editor.
+     * Replacing that expression with a selectable literal switches the cell back to the enumeration selector.
+     */
+    @Test
+    @DisplayName("GIVEN an enumeration attribute with a non-reference expression, WHEN replacing it with a literal reference, THEN the expression editor switches to the selector")
+    public void switchesEnumerationExpressionEditorToSelectorForLiteralReferences() {
+        // GIVEN enum def Modes { enum manual; } part def Base { attribute mode : Modes = 1; }
+        // The integer deliberately represents an invalid intermediate expression that must remain editable.
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        EnumerationUsage manual = this.addEnumerationValue(modes, MANUAL);
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage mode = this.addAttribute(base, MODE);
+        this.addTyping(mode, modes);
+        FeatureValue value = this.addValue(mode, 1, false);
+        ContextualFeatureChain chain = new ContextualFeatureChain(base, List.of(mode));
+
+        // WHEN evaluating the real value-cell preconditions for the non-reference expression
+        CellDescription expressionCell = this.getValueCell(chain);
+
+        // THEN the expression remains visible and editable
+        assertThat(expressionCell.getName()).isEqualTo(CTVTableDescriptionProvider.NEW_VALUE_CELL_DESCRIPTION_NAME);
+        assertThat(this.service.getLocalFeatureChainValueLabel(chain)).isEqualTo("1");
+
+        // WHEN replacing the expression with a reference to a selectable enumeration literal
+        value.getOwnedRelatedElement().clear();
+        value.getOwnedRelatedElement().add(this.referenceTo(manual));
+        CellDescription selector = this.getValueCell(chain);
+
+        // THEN the enumeration selector displays the selected literal
+        assertThat(selector.getName()).isEqualTo("CTV-CellDescription-EnumerationValue");
+        assertThat(this.service.getLocalEnumerationValue(chain)).isSameAs(manual);
+    }
+
+    /**
+     * Reads an enumeration attribute referencing a literal from another enumeration.
+     * The foreign literal cannot be selected, so its expression remains editable.
+     */
+    @Test
+    @DisplayName("GIVEN an enumeration attribute referencing a foreign literal, WHEN selecting its value cell, THEN the expression editor is used")
+    public void usesExpressionEditorForForeignEnumerationLiterals() {
+        // GIVEN enum def Modes; enum def OtherModes { enum manual; }
+        // part def Base { attribute mode : Modes = OtherModes::manual; }
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        EnumerationDefinition otherModes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        otherModes.setDeclaredName("OtherModes");
+        EnumerationUsage manual = this.addEnumerationValue(otherModes, MANUAL);
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage mode = this.addAttribute(base, MODE);
+        this.addTyping(mode, modes);
+        this.addValue(mode, this.referenceTo(manual), false);
+        ContextualFeatureChain chain = new ContextualFeatureChain(base, List.of(mode));
+
+        // WHEN evaluating the real value-cell preconditions for the foreign literal
+        CellDescription cell = this.getValueCell(chain);
+
+        // THEN the unselectable reference is available in the expression editor
+        assertThat(cell.getName()).isEqualTo(CTVTableDescriptionProvider.NEW_VALUE_CELL_DESCRIPTION_NAME);
+        assertThat(this.service.isEnumerationFeatureChain(chain)).isTrue();
+    }
+
+    /**
+     * Reads an inherited enumeration default referencing an ordinary attribute from an unconfigured occurrence.
+     * Without a local expression, the value cell keeps the selector and the inherited column exposes the reference.
+     */
+    @Test
+    @DisplayName("GIVEN an inherited enumeration expression, WHEN selecting an unconfigured occurrence's value cell, THEN the enumeration selector remains available")
+    public void keepsEnumerationSelectorForInheritedExpressions() {
+        // GIVEN enum def Modes; part def Base { attribute other : Modes; attribute mode : Modes default = other; }
+        // part context : Base;
+        EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage other = this.addAttribute(base, "other");
+        this.addTyping(other, modes);
+        AttributeUsage mode = this.addAttribute(base, MODE);
+        this.addTyping(mode, modes);
+        this.addValue(mode, this.referenceTo(other), true);
+        PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(context, base);
+        ContextualFeatureChain chain = new ContextualFeatureChain(context, List.of(mode));
+
+        // WHEN evaluating the real value-cell preconditions for the unconfigured occurrence
+        CellDescription cell = this.getValueCell(chain);
+
+        // THEN the empty local selector and the inherited expression are both available
+        assertThat(cell.getName()).isEqualTo("CTV-CellDescription-EnumerationValue");
+        assertThat(this.service.getLocalEnumerationValue(chain)).isNull();
+        assertThat(this.service.getInheritedFeatureChainValue(chain)).isEqualTo("other");
     }
 
     private CellDescription getValueCell(ContextualFeatureChain chain) {
@@ -1293,6 +1423,63 @@ public class CTVQueryServicesTest {
                 .toList();
         assertThat(cells).hasSize(1);
         return cells.getFirst();
+    }
+
+    /**
+     * Collects default-valued inputs alongside direct and nested area formulas on a usage or definition.
+     * Only the inputs are configurable, and both multiplication expressions remain intact.
+     *
+     * @param context
+     *            the usage or definition owning the formula and inputs
+     */
+    @ParameterizedTest
+    @MethodSource("directAttributeContexts")
+    @DisplayName("GIVEN direct and nested fixed area formulas, WHEN collecting rows, THEN only their default-valued inputs are configurable")
+    public void excludesFixedFormulasWithoutChangingTheirExpressions(Type context) {
+        // GIVEN part def Context {
+        //     attribute width default = 2; attribute height default = 3;
+        //     attribute area = width * height;
+        //     part nested { attribute area = width * height; }
+        // }
+        // The usage case owns the same declarations in part context; names identify the Java fixture elements.
+        AttributeUsage width = this.addAttribute(context, "width");
+        this.addValue(width, 2, true);
+        AttributeUsage height = this.addAttribute(context, "height");
+        this.addValue(height, 3, true);
+        AttributeUsage area = this.addAttribute(context, "area");
+        OperatorExpression directProduct = this.createProduct(width, height);
+        FeatureValue directValue = this.addValue(area, directProduct, false);
+        PartUsage nested = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addFeature(context, nested);
+        AttributeUsage nestedArea = this.addAttribute(nested, "area");
+        OperatorExpression nestedProduct = this.createProduct(width, height);
+        FeatureValue nestedValue = this.addValue(nestedArea, nestedProduct, false);
+
+        // WHEN collecting configurable rows from the declaring context
+        List<ContextualFeatureChain> rows = this.service.getConfigurableFeatureChains(context);
+
+        // THEN neither formula is offered as an input and their existing expressions remain unchanged
+        assertThat(rows).containsExactly(new ContextualFeatureChain(context, List.of(width)), new ContextualFeatureChain(context, List.of(height)));
+        assertThat(directValue.getValue()).isSameAs(directProduct);
+        assertThat(nestedValue.getValue()).isSameAs(nestedProduct);
+        assertThat(directProduct.getArgument()).hasSize(2);
+        assertThat(nestedProduct.getArgument()).hasSize(2);
+        assertThat(directValue.isIsDefault()).isFalse();
+        assertThat(nestedValue.isIsDefault()).isFalse();
+    }
+
+    private OperatorExpression createProduct(Feature first, Feature second) {
+        OperatorExpression product = SysmlFactory.eINSTANCE.createOperatorExpression();
+        product.setOperator("*");
+        for (Feature operand : List.of(first, second)) {
+            ParameterMembership membership = SysmlFactory.eINSTANCE.createParameterMembership();
+            product.getOwnedRelationship().add(membership);
+            Feature parameter = SysmlFactory.eINSTANCE.createFeature();
+            parameter.setDirection(FeatureDirectionKind.IN);
+            membership.getOwnedRelatedElement().add(parameter);
+            this.addValue(parameter, this.referenceTo(operand), false);
+        }
+        return product;
     }
 
     private AttributeUsage addAttribute(Type owner, String name) {
@@ -1320,6 +1507,63 @@ public class CTVQueryServicesTest {
         feature.getOwnedRelationship().add(redefinition);
         redefinition.setRedefiningFeature(feature);
         redefinition.setRedefinedFeature(redefinedFeature);
+    }
+
+    /**
+     * Switches a directly owned usage between variants whose types specialize its declared variation definition.
+     * The effective type changes, but the row, selector and complete candidate list remain available on every switch.
+     */
+    @Test
+    @DisplayName("GIVEN a direct usage typed by a variation definition, WHEN switching more specific variants, THEN its selector and candidates remain available")
+    public void keepsDeclaredVariationWhenSwitchingMoreSpecificVariants() {
+        // GIVEN a direct drive usage with two variants typed by specializations of its declared variation
+        // variation part def Choices {
+        //     variant part electric : Electric;
+        //     variant part combustion : Combustion;
+        // }
+        // part def Electric :> Choices;
+        // part def Combustion :> Choices;
+        // part def Machine { part drive : Choices; }
+        // Names identify the otherwise unnamed Java fixture elements.
+        PartDefinition choices = SysmlFactory.eINSTANCE.createPartDefinition();
+        choices.setIsVariation(true);
+        PartDefinition electricType = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(electricType, choices);
+        PartDefinition combustionType = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(combustionType, choices);
+        PartUsage electric = this.addVariant(choices);
+        this.addTyping(electric, electricType);
+        PartUsage combustion = this.addVariant(choices);
+        this.addTyping(combustion, combustionType);
+        PartDefinition machine = SysmlFactory.eINSTANCE.createPartDefinition();
+        PartUsage drive = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addFeature(machine, drive);
+        this.addTyping(drive, choices);
+        var chain = new ContextualFeatureChain(machine, List.of(drive));
+        var mutationServices = new CTVMutationServices();
+
+        // WHEN reading the unconfigured drive
+        List<Usage> candidates = this.service.getVariationCandidates(chain);
+
+        // THEN the declared variation supplies the selector and both candidates
+        assertThat(candidates).containsExactly(electric, combustion);
+        assertThat(this.service.getLocalVariationValue(chain)).isNull();
+        assertThat(this.getValueCell(chain).getName()).isEqualTo("CTV-CellDescription-VariationValue");
+
+        for (PartUsage variant : List.of(electric, combustion, electric)) {
+            // WHEN selecting a variant, including switching back to the first one
+            Feature configuredDrive = mutationServices.setVariationValue(chain, variant);
+
+            // THEN its effective type is more specific, while the same row, selector and candidates remain available
+            assertThat(configuredDrive).isSameAs(drive);
+            assertThat(drive.getType()).containsExactlyElementsOf(variant.getType());
+            assertThat(drive.getType()).doesNotContain(choices);
+            assertThat(this.service.getConfigurableFeatureChains(machine)).contains(chain);
+            assertThat(this.service.getVariationCandidates(chain)).containsExactly(electric, combustion);
+            assertThat(this.service.getLocalVariationValue(chain)).isSameAs(variant);
+            assertThat(this.getValueCell(chain).getName()).isEqualTo("CTV-CellDescription-VariationValue");
+            assertThat(drive.getOwnedSubsetting()).hasSize(1);
+        }
     }
 
     private void addTyping(Feature feature, Type type) {
@@ -1424,7 +1668,7 @@ public class CTVQueryServicesTest {
         // part pump : Pump { :>> controlMode = ControlMode::automatic; }
         EnumerationDefinition controlMode = SysmlFactory.eINSTANCE.createEnumerationDefinition();
         controlMode.setDeclaredName("ControlMode");
-        EnumerationUsage manual = this.addEnumerationValue(controlMode, "manual");
+        EnumerationUsage manual = this.addEnumerationValue(controlMode, MANUAL);
         EnumerationUsage automatic = this.addEnumerationValue(controlMode, "automatic");
         PartDefinition pumpDefinition = SysmlFactory.eINSTANCE.createPartDefinition();
         AttributeUsage mode = SysmlFactory.eINSTANCE.createAttributeUsage();
@@ -1446,7 +1690,7 @@ public class CTVQueryServicesTest {
 
         // THEN both cells display the unqualified enumeration literal names
         assertThat(localLabel).isEqualTo("automatic");
-        assertThat(inheritedLabel).isEqualTo("manual");
+        assertThat(inheritedLabel).isEqualTo(MANUAL);
     }
 
     /**
@@ -1794,7 +2038,7 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Reads a directly owned attribute with a fixed value and no inherited default and checks that its row is visible.
+     * Reads a directly owned attribute with a fixed value and no inherited default and checks that its row is excluded.
      *
      * <pre>
      * part context {
@@ -1803,8 +2047,8 @@ public class CTVQueryServicesTest {
      * </pre>
      */
     @Test
-    @DisplayName("GIVEN a direct attribute with a fixed value, WHEN reading its values and collecting rows, THEN its local value and row are available")
-    public void includesLocallyAssignedAttributesWithoutARedefinition() {
+    @DisplayName("GIVEN a direct attribute with a fixed value, WHEN reading its values and collecting rows, THEN its value is readable but its row is excluded")
+    public void excludesLocallyAssignedAttributesWithoutARedefinition() {
         // GIVEN a fixed-valued direct attribute without typing or redefinition
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
         AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
@@ -1815,10 +2059,10 @@ public class CTVQueryServicesTest {
         // WHEN reading the local value and collecting the table rows
         List<ContextualFeatureChain> rows = this.getAllRows(context);
 
-        // THEN the fixed local value is available in the table without an inherited default
+        // THEN the fixed value remains readable without being offered as a configurable input
         assertThat(this.service.getInheritedFeatureChainValue(path)).isEmpty();
         assertThat(this.service.getLocalFeatureChainValueLabel(path)).isEqualTo("200");
-        assertThat(rows).containsExactly(path);
+        assertThat(rows).isEmpty();
     }
 
 }

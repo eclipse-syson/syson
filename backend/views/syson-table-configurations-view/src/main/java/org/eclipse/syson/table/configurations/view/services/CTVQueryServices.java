@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
@@ -30,7 +31,9 @@ import org.eclipse.syson.sysml.EnumerationDefinition;
 import org.eclipse.syson.sysml.EnumerationUsage;
 import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureChainExpression;
 import org.eclipse.syson.sysml.FeatureReferenceExpression;
+import org.eclipse.syson.sysml.FeatureTyping;
 import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.Type;
@@ -53,10 +56,11 @@ public class CTVQueryServices {
 
     /**
      * Collects configurable attributes and variations, including their shorthand redefinitions. Local attribute
-     * declarations and redefinitions that assign their own fixed value remain visible on fully local paths even when
-     * {@link #isConfigurableFeature(Feature)} returns {@code false}, including enumeration values.
-     * Inherited fixed values and ordinary parts are excluded
-     * without pruning their descendants.
+     * redefinitions that assign their own fixed value remain visible on fully local paths even when
+     * {@link #isConfigurableFeature(Feature)} returns {@code false}. Ordinary fixed declarations, inherited fixed
+     * values and ordinary parts are excluded without pruning their descendants.
+     * Simple and enumeration-typed attributes follow the same rule: removing the default flag hides a declaration,
+     * but keeps a fully local redefinition that owns its value.
      *
      * @param type
      *            the context from which feature chains are accessed
@@ -64,18 +68,41 @@ public class CTVQueryServices {
      */
     public List<ContextualFeatureChain> getConfigurableFeatureChains(Type type) {
         RequiresRedefinitionFeatureChainPredicate requiresRedefinition = new RequiresRedefinitionFeatureChainPredicate();
-        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate(),
+        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate().and(this::isActiveVariantFeature),
                 (context, chain) -> {
                     Feature feature = chain.getLast();
                     if (this.isConfigurableFeature(feature)) {
                         return true;
                     }
+                    // Owning a declaration locally is not sufficient to retain a fixed value; a local override is required.
                     return this.isAttribute(feature)
+                            && !feature.getOwnedRedefinition().isEmpty()
                             && this.metamodelQueryElementService.getValueExpression(feature).isPresent()
                             && !requiresRedefinition.test(context, chain);
                 }, new CTVFeatureMembershipOrder()::order).compute()
                 .map(features -> new ContextualFeatureChain(type, features))
                 .toList();
+    }
+
+    public List<EnumerationUsage> getEnumerationCandidates(ContextualFeatureChain chain) {
+        return chain.features().getLast().getType().stream()
+                .filter(EnumerationDefinition.class::isInstance)
+                .map(EnumerationDefinition.class::cast)
+                .flatMap(definition -> definition.getEnumeratedValue().stream())
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * Computes the enumeration label shared by Select options and inherited values.
+     * Anonymous literals use their value expression, or {@code <unnamed>} when no expression is available.
+     */
+    public String getEnumerationValueLabel(EnumerationUsage value) {
+        return Optional.ofNullable(value.escapedName()).filter(name -> !name.isEmpty())
+                .orElseGet(() -> this.metamodelQueryElementService.getValueExpression(value)
+                        .map(this.metamodelQueryElementService::getExpressionTextualRepresentation)
+                        .filter(label -> !label.isBlank())
+                        .orElse("<unnamed>"));
     }
 
     /**
@@ -124,6 +151,19 @@ public class CTVQueryServices {
                 .collect(Collectors.joining(", "));
     }
 
+    public EnumerationUsage getLocalEnumerationValue(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return null;
+        }
+        return this.metamodelQueryElementService.getValueExpression(chain.features().getLast())
+                .filter(FeatureReferenceExpression.class::isInstance)
+                .map(FeatureReferenceExpression.class::cast)
+                .map(FeatureReferenceExpression::getReferent)
+                .filter(EnumerationUsage.class::isInstance)
+                .map(EnumerationUsage.class::cast)
+                .orElse(null);
+    }
+
     /**
      * Formats the local value of the last feature for the Value column. Returns an empty string when the chain
      * requires a local redefinition in its accessing context. Otherwise, variations display their locally selected
@@ -149,11 +189,22 @@ public class CTVQueryServices {
         return label;
     }
 
+    public Usage getLocalVariationValue(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return null;
+        }
+        Feature feature = chain.features().getLast();
+        return this.getSelectedVariants(feature, this.getVariantCandidates(feature)).stream()
+                .findFirst()
+                .orElse(null);
+    }
+
     /**
      * Pages through the configurable feature chains in declaration order, keeping the positions of redefined
      * features, after filtering their labels. A cursor can follow a local redefinition. If the resolved cursor
      * row is absent from the filtered results, returns the first page.
-     * Attributes with their own fixed values remain visible on fully local paths. Excluding a row does not prune its descendants.
+     * Local attribute redefinitions with their own fixed values remain visible on fully local paths.
+     * Ordinary fixed declarations are excluded. Excluding a row does not prune its descendants.
      *
      * @param type
      *            the context from which feature chains are accessed
@@ -186,6 +237,29 @@ public class CTVQueryServices {
     }
 
     /**
+     * Resolves a local binding to an offered variant, including dotted feature-chain expressions.
+     * Initializers and expressions that do not reference an offered variant are not selection bindings.
+     */
+    public Usage getVariantBinding(FeatureValue value, List<Usage> candidates) {
+        Feature target = null;
+        if (!value.isIsInitial()) {
+            if (value.getValue() instanceof FeatureReferenceExpression reference) {
+                target = reference.getReferent();
+            } else if (value.getValue() instanceof FeatureChainExpression expression && expression.getTargetFeature() != null) {
+                target = expression.getTargetFeature().getFeatureTarget();
+            }
+        }
+        if (target instanceof Usage variant && candidates.contains(variant)) {
+            return variant;
+        }
+        return null;
+    }
+
+    public List<Usage> getVariationCandidates(ContextualFeatureChain chain) {
+        return this.getVariantCandidates(chain.features().getLast());
+    }
+
+    /**
      * Checks whether the last feature of a contextual chain has an expression defined locally.
      * Inherited expressions are ignored, including when a local redefinition exists without an expression of its own.
      *
@@ -215,15 +289,47 @@ public class CTVQueryServices {
     }
 
     /**
+     * Checks whether the last feature uses an enumeration selector rather than a variant selector.
+     *
+     * @param chain the contextual feature chain
+     * @return whether the feature is typed by an enumeration and is not a variation
+     */
+    public boolean isEnumerationFeatureChain(ContextualFeatureChain chain) {
+        Feature feature = chain.features().getLast();
+        return !this.isVariation(feature) && feature.getType().stream().anyMatch(EnumerationDefinition.class::isInstance);
+    }
+
+    /**
+     * Uses the enumeration selector when no local expression exists or its value is a selectable literal.
+     * Other local expressions remain available through the expression editor.
+     */
+    public boolean isEnumerationSelectableFeatureChain(ContextualFeatureChain chain) {
+        if (!this.isEnumerationFeatureChain(chain)) {
+            return false;
+        }
+        return !this.hasLocalExpression(chain) || this.getEnumerationCandidates(chain).contains(this.getLocalEnumerationValue(chain));
+    }
+
+    /**
      * Checks whether a feature chain can be edited with the expression editor.
      *
      * @param chain
      *            the non-null, non-empty feature chain to edit
-     * @return whether the last feature is an attribute that is not a variation
+     * @return whether the last feature is an attribute that uses neither a variation nor an enumeration selector
      */
     public boolean isExpressionEditableFeatureChain(ContextualFeatureChain chain) {
         Feature feature = chain.features().getLast();
-        return this.isAttribute(feature) && !this.isVariation(feature);
+        return this.isAttribute(feature) && !this.isVariation(feature) && !this.isEnumerationSelectableFeatureChain(chain);
+    }
+
+    /**
+     * Checks whether the last feature represents a variation.
+     *
+     * @param chain the contextual feature chain
+     * @return whether the feature uses a variant selector
+     */
+    public boolean isVariationFeatureChain(ContextualFeatureChain chain) {
+        return this.isVariation(chain.features().getLast());
     }
 
     private List<FeatureValue> getEffectiveFeatureValues(Feature feature) {
@@ -240,10 +346,25 @@ public class CTVQueryServices {
                 .toList();
     }
 
+    private List<Usage> getEffectiveSelectedVariants(Feature feature, boolean includeFeature) {
+        List<Usage> candidates = this.getVariantCandidates(feature);
+        Map<Feature, List<Usage>> selections = new HashMap<>();
+        for (Feature source : this.getRedefinitionSources(feature, includeFeature)) {
+            List<Usage> variants = this.getSelectedVariants(source, candidates);
+            if (!variants.isEmpty()) {
+                selections.put(source, variants);
+            }
+        }
+        return this.metamodelQueryElementService.getMostSpecificFeatures(selections.keySet()).stream()
+                .flatMap(source -> selections.get(source).stream())
+                .distinct()
+                .toList();
+    }
+
     private String getExpressionLabel(Expression expression) {
         if (expression instanceof FeatureReferenceExpression reference
                 && reference.getReferent() instanceof EnumerationUsage enumerationValue && !enumerationValue.eIsProxy()) {
-            return this.getFeatureName(enumerationValue);
+            return this.getEnumerationValueLabel(enumerationValue);
         }
         return this.metamodelQueryElementService.getExpressionTextualRepresentation(expression);
     }
@@ -270,18 +391,7 @@ public class CTVQueryServices {
     }
 
     private String getInheritedVariantLabel(Feature feature, boolean includeFeature) {
-        List<Usage> candidates = this.getVariantCandidates(feature);
-        Map<Feature, List<Usage>> selections = new HashMap<>();
-        for (Feature source : this.getRedefinitionSources(feature, includeFeature)) {
-            List<Usage> variants = this.getSelectedVariants(source, candidates);
-            if (!variants.isEmpty()) {
-                selections.put(source, variants);
-            }
-        }
-        List<Usage> variants = this.metamodelQueryElementService.getMostSpecificFeatures(selections.keySet()).stream()
-                .flatMap(source -> selections.get(source).stream())
-                .toList();
-        return this.getVariantLabel(variants);
+        return this.getVariantLabel(this.getEffectiveSelectedVariants(feature, includeFeature));
     }
 
     private String getLocalExpressionLabel(Feature feature) {
@@ -295,11 +405,18 @@ public class CTVQueryServices {
     }
 
     private List<Usage> getSelectedVariants(Feature feature, List<Usage> candidates) {
-        return feature.getOwnedSubsetting().stream()
+        Stream<Usage> subsettings = feature.getOwnedSubsetting().stream()
                 .map(Subsetting::getSubsettedFeature)
                 .filter(Usage.class::isInstance)
                 .map(Usage.class::cast)
-                .filter(candidates::contains)
+                .filter(candidates::contains);
+        Stream<Usage> bindings = feature.getOwnedRelationship().stream()
+                .filter(FeatureValue.class::isInstance)
+                .map(FeatureValue.class::cast)
+                .map(value -> this.getVariantBinding(value, candidates))
+                .filter(Objects::nonNull);
+        return Stream.concat(subsettings, bindings)
+                .distinct()
                 .toList();
     }
 
@@ -307,10 +424,9 @@ public class CTVQueryServices {
         return feature.allRedefinedFeatures().stream()
                 .filter(Usage.class::isInstance)
                 .map(Usage.class::cast)
-                .flatMap(usage -> Stream.concat(usage.getVariant().stream(), usage.getDefinition().stream()
-                        .filter(Definition.class::isInstance)
-                        .map(Definition.class::cast)
+                .flatMap(usage -> Stream.concat(usage.getVariant().stream(), this.getVariationDefinitions(usage)
                         .flatMap(definition -> definition.getVariant().stream())))
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
     }
@@ -321,6 +437,44 @@ public class CTVQueryServices {
                 .distinct()
                 .sorted()
                 .collect(Collectors.joining(", "));
+    }
+
+    /**
+     * Keeps declared variation definitions even when a selected variant contributes a more specific effective type.
+     * Effective definitions also cover usages whose typing comes from a subsetting.
+     */
+    private Stream<Definition> getVariationDefinitions(Usage usage) {
+        return Stream.concat(usage.getOwnedTyping().stream().map(FeatureTyping::getType), usage.getDefinition().stream())
+                .filter(Definition.class::isInstance)
+                .map(Definition.class::cast)
+                .filter(definition -> !(definition instanceof EnumerationDefinition) && definition.isIsVariation())
+                .distinct();
+    }
+
+    /**
+     * Hides saved overrides of inactive variants without removing them or traversing their descendants.
+     * Common parameters and declarations unrelated to the offered variants remain available.
+     */
+    private boolean isActiveVariantFeature(Type context, Feature feature) {
+        if (!(context instanceof Feature variation) || feature.getOwnedRedefinition().isEmpty() || !this.isVariation(variation)) {
+            return true;
+        }
+        List<Feature> sources = feature.allRedefinedFeatures().stream().filter(source -> source != feature).toList();
+        boolean variantParameter = this.getVariantCandidates(variation).stream()
+                .flatMap(variant -> variant.getFeature().stream())
+                .anyMatch(sources::contains);
+        boolean active = true;
+        if (variantParameter) {
+            // Declared typings supply common parameters independently of the current selection's effective type.
+            Stream<Feature> commonParameters = variation.allRedefinedFeatures().stream()
+                    .flatMap(source -> Stream.concat(source.getOwnedTyping().stream()
+                            .map(FeatureTyping::getType).filter(Objects::nonNull).flatMap(type -> type.getFeature().stream()),
+                            source.getOwnedFeature().stream().filter(owned -> source != variation && owned.getOwnedRedefinition().isEmpty())));
+            Stream<Feature> activeParameters = this.getEffectiveSelectedVariants(variation, true).stream()
+                    .flatMap(variant -> variant.getFeature().stream());
+            active = Stream.concat(commonParameters, activeParameters).anyMatch(sources::contains);
+        }
+        return active;
     }
 
     private boolean isAttribute(Feature feature) {
@@ -337,8 +491,7 @@ public class CTVQueryServices {
         return feature.allRedefinedFeatures().stream()
                 .filter(Usage.class::isInstance)
                 .map(Usage.class::cast)
-                .anyMatch(usage -> usage.isIsVariation() || usage.getDefinition().stream()
-                        .anyMatch(type -> type instanceof Definition definition && !(definition instanceof EnumerationDefinition) && definition.isIsVariation()));
+                .anyMatch(usage -> usage.isIsVariation() || this.getVariationDefinitions(usage).findAny().isPresent());
     }
 
     /**

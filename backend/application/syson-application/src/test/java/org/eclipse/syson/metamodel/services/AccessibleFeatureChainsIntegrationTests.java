@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.sirius.components.collaborative.dto.EditingContextEventInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
@@ -33,6 +34,7 @@ import org.eclipse.syson.sysml.Definition;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.PartUsage;
+import org.eclipse.syson.sysml.ReferenceUsage;
 import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
 import org.eclipse.syson.sysml.metamodel.services.NonStandardLibraryFeaturePredicate;
@@ -47,6 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 /**
@@ -89,44 +92,84 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN the persisted CCP example, WHEN querying its definition without standard library features, THEN nested attribute chains are returned")
     public void definitionAttributeChains() {
         this.checkModel(model -> {
-            var partPD2 = model.get(Feature.class, "Example::PD1::partPD2");
-            var partPD3 = model.get(Feature.class, "Example::PD1::partPD3");
-            var variation = model.get(Feature.class, "Example::PD3::variantPart");
-            var chains = this.service.getAllFeatureChains(model.get(Type.class, "Example::PD1"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
+            Feature p1 = model.get(Feature.class, "Package1::Example::A1::p1");
+            Feature p1Attribute = model.get(Feature.class, "Package1::Example::A1::p1::p1a1");
+            Feature p2 = model.get(Feature.class, "Package1::Example::A1::p2");
+            Feature p2Attribute = model.get(Feature.class, "Package1::Example::A1::p2::p2a1");
+            Feature p3 = model.get(Feature.class, "Package1::Example::A1::p3");
+            Feature p3Attribute = model.get(Feature.class, "Package1::Example::A1::p3::p3a1");
+            Feature p11 = model.get(Feature.class, "Package1::Example::A2::p11");
+            Feature p11Attribute = model.get(Feature.class, "Package1::Example::A2::p11::p12a1");
+            Feature p12 = model.get(Feature.class, "Package1::Example::A2::p12");
+            Feature p12Attribute = model.get(Feature.class, "Package1::Example::A2::p12::p12a1");
+            Feature partPD2 = model.get(Feature.class, "Package1::Example::PD1::partPD2");
+            Feature partPD3 = model.get(Feature.class, "Package1::Example::PD1::partPD3");
+            Feature variation = model.get(Feature.class, "Package1::Example::PD3::variantPart");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(model.get(Type.class, "Package1::Example::PD1"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
 
             // Variants var1 and var2 are not FeatureMemberships; their own attributes are absent from this context.
             assertThat(chains).containsExactly(
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_1")),
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_2")),
-                    List.of(partPD2, model.get(Feature.class, "Example::PD2::attr2_1")),
-                    List.of(partPD3, model.get(Feature.class, "Example::PD3::attr3_1")),
-                    List.of(partPD3, variation, model.get(Feature.class, "Example::AbstractVariant::commonAttr")));
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_1")),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_2")),
+                    List.of(partPD2, model.get(Feature.class, "Package1::Example::PD2::attr2_1")),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::attr3_1")),
+                    List.of(partPD3, variation, model.get(Feature.class, "Package1::Example::AbstractVariant::commonAttr")),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p1, p1Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p2, p2Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p3, p3Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a2"), p11, p11Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a2"), p12, p12Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p1, p1Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p2, p2Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p3, p3Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p11, p11Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p12, p12Attribute));
         });
     }
 
     /**
      * The first configured occurrence uses its local replacements and the selected variant's attributes while retaining
-     * unrelated inherited attributes. The terminal predicate must accept shorthand ReferenceUsage redefinitions too.
+     * unrelated inherited attributes. Local attribute redefinitions retain their AttributeUsage metaclass.
      */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
     @DisplayName("GIVEN the first configured occurrence, WHEN selecting attribute chains, THEN local redefinitions and refined variant attributes are retained")
     public void firstConfiguredOccurrence() {
         this.checkModel(model -> {
-            var partPD3 = model.get(Feature.class, "Example::part1::partPD3");
-            var variation = model.get(Feature.class, "Example::part1::partPD3::variantPart");
-            var replacement = model.get(Feature.class, "Example::part1::partPD3::variantPart::attrVar1");
-            assertThat(replacement).isNotInstanceOf(AttributeUsage.class);
+            Feature p1 = model.get(Feature.class, "Package1::Example::A1::p1");
+            Feature p1Attribute = model.get(Feature.class, "Package1::Example::A1::p1::p1a1");
+            Feature p2 = model.get(Feature.class, "Package1::Example::A1::p2");
+            Feature p2Attribute = model.get(Feature.class, "Package1::Example::A1::p2::p2a1");
+            Feature p3 = model.get(Feature.class, "Package1::Example::A1::p3");
+            Feature p3Attribute = model.get(Feature.class, "Package1::Example::A1::p3::p3a1");
+            Feature p11 = model.get(Feature.class, "Package1::Example::A2::p11");
+            Feature p11Attribute = model.get(Feature.class, "Package1::Example::A2::p11::p12a1");
+            Feature p12 = model.get(Feature.class, "Package1::Example::A2::p12");
+            Feature p12Attribute = model.get(Feature.class, "Package1::Example::A2::p12::p12a1");
+            Feature partPD3 = model.get(Feature.class, "Package1::Example::part1::partPD3");
+            Feature variation = model.get(Feature.class, "Package1::Example::part1::partPD3::variantPart");
+            Feature replacement = model.get(Feature.class, "Package1::Example::part1::partPD3::variantPart::attrVar1");
+            assertThat(replacement).isInstanceOf(AttributeUsage.class);
 
-            // The replacement identity must survive terminal selection even though its metaclass is ReferenceUsage.
-            var chains = this.service.getAllFeatureChains(model.get(Type.class, "Example::part1"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
+            // Terminal selection retains the explicitly declared local attribute's identity.
+            List<List<Feature>> chains = this.service.getAllFeatureChains(model.get(Type.class, "Package1::Example::part1"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
             assertThat(chains).containsExactly(
                     List.of(partPD3, variation, replacement),
-                    List.of(partPD3, variation, model.get(Feature.class, "Example::AbstractVariant::commonAttr")),
-                    List.of(partPD3, model.get(Feature.class, "Example::PD3::attr3_1")),
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_1")),
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_2")),
-                    List.of(model.get(Feature.class, "Example::PD1::partPD2"), model.get(Feature.class, "Example::PD2::attr2_1")));
+                    List.of(partPD3, variation, model.get(Feature.class, "Package1::Example::AbstractVariant::commonAttr")),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::attr3_1")),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p1, p1Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p2, p2Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p3, p3Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a2"), p11, p11Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a2"), p12, p12Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p1, p1Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p2, p2Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p3, p3Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p11, p11Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p12, p12Attribute),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_1")),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_2")),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::partPD2"), model.get(Feature.class, "Package1::Example::PD2::attr2_1")));
         });
     }
 
@@ -136,23 +179,43 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
      */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
-    @DisplayName("GIVEN nested shorthand redefinitions, WHEN querying the second occurrence, THEN original feature identities are hidden at every level")
+    @DisplayName("GIVEN nested explicit and shorthand redefinitions, WHEN querying the second occurrence, THEN original feature identities are hidden at every level")
     public void secondConfiguredOccurrence() {
         this.checkModel(model -> {
-            var partPD2 = model.get(Feature.class, "Example::part2::partPD2");
-            var partPD3 = model.get(Feature.class, "Example::part2::partPD3");
-            var variation = model.get(Feature.class, "Example::part2::partPD3::variantPart");
+            Feature p1 = model.get(Feature.class, "Package1::Example::A1::p1");
+            Feature p1Attribute = model.get(Feature.class, "Package1::Example::A1::p1::p1a1");
+            Feature p2 = model.get(Feature.class, "Package1::Example::A1::p2");
+            Feature p2Attribute = model.get(Feature.class, "Package1::Example::A1::p2::p2a1");
+            Feature p3 = model.get(Feature.class, "Package1::Example::A1::p3");
+            Feature p3Attribute = model.get(Feature.class, "Package1::Example::A1::p3::p3a1");
+            Feature p11 = model.get(Feature.class, "Package1::Example::A2::p11");
+            Feature p11Attribute = model.get(Feature.class, "Package1::Example::A2::p11::p12a1");
+            Feature p12 = model.get(Feature.class, "Package1::Example::A2::p12");
+            Feature p12Attribute = model.get(Feature.class, "Package1::Example::A2::p12::p12a1");
+            Feature partPD2 = model.get(Feature.class, "Package1::Example::part2::partPD2");
+            Feature partPD3 = model.get(Feature.class, "Package1::Example::part2::partPD3");
+            Feature variation = model.get(Feature.class, "Package1::Example::part2::partPD3::variantPart");
 
             // Exact identities exclude the original PD1, PD2, PD3 and AbstractVariant features replaced locally.
-            var chains = this.service.getAllFeatureChains(model.get(Type.class, "Example::part2"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
+            List<List<Feature>> chains = this.service.getAllFeatureChains(model.get(Type.class, "Package1::Example::part2"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
             assertThat(chains).containsExactly(
-                    List.of(model.get(Feature.class, "Example::part2::attr1_1")),
-                    List.of(partPD2, model.get(Feature.class, "Example::part2::partPD2::attr2_1")),
-                    List.of(partPD3, model.get(Feature.class, "Example::part2::partPD3::attr3_1")),
-                    List.of(partPD3, variation, model.get(Feature.class, "Example::part2::partPD3::variantPart::commonAttr")),
-                    List.of(partPD3, variation, model.get(Feature.class, "Example::part2::partPD3::variantPart::attr1Var2")),
-                    List.of(partPD3, variation, model.get(Feature.class, "Example::part2::partPD3::variantPart::attr2Var2")),
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_2")));
+                    List.of(model.get(Feature.class, "Package1::Example::part2::attr1_1")),
+                    List.of(partPD2, model.get(Feature.class, "Package1::Example::part2::partPD2::attr2_1")),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::part2::partPD3::attr3_1")),
+                    List.of(partPD3, variation, model.get(Feature.class, "Package1::Example::part2::partPD3::variantPart::commonAttr")),
+                    List.of(partPD3, variation, model.get(Feature.class, "Package1::Example::part2::partPD3::variantPart::attr1Var2")),
+                    List.of(partPD3, variation, model.get(Feature.class, "Package1::Example::part2::partPD3::variantPart::attr2Var2")),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p1, p1Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p2, p2Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a1"), p3, p3Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a2"), p11, p11Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a2"), p12, p12Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p1, p1Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p2, p2Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p3, p3Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p11, p11Attribute),
+                    List.of(partPD3, model.get(Feature.class, "Package1::Example::PD3::a12"), p12, p12Attribute),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_2")));
         });
     }
 
@@ -165,8 +228,8 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN an unconfigured definition, WHEN excluding standard library features, THEN model feature paths remain")
     public void definitionWithoutStandardLibraryFeatures() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::PD1");
-            var chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, null, 100);
+            Type context = model.get(Type.class, "Package1::Example::PD1");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, null, 100);
 
             // Standard library features are pruned even when inherited through explicit String typing.
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
@@ -177,7 +240,30 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD3",
                     "partPD3.attr3_1",
                     "partPD3.variantPart",
-                    "partPD3.variantPart.commonAttr");
+                    "partPD3.variantPart.commonAttr",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p1.p1a1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p2.p2a1",
+                    "partPD3.a1.p3",
+                    "partPD3.a1.p3.p3a1",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p11.p12a1",
+                    "partPD3.a2.p12",
+                    "partPD3.a2.p12.p12a1",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p1.p1a1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p2.p2a1",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p3.p3a1",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p11.p12a1",
+                    "partPD3.a12.p12",
+                    "partPD3.a12.p12.p12a1");
         });
     }
 
@@ -190,8 +276,8 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN the first configured occurrence, WHEN excluding standard library features, THEN model feature paths remain")
     public void firstOccurrenceWithoutStandardLibraryFeatures() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::part1");
-            var chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, null, 100);
+            Type context = model.get(Type.class, "Package1::Example::part1");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, null, 100);
 
             // Standard library features are pruned even when inherited through explicit String typing.
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
@@ -200,6 +286,29 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD3.variantPart.attrVar1",
                     "partPD3.variantPart.commonAttr",
                     "partPD3.attr3_1",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p1.p1a1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p2.p2a1",
+                    "partPD3.a1.p3",
+                    "partPD3.a1.p3.p3a1",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p11.p12a1",
+                    "partPD3.a2.p12",
+                    "partPD3.a2.p12.p12a1",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p1.p1a1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p2.p2a1",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p3.p3a1",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p11.p12a1",
+                    "partPD3.a12.p12",
+                    "partPD3.a12.p12.p12a1",
                     "attr1_1",
                     "attr1_2",
                     "partPD2",
@@ -216,8 +325,8 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN the second configured occurrence, WHEN excluding standard library features, THEN model feature paths remain")
     public void secondOccurrenceWithoutStandardLibraryFeatures() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::part2");
-            var chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, null, 100);
+            Type context = model.get(Type.class, "Package1::Example::part2");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, null, 100);
 
             // Standard library features are pruned even when inherited through explicit String typing.
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
@@ -230,6 +339,29 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD3.variantPart.commonAttr",
                     "partPD3.variantPart.attr1Var2",
                     "partPD3.variantPart.attr2Var2",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p1.p1a1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p2.p2a1",
+                    "partPD3.a1.p3",
+                    "partPD3.a1.p3.p3a1",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p11.p12a1",
+                    "partPD3.a2.p12",
+                    "partPD3.a2.p12.p12a1",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p1.p1a1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p2.p2a1",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p3.p3a1",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p11.p12a1",
+                    "partPD3.a12.p12",
+                    "partPD3.a12.p12.p12a1",
                     "attr1_2");
         });
     }
@@ -242,8 +374,8 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN PD1, WHEN selecting chains requiring redefinition, THEN fully local chains are excluded")
     public void definitionChainsRequiringRedefinition() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::PD1");
-            var chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries,
+            Type context = model.get(Type.class, "Package1::Example::PD1");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries,
                     new RequiresRedefinitionFeatureChainPredicate(), 100);
 
             // Selection removes local results without pruning their inherited descendants.
@@ -251,7 +383,30 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD2.attr2_1",
                     "partPD3.attr3_1",
                     "partPD3.variantPart",
-                    "partPD3.variantPart.commonAttr");
+                    "partPD3.variantPart.commonAttr",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p1.p1a1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p2.p2a1",
+                    "partPD3.a1.p3",
+                    "partPD3.a1.p3.p3a1",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p11.p12a1",
+                    "partPD3.a2.p12",
+                    "partPD3.a2.p12.p12a1",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p1.p1a1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p2.p2a1",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p3.p3a1",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p11.p12a1",
+                    "partPD3.a12.p12",
+                    "partPD3.a12.p12.p12a1");
         });
     }
 
@@ -263,14 +418,37 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN part1, WHEN selecting chains requiring redefinition, THEN fully local chains are excluded")
     public void firstOccurrenceChainsRequiringRedefinition() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::part1");
-            var chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries,
+            Type context = model.get(Type.class, "Package1::Example::part1");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries,
                     new RequiresRedefinitionFeatureChainPredicate(), 100);
 
             // Selection removes local results without pruning their inherited descendants.
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
                     "partPD3.variantPart.commonAttr",
                     "partPD3.attr3_1",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p1.p1a1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p2.p2a1",
+                    "partPD3.a1.p3",
+                    "partPD3.a1.p3.p3a1",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p11.p12a1",
+                    "partPD3.a2.p12",
+                    "partPD3.a2.p12.p12a1",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p1.p1a1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p2.p2a1",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p3.p3a1",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p11.p12a1",
+                    "partPD3.a12.p12",
+                    "partPD3.a12.p12.p12a1",
                     "attr1_1",
                     "attr1_2",
                     "partPD2",
@@ -286,12 +464,35 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN part2, WHEN selecting chains requiring redefinition, THEN fully local chains are excluded")
     public void secondOccurrenceChainsRequiringRedefinition() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::part2");
-            var chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries,
+            Type context = model.get(Type.class, "Package1::Example::part2");
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries,
                     new RequiresRedefinitionFeatureChainPredicate(), 100);
 
             // Selection removes local results without pruning their inherited descendants.
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p1.p1a1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p2.p2a1",
+                    "partPD3.a1.p3",
+                    "partPD3.a1.p3.p3a1",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p11.p12a1",
+                    "partPD3.a2.p12",
+                    "partPD3.a2.p12.p12a1",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p1.p1a1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p2.p2a1",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p3.p3a1",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p11.p12a1",
+                    "partPD3.a12.p12",
+                    "partPD3.a12.p12.p12a1",
                     "attr1_2");
         });
     }
@@ -304,17 +505,17 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN an explicitly declared library feature, WHEN filtering by resource origin, THEN its branch is excluded")
     public void optionallyExcludeStandardLibraryFeatures() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::part2");
-            var inherited = context.getFeature().stream()
+            Type context = model.get(Type.class, "Package1::Example::part2");
+            Feature inherited = context.getFeature().stream()
                     .filter(feature -> !this.outsideStandardLibraries.test(context, feature))
                     .findFirst().orElseThrow();
             assertThat(inherited.eResource()).isNotSameAs(context.eResource());
             assertThat(inherited.getOwningMembership().isIsImplied()).isFalse();
 
             // Limit traversal to this root candidate so the test does not enumerate the whole standard library graph.
-            var included = this.service.getAllFeatureChains(context, (parent, feature) -> parent == context && feature == inherited, null, 100);
+            List<List<Feature>> included = this.service.getAllFeatureChains(context, (parent, feature) -> parent == context && feature == inherited, null, 100);
             assertThat(included).containsExactly(List.of(inherited));
-            var excluded = this.service.getAllFeatureChains(context,
+            List<List<Feature>> excluded = this.service.getAllFeatureChains(context,
                     (parent, feature) -> parent == context && feature == inherited && this.outsideStandardLibraries.test(parent, feature), null, 100);
             assertThat(excluded).isEmpty();
         });
@@ -331,12 +532,12 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN a String attribute and standard libraries, WHEN collecting chains without predicates, THEN inherited library features are returned and cycles terminate")
     public void unfilteredAttributeLibraryChains() {
         this.checkModel(model -> {
-            var context = model.get(Feature.class, "Example::PD2::attr2_1");
-            var libraries = LibraryNamespaceProvider.getFrom(context);
+            Feature context = model.get(Feature.class, "Package1::Example::PD2::attr2_1");
+            LibraryNamespaceProvider libraries = LibraryNamespaceProvider.getFrom(context);
             assertThat(libraries).isNotNull();
-            var dataSelf = libraries.getNamespaceFromLibrary("Base::DataValue::self", Feature.class);
-            var anythingSelf = libraries.getNamespaceFromLibrary("Base::Anything::self", Feature.class);
-            var that = libraries.getNamespaceFromLibrary("Base::things::that", Feature.class);
+            Feature dataSelf = libraries.getNamespaceFromLibrary("Base::DataValue::self", Feature.class);
+            Feature anythingSelf = libraries.getNamespaceFromLibrary("Base::Anything::self", Feature.class);
+            Feature that = libraries.getNamespaceFromLibrary("Base::things::that", Feature.class);
             assertThat(dataSelf).isNotNull();
             assertThat(anythingSelf).isNotNull();
             assertThat(that).isNotNull();
@@ -346,7 +547,7 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
             // Base::things::that should subset Base::things (KerML v1.1 Beta 2, 7.3.4.1 and checkFeatureSpecialization).
             // Their absence currently removes that at the root and prevents recursive that.that chains.
             // Both predicates are null: these are the complete results for the current implementation.
-            var chains = this.service.getAllFeatureChains(context, null, null, 100);
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, null, null, 100);
             assertThat(chains).containsExactly(
                     List.of(dataSelf),
                     List.of(dataSelf, dataSelf),
@@ -368,19 +569,19 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN PD1 with standard libraries, WHEN collecting five unfiltered chains, THEN only the first five results are returned")
     public void unfilteredPartDefinitionLibraryChains() {
         this.checkModel(model -> {
-            var context = model.get(Definition.class, "Example::PD1");
-            var partPD2 = model.get(Feature.class, "Example::PD1::partPD2");
-            var attr2 = model.get(Feature.class, "Example::PD2::attr2_1");
-            var libraries = LibraryNamespaceProvider.getFrom(context);
+            Definition context = model.get(Definition.class, "Package1::Example::PD1");
+            Feature partPD2 = model.get(Feature.class, "Package1::Example::PD1::partPD2");
+            Feature attr2 = model.get(Feature.class, "Package1::Example::PD2::attr2_1");
+            LibraryNamespaceProvider libraries = LibraryNamespaceProvider.getFrom(context);
             assertThat(libraries).isNotNull();
-            var dataSelf = libraries.getNamespaceFromLibrary("Base::DataValue::self", Feature.class);
+            Feature dataSelf = libraries.getNamespaceFromLibrary("Base::DataValue::self", Feature.class);
             assertThat(dataSelf).isNotNull();
 
             // Stop before exploring the remaining library graph; the KerML self feature is still included.
-            var chains = this.service.getAllFeatureChains(context, null, null, 5);
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, null, null, 5);
             assertThat(chains).containsExactly(
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_1")),
-                    List.of(model.get(Feature.class, "Example::PD1::attr1_2")),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_1")),
+                    List.of(model.get(Feature.class, "Package1::Example::PD1::attr1_2")),
                     List.of(partPD2),
                     List.of(partPD2, attr2),
                     List.of(partPD2, attr2, dataSelf));
@@ -395,13 +596,43 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
     @DisplayName("GIVEN a SQL-loaded configured occurrence, WHEN selecting a page of attribute chains, THEN it matches the corresponding complete result slice")
     public void paginateConfiguredOccurrence() {
         this.checkModel(model -> {
-            var context = model.get(Type.class, "Example::part2");
-            var all = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
+            Type context = model.get(Type.class, "Package1::Example::part2");
+            List<List<Feature>> all = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
             // Other tests fix the complete expected sequence; this checks pagination after both predicates.
-            assertThat(all).hasSize(7);
-            try (var chains = this.service.streamFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition)) {
+            assertThat(all).hasSize(17);
+            try (Stream<List<Feature>> chains = this.service.streamFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition)) {
                 assertThat(chains.skip(2).limit(3).toList()).containsExactlyElementsOf(all.subList(2, 5));
             }
+        });
+    }
+
+    /**
+     * Queries the shared SQL fixture's nested shorthand {@code part2.partPD3.attr3_1} redefinition.
+     * Its ReferenceUsage identity and value must be retained instead of the original PD3 attribute.
+     * The sibling selector paths continue to use explicitly typed declarations.
+     */
+    @Test
+    @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN a nested shorthand attribute redefinition, WHEN selecting attribute chains, THEN its ReferenceUsage identity and value are retained")
+    public void preservesNestedShorthandAttributeRedefinition() {
+        this.checkModel(model -> {
+            // GIVEN part part2 : PD1 { part :>> partPD3 { :>> attr3_1 = "value31Part2"; } }
+            // See ccp-example.sysml for PD1 and PD3 declarations in the shared fixture.
+            Type context = model.get(Type.class, "Package1::Example::part2");
+            Feature parent = model.get(Feature.class, "Package1::Example::part2::partPD3");
+            ReferenceUsage replacement = model.get(ReferenceUsage.class, "Package1::Example::part2::partPD3::attr3_1");
+            Feature original = model.get(Feature.class, "Package1::Example::PD3::attr3_1");
+
+            // WHEN selecting attributes and their redefinitions from the configured occurrence
+            List<List<Feature>> chains = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
+
+            // THEN traversal retains the shorthand replacement and excludes its original attribute identity
+            assertThat(chains).contains(List.of(parent, replacement));
+            assertThat(chains).flatExtracting(chain -> chain).doesNotContain(original);
+            assertThat(replacement).isNotInstanceOf(AttributeUsage.class);
+            assertThat(replacement.getOwnedRedefinition()).singleElement()
+                    .satisfies(redefinition -> assertThat(redefinition.getRedefinedFeature()).isSameAs(original));
+            assertThat(this.service.getValueExpression(replacement).map(this.service::getExpressionTextualRepresentation)).contains("\"value31Part2\"");
         });
     }
 
@@ -409,12 +640,12 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
         var checkerService = new SemanticCheckerService(this.semanticRunnableFactory, this.objectSearchService,
                 ModelConfigurationTestProjectData.EDITING_CONTEXT_ID, ModelConfigurationTestProjectData.PACKAGE_ID);
         var input = new EditingContextEventInput(UUID.randomUUID(), ModelConfigurationTestProjectData.EDITING_CONTEXT_ID);
-        var flux = this.editingContextEventSubscriptionRunner.run(input).flux();
+        Flux<?> flux = this.editingContextEventSubscriptionRunner.run(input).flux();
         StepVerifier.create(flux)
                 .then(checkerService.checkEditingContext(editingContext -> {
-                    var root = (Element) this.objectSearchService.getObject(editingContext, ModelConfigurationTestProjectData.PACKAGE_ID).orElseThrow();
+                    Element root = (Element) this.objectSearchService.getObject(editingContext, ModelConfigurationTestProjectData.PACKAGE_ID).orElseThrow();
                     var model = new SysMLTestModel(root.eResource());
-                    assertThat(model.get(PartUsage.class, "Example::part1").specializesFromLibrary("Parts::Part")).isTrue();
+                    assertThat(model.get(PartUsage.class, "Package1::Example::part1").specializesFromLibrary("Parts::Part")).isTrue();
                     checker.accept(model);
                 }))
                 .thenCancel()
