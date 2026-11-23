@@ -4,8 +4,24 @@
 
 * A new parser and serializer improve SysML v2 import and export, making it easier to bring models into SysON and share them as text.
 * Standard diagrams are now faster and more responsive.
+* The new _Configurations Table View_ lets you find configurable attributes and variations in a model from a single table.
 
 == New features
+
+* The _Configurations Table View_ lists configurable attributes and variations relative to a SysML `Usage` or `Definition`.
+Each row shows a dot-separated path from the selected element to the configurable feature.
+For example, `pump.^speed` identifies the `speed` attribute of the nested `pump` part.
+The `^` marks `speed` as inherited from the part definition that types `pump`.
++
+--
+Create the table from the _Explorer_ view.
+
+. Open the context menu of the `Usage` or `Definition` you want to inspect and select `New representation`.
+. Enter a name and choose `Configurations Table View` as the representation type.
+. Click `Create` to open the table.
+
+image::release-notes-configurations-table-view.jpg[Configurations Table View showing the nested inherited paths pump.^pressure and pump.^speed]
+--
 
 * In _Explorer_ view:
 

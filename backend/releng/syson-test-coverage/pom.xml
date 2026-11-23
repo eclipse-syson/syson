@@ -120,6 +120,10 @@
 		</dependency>
 		<dependency>
 			<groupId>org.eclipse.syson</groupId>
+			<artifactId>syson-table-configurations-view</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.syson</groupId>
 			<artifactId>syson-table-requirements-view</artifactId>
 		</dependency>
 		<dependency>
