@@ -30307,7 +30307,7 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 
 	@SuppressWarnings("CheckReturnValue")
 	public static class LiteralIntegerContext extends ParserRuleContext {
-		public Token value;
+		public boolean contextActive;
 		public TerminalNode DECIMAL_VALUE() { return getToken(SysMLParser.DECIMAL_VALUE, 0); }
 		public LiteralIntegerContext(ParserRuleContext parent, int invokingState) {
 			super(parent, invokingState);
@@ -30325,11 +30325,11 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 			{
 			{
 			setState(6106);
-			((LiteralIntegerContext)_localctx).value = match(DECIMAL_VALUE);
-			set(literalInteger_Value(), _localctx.value);
+			match(DECIMAL_VALUE);
+			((LiteralIntegerContext)_localctx).contextActive =  setNumericLiteral(literalInteger_Value(), _localctx);
 			}
 			}
-			end(_localctx);
+			if (_localctx.contextActive) end(_localctx);
 			}
 		}
 		catch (RecognitionException re) {
@@ -30345,6 +30345,7 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 
 	@SuppressWarnings("CheckReturnValue")
 	public static class LiteralRealContext extends ParserRuleContext {
+		public boolean contextActive;
 		public RealValueContext realValue() {
 			return getRuleContext(RealValueContext.class,0);
 		}
@@ -30365,10 +30366,10 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 			{
 			setState(6112);
 			realValue();
-			set(literalRational_Value(), fromString(eDouble(), currentContextText(_localctx)));
+			((LiteralRealContext)_localctx).contextActive =  setNumericLiteral(literalRational_Value(), _localctx);
 			}
 			}
-			end(_localctx);
+			if (_localctx.contextActive) end(_localctx);
 			}
 		}
 		catch (RecognitionException re) {

@@ -36,6 +36,8 @@ import org.omg.sysml.lang.sysml.Expression;
 import org.omg.sysml.lang.sysml.FeatureChainExpression;
 import org.omg.sysml.lang.sysml.FeatureReferenceExpression;
 import org.omg.sysml.lang.sysml.InvocationExpression;
+import org.omg.sysml.lang.sysml.LiteralInteger;
+import org.omg.sysml.lang.sysml.LiteralRational;
 import org.omg.sysml.lang.sysml.MetadataAccessExpression;
 import org.omg.sysml.lang.sysml.OperatorExpression;
 import org.omg.sysml.lang.sysml.SysMLPackage;
@@ -172,7 +174,7 @@ public final class ExpressionRenderer {
                 ITextAdapter.EMPTY_PARENTHESIZED_EXPRESSION)) {
             text = this.directTrailingCommentText(expression);
         } else if (this.literalRenderer.supports(expression)) {
-            text = this.literalRenderer.render(expression);
+            text = this.literalExpressionText(expression);
         } else {
             text = this.structuredExpressionText(expression, parentOperator,
                     rightOperand);
@@ -181,6 +183,20 @@ public final class ExpressionRenderer {
                 && this.adapters.hasTextAdapter(expression, ITextAdapter.PARENTHESIZED_EXPRESSION)
                 && !ExpressionPathSupport.isEnclosedInParentheses(text)) {
             text = ExpressionPathSupport.parenthesized(text);
+        }
+        return text;
+    }
+
+    private String literalExpressionText(final Expression expression) {
+        String text = this.literalRenderer.render(expression);
+        if (expression instanceof LiteralInteger || expression instanceof LiteralRational) {
+            String notes = this.directTrailingCommentText(expression);
+            if (this.context.options().mode() == SerializationMode.NORMALIZED) {
+                notes = this.expressionCommentText(this.adapters.numericLiteralNotes(expression)) + notes;
+            }
+            if (!notes.isEmpty()) {
+                text += SysMLTokens.SPACE + notes;
+            }
         }
         return text;
     }
@@ -432,14 +448,7 @@ public final class ExpressionRenderer {
      * @return the comment text, or an empty string
      */
     public String directTrailingCommentText(final EObject object) {
-        final List<ParsedComment> comments = this.adapters
-                .trailingComments(object);
-        if (comments.isEmpty()) {
-            return "";
-        }
-        return comments.stream().map(ParsedComment::text)
-                .map(this::expressionCommentText)
-                .collect(Collectors.joining());
+        return this.expressionCommentText(this.adapters.trailingComments(object));
     }
 
     /**
@@ -451,7 +460,14 @@ public final class ExpressionRenderer {
      * @return the comment text, or an empty string
      */
     public String expressionLeadingCommentText(final EObject object) {
-        return this.adapters.leadingComments(object).stream()
+        return this.expressionCommentText(this.adapters.leadingComments(object));
+    }
+
+    private String expressionCommentText(final List<ParsedComment> comments) {
+        if (comments.isEmpty()) {
+            return "";
+        }
+        return comments.stream()
                 .map(ParsedComment::text)
                 .map(this::expressionCommentText)
                 .collect(Collectors.joining());

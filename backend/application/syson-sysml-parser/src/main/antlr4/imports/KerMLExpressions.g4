@@ -569,16 +569,16 @@ literalString:
 	) {end(_localctx);}
 ;
 
-literalInteger:
+literalInteger locals [boolean contextActive]:
 	{start(_localctx, literalInteger__());} (
-	(value=DECIMAL_VALUE {set(literalInteger_Value(), _localctx.value);})
-	) {end(_localctx);}
+	(DECIMAL_VALUE {$contextActive = setNumericLiteral(literalInteger_Value(), _localctx);})
+	) {if ($contextActive) end(_localctx);}
 ;
 
-literalReal:
+literalReal locals [boolean contextActive]:
 	{start(_localctx, literalRational__());} (
-	(realValue  {set(literalRational_Value(), fromString(eDouble(), currentContextText(_localctx)));})
-	) {end(_localctx);}
+	(realValue {$contextActive = setNumericLiteral(literalRational_Value(), _localctx);})
+	) {if ($contextActive) end(_localctx);}
 ;
 
 realValue:

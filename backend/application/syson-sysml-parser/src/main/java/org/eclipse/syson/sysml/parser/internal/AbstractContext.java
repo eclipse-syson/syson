@@ -45,6 +45,11 @@ import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 public abstract class AbstractContext implements IEObjectContext {
 
     /**
+     * Operand consumed by the parent when a numeric literal could not be converted.
+     */
+    static final Object MISSING_LITERAL = new Object();
+
+    /**
      * Operator interface used to implement set, add, ...
      *
      * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
@@ -211,7 +216,9 @@ public abstract class AbstractContext implements IEObjectContext {
 
     private void set(EStructuralFeature feature, Deque<Object> stack, EObject eObject) {
         Object value = stack.removeLast();
-        eObject.eSet(feature, value);
+        if (value != MISSING_LITERAL) {
+            eObject.eSet(feature, value);
+        }
     }
 
     @Override
@@ -232,7 +239,9 @@ public abstract class AbstractContext implements IEObjectContext {
 
     private void add(EStructuralFeature feature, Deque<Object> stack, Map<EStructuralFeature, List<Object>> manySettingsHolder) {
         Object value = stack.removeLast();
-        manySettingsHolder.computeIfAbsent(feature, f -> new LinkedList<>()).add(0, value);
+        if (value != MISSING_LITERAL) {
+            this.add(feature, value, manySettingsHolder);
+        }
     }
 
     @Override

@@ -69,6 +69,8 @@ class EditedModelStateSerializationTest {
 
     private static final String WHITESPACE = "\\s+";
 
+    private static final String REAL_WITH_NOTES = "attribute v = 508 //* block\n note */ // line\n .39;";
+
     static {
         SysMLLogicStandaloneSetup.doSetup();
     }
@@ -319,6 +321,41 @@ class EditedModelStateSerializationTest {
         final OperatorExpression integerNegation = (OperatorExpression) values.get(1);
         assertEquals("-", integerNegation.getOperator());
         assertEquals(2, operand(integerNegation, LiteralInteger.class).getValue());
+    }
+
+    @Test
+    void preservesNotesAfterEditingNumericLiteral() throws IOException {
+        final var parsed = parse(REAL_WITH_NOTES);
+        final var literal = (LiteralRational) featureValues(parsed.model()).getFirst();
+        final var serializer = new SysMLSerializer();
+        final var options = SerializationOptions.defaults();
+
+        assertTrue(serializer.serialize(parsed, options.withMode(SerializationMode.ROUND_TRIP)).replace("\r\n", "\n")
+                .contains("508 //* block\n note */ // line\n .39"));
+        literal.setValue(2.5);
+
+        final String text = serializer.serialize(parsed, options).replace("\r\n", "\n");
+        assertEquals("attribute v = 2.5 //* block\n note */\n// line\n;\n", text);
+        final var reparsedLiteral = (LiteralRational) featureValues(parse(text).model()).getFirst();
+        assertEquals(2.5, reparsedLiteral.getValue());
+    }
+
+    /** Normalizes the real's spelling and emits both embedded notes after its value. */
+    @Test
+    void preservesEmbeddedNumericNotesInNormalizedMode() throws IOException {
+        final var parsed = parse(REAL_WITH_NOTES);
+        final var literal = (LiteralRational) featureValues(parsed.model()).getFirst();
+        final var serializer = new SysMLSerializer();
+        final var options = SerializationOptions.defaults();
+
+        assertTrue(serializer.serialize(parsed, options.withMode(SerializationMode.NORMALIZED)).replace("\r\n", "\n")
+                .contains("508.39 //* block\n note */\n// line\n"));
+        literal.setValue(2.5);
+
+        final String text = serializer.serialize(parsed, options).replace("\r\n", "\n");
+        assertEquals("attribute v = 2.5 //* block\n note */\n// line\n;\n", text);
+        final var reparsedLiteral = (LiteralRational) featureValues(parse(text).model()).getFirst();
+        assertEquals(2.5, reparsedLiteral.getValue());
     }
 
     /** A stored negative value becomes a unary expression and must be grouped before a unary or postfix operation. */

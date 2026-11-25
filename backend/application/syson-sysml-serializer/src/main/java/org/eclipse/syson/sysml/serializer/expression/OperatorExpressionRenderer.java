@@ -429,10 +429,17 @@ final class OperatorExpressionRenderer {
         if (SysMLTokens.OPEN_BRACKET.equals(operator)) {
             return this.quantityText(operands);
         }
-        String text = this.operatorOperandText(operands.get(0), operator, false)
-                + SysMLTokens.SPACE + operator + SysMLTokens.SPACE
-                + this.operatorOperandText(operands.get(1), operator, true)
-                + this.expressionRenderer.directTrailingCommentText(expression);
+        final Expression left = operands.get(0);
+        final Expression right = operands.get(1);
+        final StringBuilder builder = new StringBuilder();
+        if (left != null) {
+            builder.append(this.operatorOperandText(left, operator, false)).append(SysMLTokens.SPACE);
+        }
+        builder.append(operator);
+        if (right != null) {
+            builder.append(SysMLTokens.SPACE).append(this.operatorOperandText(right, operator, true));
+        }
+        String text = builder.append(this.expressionRenderer.directTrailingCommentText(expression)).toString();
         final boolean explicitParentheses = this.adapters.hasTextAdapter(expression, ITextAdapter.PARENTHESIZED_EXPRESSION)
                 && !text.startsWith(SysMLTokens.OPEN_PARENTHESIS);
         if (explicitParentheses || OperatorPrecedence.mustParenthesize(operator, parentOperator, rightOperand)) {

@@ -1,0 +1,1 @@
+1:3 - Unable to set LiteralInteger.value to 2147483648

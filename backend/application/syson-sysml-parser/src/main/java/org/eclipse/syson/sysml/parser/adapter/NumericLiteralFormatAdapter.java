@@ -12,12 +12,16 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.adapter;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.antlr.v4.runtime.CharStreams;
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.notify.Notifier;
+import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
 import org.omg.sysml.lang.sysml.SysMLPackage;
 
 /**
@@ -43,6 +47,8 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
 
     private final String exponentDigits;
 
+    private final String sourceLiteral;
+
     private Notifier target;
 
     /**
@@ -63,12 +69,18 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
      */
     public NumericLiteralFormatAdapter(String integerDigits, boolean decimalPoint, String fractionalDigits,
             String exponentMarker, String exponentSign, String exponentDigits) {
+        this(integerDigits, decimalPoint, fractionalDigits, exponentMarker, exponentSign, exponentDigits, null);
+    }
+
+    private NumericLiteralFormatAdapter(String integerDigits, boolean decimalPoint, String fractionalDigits,
+            String exponentMarker, String exponentSign, String exponentDigits, String sourceLiteral) {
         this.integerDigits = integerDigits;
         this.decimalPoint = decimalPoint;
         this.fractionalDigits = fractionalDigits;
         this.exponentMarker = exponentMarker;
         this.exponentSign = exponentSign;
         this.exponentDigits = exponentDigits;
+        this.sourceLiteral = sourceLiteral;
     }
 
     /**
@@ -79,6 +91,19 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
      * @return the adapter
      */
     public static NumericLiteralFormatAdapter parse(String literalText) {
+        return parse(literalText, null);
+    }
+
+    /**
+     * Parses the numeric text and records its source spelling when it contains notes.
+     *
+     * @param literalText
+     *            the numeric text
+     * @param sourceLiteral
+     *            the source spelling with notes, or {@code null} if there are none
+     * @return the adapter
+     */
+    public static NumericLiteralFormatAdapter parse(String literalText, String sourceLiteral) {
         Matcher matcher = NUMERIC_LITERAL.matcher(literalText);
         if (!matcher.matches()) {
             throw new IllegalArgumentException("Unsupported numeric literal format: " + literalText);
@@ -87,7 +112,7 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
                 matcher.group("decimal") != null || matcher.group("decimalOnly") != null,
                 firstNonNull(matcher.group("fraction"), matcher.group("fractionOnly")),
                 nullToEmpty(matcher.group("marker")),
-                nullToEmpty(matcher.group("sign")), nullToEmpty(matcher.group("exponent")));
+                nullToEmpty(matcher.group("sign")), nullToEmpty(matcher.group("exponent")), sourceLiteral);
     }
 
     private static String nullToEmpty(String value) {
@@ -137,13 +162,51 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
     }
 
     @Override
+    public String sourceLiteral() {
+        if (this.sourceLiteral == null) {
+            return this.formattedLiteral();
+        }
+        return this.sourceLiteral;
+    }
+
+    @Override
     public void notifyChanged(Notification notification) {
         if (notification.getNotifier() == this.target && this.isNumericValueFeature(notification.getFeature())
                 && this.target != null
                 && !Objects.equals(notification.getOldValue(),
                         notification.getNewValue())) {
+            this.preserveNotes();
             this.target.eAdapters().remove(this);
         }
+    }
+
+    /**
+     * Preserves any notes from {@link #sourceLiteral} to attach them as trailing comments.
+     */
+    private void preserveNotes() {
+        List<ParsedComment> notes = this.embeddedNotes();
+        if (!notes.isEmpty()) {
+            CommentAdapter comments = new CommentAdapter();
+            notes.forEach(comments::addTrailingComment);
+            this.target.eAdapters().add(comments);
+        }
+    }
+
+    @Override
+    public List<ParsedComment> embeddedNotes() {
+        if (this.sourceLiteral == null) {
+            return List.of();
+        }
+        SysMLLexer lexer = new SysMLLexer(CharStreams.fromString(this.sourceLiteral));
+        lexer.removeErrorListeners();
+        List<ParsedComment> notes = new ArrayList<>();
+        for (var token : lexer.getAllTokens()) {
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
+            if (comment != null) {
+                notes.add(comment);
+            }
+        }
+        return List.copyOf(notes);
     }
 
     private boolean isNumericValueFeature(Object feature) {

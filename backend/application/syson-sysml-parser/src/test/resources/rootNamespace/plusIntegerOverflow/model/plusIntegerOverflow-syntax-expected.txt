@@ -1,0 +1,3 @@
+2:36 - Unable to set LiteralInteger.value to 2147483648
+3:28 - Unable to set LiteralInteger.value to 2147483648
+4:27 - Unable to set LiteralInteger.value to 2147483648

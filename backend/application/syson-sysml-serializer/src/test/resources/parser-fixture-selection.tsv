@@ -1361,6 +1361,8 @@ semantic	parseLiteralInteger	literalInteger/real/sysml/real.sysml
 semantic	parseLiteralReal	literalReal/dot-notation/sysml/dot-notation.sysml
 semantic	parseLiteralReal	literalReal/exponent/sysml/exponent.sysml
 semantic	parseLiteralReal	literalReal/real/sysml/real.sysml
+semantic	parseLiteralReal	literalReal/realWithMultiLineNote/sysml/real.sysml
+semantic	parseLiteralReal	literalReal/realWithSingleLineNote/sysml/real.sysml
 semantic	parseLiteralString	literalString/empty/sysml/empty.sysml
 semantic	parseLiteralString	literalString/escaped/sysml/escaped.sysml
 semantic	parseLiteralString	literalString/multiLines/sysml/multiLines.sysml
@@ -3444,6 +3446,8 @@ text	parseLiteralInteger	literalInteger/number/sysml/number.sysml
 text	parseLiteralReal	literalReal/dot-notation/sysml/dot-notation.sysml
 text	parseLiteralReal	literalReal/exponent/sysml/exponent.sysml
 text	parseLiteralReal	literalReal/real/sysml/real.sysml
+text	parseLiteralReal	literalReal/realWithMultiLineNote/sysml/real.sysml
+text	parseLiteralReal	literalReal/realWithSingleLineNote/sysml/real.sysml
 text	parseLiteralString	literalString/empty/sysml/empty.sysml
 text	parseLiteralString	literalString/escaped/sysml/escaped.sysml
 text	parseLiteralString	literalString/multiLines/sysml/multiLines.sysml

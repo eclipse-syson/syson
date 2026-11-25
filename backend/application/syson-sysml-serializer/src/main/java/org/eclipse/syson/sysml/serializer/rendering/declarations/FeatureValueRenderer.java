@@ -90,8 +90,8 @@ public final class FeatureValueRenderer {
 
     /**
      * Writes one value clause. Trigger invocations ({@code at}, {@code after}, {@code when}) carry their own keyword and are written
-     * without an operator. A missing value expression still produces valid text: {@code := ()} for an assignment, otherwise
-     * an omitted expression placeholder note, so the declaration stays parseable.
+     * without an operator. An empty feature value writes its operator alone, except that {@code :=} keeps its
+     * {@code ()} fallback.
      */
     private void serializeFeatureValue(final Element element,
             final FeatureValue value) {
@@ -108,25 +108,33 @@ public final class FeatureValueRenderer {
             return;
         }
         final String operator = this.featureValueOperator(value);
-        String renderedExpression = "";
-        if (valueExpression != null) {
-            renderedExpression = this.expressions.expressionText(valueExpression);
-        }
+        final String renderedExpression = this.expressions.expressionText(valueExpression);
         String valueText = this.featureValueExpressionText(element, value,
                 valueExpression, renderedExpression);
-        if (valueText.isBlank()
-                && SysMLTokens.ASSIGNMENT_OPERATOR.equals(operator)) {
-            valueText = SysMLTokens.EMPTY_ARGUMENT_LIST;
-        } else if (valueText.isBlank()) {
-            valueText = OMITTED_EXPRESSION;
+        if (valueText.isBlank()) {
+            valueText = this.emptyValueText(operator, valueExpression);
         }
-        output.space().token(operator).space();
+        output.space().token(operator);
+        if (valueText.isEmpty()) {
+            return;
+        }
+        output.space();
         if (valueExpression != null && valueText.equals(renderedExpression)) {
             this.referenceWriter.writeExpression(output, valueExpression,
                     renderedExpression);
         } else {
             this.referenceWriter.writeReferenceText(output, valueText, value);
         }
+    }
+
+    private String emptyValueText(final String operator, final Expression expression) {
+        String text = "";
+        if (SysMLTokens.ASSIGNMENT_OPERATOR.equals(operator)) {
+            text = SysMLTokens.EMPTY_ARGUMENT_LIST;
+        } else if (expression != null) {
+            text = OMITTED_EXPRESSION;
+        }
+        return text;
     }
 
     /**

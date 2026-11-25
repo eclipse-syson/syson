@@ -46,8 +46,8 @@ final class OperatorOperandResolver {
 
     /**
      * Returns the operand expressions of an operator, read from the values of its parameters rather than from its
-     * arguments, because that is where the parser stores them. Returns a mutable copy in parameter order, omitting
-     * parameters without a resolved operand expression.
+     * arguments, because that is where the parser stores them. An explicit feature value with a missing expression
+     * contributes a null operand in parameter order.
      *
      * @param expression
      *            the operator expression
@@ -57,7 +57,7 @@ final class OperatorOperandResolver {
         final List<Expression> resolvedOperands = new ArrayList<>();
         for (final Feature parameter : this.navigation.parameterFeatures(expression)) {
             final Expression operand = this.operand(parameter);
-            if (operand != null) {
+            if (operand != null || !this.navigation.featureValues(parameter).isEmpty()) {
                 resolvedOperands.add(operand);
             }
         }
