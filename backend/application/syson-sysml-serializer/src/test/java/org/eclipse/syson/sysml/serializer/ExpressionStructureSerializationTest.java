@@ -14,14 +14,18 @@ package org.eclipse.syson.sysml.serializer;
 
 import static org.eclipse.syson.sysml.serializer.SerializerRoundTripTestSupport.assertSemanticRoundTripWithoutTextAdapters;
 import static org.eclipse.syson.sysml.serializer.SerializerRoundTripTestSupport.assertWhitespaceOnlyRoundTrip;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.serializer.SerializerRoundTripTestSupport.ParserRuleFixture;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -43,6 +47,66 @@ public class ExpressionStructureSerializationTest {
     @MethodSource("fixtures")
     void preservesExpressionModel(final ParserRuleFixture fixture) throws IOException {
         assertSemanticRoundTripWithoutTextAdapters(fixture, new SysMLModelParser(), new SysMLSerializer());
+    }
+
+    /** Keeps the operator and the positions of valid operands after an integer overflow. */
+    @ParameterizedTest
+    @EnumSource(SerializationMode.class)
+    void preservesEmptyOperandSlots(final SerializationMode mode) throws IOException {
+        final String source = """
+                package P {
+                    attribute sum = f(7, 8) + 2147483648;
+                    attribute call = f(2147483648, 7);
+                    attribute sequence = (1, 2147483648, 3);
+                    attribute constructor = new T(2147483648, 7);
+                }
+                """;
+        final var parsed = new SysMLModelParser().parseRootNamespace(
+                new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertEquals(4, parsed.diagnostic().getChildren().size());
+
+        final String text = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(mode));
+
+        assertEquals("package P { attribute sum = f(7, 8) +; attribute call = f(, 7); attribute sequence = (1, , 3); "
+                + "attribute constructor = new T(, 7); }", text.replaceAll("\\s+", " ").strip());
+    }
+
+    /** Keeps the assignment operator with an empty value after an integer overflow. */
+    @ParameterizedTest
+    @EnumSource(SerializationMode.class)
+    void preservesEmptyAttributeAssignmentAfterOverflow(final SerializationMode mode) throws IOException {
+        final String source = "attribute value = 2147483648;";
+        final var parsed = new SysMLModelParser().parseRootNamespace(
+                new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertEquals(1, parsed.diagnostic().getChildren().size());
+        assertEquals("Unable to set LiteralInteger.value to 2147483648", parsed.diagnostic().getChildren().get(0).getMessage());
+
+        final String text = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(mode));
+
+        assertEquals("attribute value =;", text.strip());
+    }
+
+    /** Preserves argument names and their equals signs after one or more argument values overflow. */
+    @ParameterizedTest
+    @EnumSource(SerializationMode.class)
+    void preservesNamedArgumentsWithMissingValues(final SerializationMode mode) throws IOException {
+        final String source = """
+                package P {
+                    attribute call = f(a = 2147483648, b = 2147483648);
+                    attribute mixedCall = f(a = 2147483648, b = 7);
+                    attribute constructor = new T(a = 2147483648, b = 2147483648);
+                    attribute mixedConstructor = new T(a = 2147483648, b = 7);
+                }
+                """;
+        final var parsed = new SysMLModelParser().parseRootNamespace(
+                new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertEquals(6, parsed.diagnostic().getChildren().size());
+
+        final String text = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(mode));
+
+        assertEquals("package P { attribute call = f(a=, b=); attribute mixedCall = f(a=, b=7); "
+                + "attribute constructor = new T(a=, b=); attribute mixedConstructor = new T(a=, b=7); }",
+                text.replaceAll("\\s+", " ").strip());
     }
 
     private static Stream<ParserRuleFixture> fixtures() {

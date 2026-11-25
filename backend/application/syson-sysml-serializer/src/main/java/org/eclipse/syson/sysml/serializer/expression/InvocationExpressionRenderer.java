@@ -135,10 +135,7 @@ final class InvocationExpressionRenderer {
                             namedArguments)
                     + SysMLTokens.CLOSE_PARENTHESIS;
         }
-        final List<Expression> operands = this.navigation.operands(expression);
-        final List<String> arguments = operands.stream()
-                .map(this.expressionRenderer::expressionText)
-                .filter(text -> !text.isBlank()).toList();
+        final List<String> arguments = this.positionalArgumentTexts(this.navigation.operandSlots(expression), 0);
         return SysMLTokens.NEW_PREFIX + type + SysMLTokens.OPEN_PARENTHESIS
                 + String.join(SysMLTokens.ARGUMENT_SEPARATOR, arguments)
                 + SysMLTokens.CLOSE_PARENTHESIS;
@@ -179,7 +176,7 @@ final class InvocationExpressionRenderer {
      * @return the rendered invocation
      */
     String renderInvocation(final Expression expression, final String functionName) {
-        final List<Expression> operands = this.navigation.operands(expression);
+        final List<Expression> operands = this.navigation.operandSlots(expression);
         String receiver = "";
         if (!operands.isEmpty()) {
             receiver = this.expressionRenderer.expressionText(operands.get(0));
@@ -200,7 +197,8 @@ final class InvocationExpressionRenderer {
     private String lambdaInvocationText(final Expression expression,
             final List<Expression> operands, final String receiver,
             final String function) {
-        if (operands.size() != 2 || receiver.isBlank() || this.hasFunctionMembershipBeforeArguments(expression)) {
+        if (operands.size() != 2 || operands.get(1) == null || receiver.isBlank()
+                || this.hasFunctionMembershipBeforeArguments(expression)) {
             return "";
         }
         String text = "";
@@ -264,9 +262,7 @@ final class InvocationExpressionRenderer {
             if (hasReceiver) {
                 receiverCount = 1;
             }
-            arguments = operands.stream().skip(receiverCount)
-                    .map(this.expressionRenderer::expressionText)
-                    .filter(text -> !text.isBlank()).toList();
+            arguments = this.positionalArgumentTexts(operands, receiverCount);
         }
         arguments = this.appendTrailingArgumentComments(expression, arguments);
         if (arguments.size() == 1 && !receiver.isBlank() && this.hasPrivateArgumentMembership(expression)) {
@@ -276,6 +272,19 @@ final class InvocationExpressionRenderer {
         return prefix + SysMLTokens.OPEN_PARENTHESIS
                 + String.join(SysMLTokens.ARGUMENT_SEPARATOR, arguments)
                 + trailingComments + SysMLTokens.CLOSE_PARENTHESIS;
+    }
+
+    /** Gets the list of operands text including null operands */
+    private List<String> positionalArgumentTexts(final List<Expression> operands, final int receiverCount) {
+        final List<String> arguments = new ArrayList<>();
+        for (int index = receiverCount; index < operands.size(); index++) {
+            final Expression operand = operands.get(index);
+            final String text = this.expressionRenderer.expressionText(operand);
+            if (operand == null || !text.isBlank()) {
+                arguments.add(text);
+            }
+        }
+        return arguments;
     }
 
     /** Tells whether an argument after the receiver is bound by the private parameter membership of {@code x->f arg}. */
@@ -328,13 +337,13 @@ final class InvocationExpressionRenderer {
                 .filter(text -> !text.isBlank()).toList();
     }
 
-    /** Writes {@code redefined = value}, or an empty string when the feature is not a named argument. */
+    /** Writes the named binding, including its equals sign when the explicit value has no expression. */
     private String namedArgumentText(final Feature feature) {
         final List<String> redefinitions = this.specializationTargets.redefinedFeatureNames(
                 feature, this.context.danglingReferenceIndex(),
                 this.context.nameRenderer()::referenceName);
         final Expression value = this.operandResolver.operand(feature);
-        if (redefinitions.isEmpty() || value == null) {
+        if (redefinitions.isEmpty() || (value == null && this.navigation.featureValues(feature).isEmpty())) {
             return "";
         }
         return this.referenceResolver.referenceName(redefinitions.get(0))

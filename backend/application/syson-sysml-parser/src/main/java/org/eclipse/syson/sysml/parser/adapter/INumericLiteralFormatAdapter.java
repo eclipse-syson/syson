@@ -12,6 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.adapter;
 
+import java.util.List;
+
 import org.eclipse.emf.common.notify.Adapter;
 
 /**
@@ -93,6 +95,24 @@ public interface INumericLiteralFormatAdapter extends Adapter {
             builder.append(this.getExponentMarker()).append(this.getExponentSign()).append(this.getExponentDigits());
         }
         return builder.toString();
+    }
+
+    /**
+     * Gets the source spelling of the literal, including any notes within it.
+     *
+     * @return the source spelling
+     */
+    default String sourceLiteral() {
+        return this.formattedLiteral();
+    }
+
+    /**
+     * Gets the notes within the original literal in source order.
+     *
+     * @return the embedded notes
+     */
+    default List<ParsedComment> embeddedNotes() {
+        return List.of();
     }
 
 }

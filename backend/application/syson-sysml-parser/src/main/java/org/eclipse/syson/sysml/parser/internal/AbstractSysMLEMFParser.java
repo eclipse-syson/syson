@@ -48,7 +48,6 @@ import org.eclipse.syson.sysml.parser.DanglingLink;
 import org.eclipse.syson.sysml.parser.ParserUtils;
 import org.eclipse.syson.sysml.parser.adapter.CommentAdapter;
 import org.eclipse.syson.sysml.parser.adapter.CommentBodyAdapter;
-import org.eclipse.syson.sysml.parser.adapter.CommentKind;
 import org.eclipse.syson.sysml.parser.adapter.ICommentAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.parser.adapter.NumericLiteralFormatAdapter;
@@ -595,7 +594,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      * @return <code>true</code> if there is a result, <code>false</code> otherwise
      */
     public boolean hasResult() {
-        return !this.operandStack.isEmpty();
+        return !this.operandStack.isEmpty() && this.operandStack.peekLast() != AbstractContext.MISSING_LITERAL;
     }
 
     /**
@@ -633,12 +632,12 @@ public abstract class AbstractSysMLEMFParser extends Parser {
                 }
             }
         }
+        this.attachNumericLiteralFormat(ctx, eObject);
         this.attachLeadingComments(ctx, eObject);
         this.attachTrailingComments(ctx, eObject);
         this.attachBodyTrailingComments(ctx, eObject);
         this.attachExpressionSyntax(ctx, eObject);
         this.attachRawCommentBody(ctx, eObject);
-        this.attachNumericLiteralFormat(ctx, eObject);
         this.attachStringLiteralFormat(ctx, eObject);
         this.operandStack.addLast(eObject);
     }
@@ -730,7 +729,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : hiddenTokens) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null && token.getLine() == stop.getLine()
                     && this.attachedCommentTokenIndexes.add(token.getTokenIndex())) {
                 if (adapter == null) {
@@ -762,7 +761,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : hiddenTokens) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null && this.attachedCommentTokenIndexes.add(token.getTokenIndex())) {
                 if (adapter == null) {
                     adapter = this.commentAdapter(eObject);
@@ -803,7 +802,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : commonTokenStream.getTokens(ctx.getStart().getTokenIndex(), stop.getTokenIndex())) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null) {
                 if (adapter == null) {
                     adapter = this.commentAdapter(eObject);
@@ -816,15 +815,31 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     private void attachNumericLiteralFormat(ParserRuleContext ctx, EObject eObject) {
-        if (!this.isNumericLiteral(eObject)) {
+        if (ctx.getStart() == null || !this.isNumericLiteral(eObject)) {
             return;
         }
-        String literalText = this.numericLiteralText(ctx);
+        TokenStream tokenStream = this.getTokenStream();
+        Token start = ctx.getStart();
+        Token stop = ctx.getStop() != null ? ctx.getStop() : tokenStream.LT(-1);
+        String literalText = this.defaultChannelText(start, stop);
         if (literalText.isBlank()) {
             return;
         }
+
+        List<Integer> noteIndexes = new ArrayList<>();
+        for (int index = start.getTokenIndex() + 1; index < stop.getTokenIndex(); index++) {
+            int type = tokenStream.get(index).getType();
+            if (type == SysMLParser.SL_NOTE || type == SysMLParser.ML_NOTE) {
+                noteIndexes.add(index);
+            }
+        }
+        String sourceLiteral = null;
+        if (!noteIndexes.isEmpty()) {
+            sourceLiteral = start.getInputStream().getText(Interval.of(start.getStartIndex(), stop.getStopIndex()));
+        }
         try {
-            eObject.eAdapters().add(NumericLiteralFormatAdapter.parse(literalText));
+            eObject.eAdapters().add(NumericLiteralFormatAdapter.parse(literalText, sourceLiteral));
+            this.attachedCommentTokenIndexes.addAll(noteIndexes);
             this.textAdapted.add(eObject);
         } catch (IllegalArgumentException exception) {
             // Numeric format preservation must not affect semantic parsing.
@@ -844,25 +859,6 @@ public abstract class AbstractSysMLEMFParser extends Parser {
                 this.textAdapted.add(eObject);
             }
         }
-    }
-
-    private String numericLiteralText(ParserRuleContext ctx) {
-        if (ctx == null || ctx.getStart() == null) {
-            return "";
-        }
-        TokenStream tokenStream = this.getTokenStream();
-        if (tokenStream == null) {
-            return "";
-        }
-        if (ctx.getStop() != null) {
-            return tokenStream.getText(ctx);
-        }
-        int startIndex = ctx.getStart().getTokenIndex();
-        int stopIndex = this.getCurrentToken().getTokenIndex() - 1;
-        if (startIndex < 0 || stopIndex < startIndex) {
-            return "";
-        }
-        return tokenStream.getText(Interval.of(startIndex, stopIndex));
     }
 
     private boolean isNumericLiteral(EObject eObject) {
@@ -907,7 +903,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : hiddenTokens) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null && this.attachedCommentTokenIndexes.add(token.getTokenIndex())) {
                 if (adapter == null) {
                     adapter = this.commentAdapter(eObject);
@@ -941,7 +937,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : hiddenTokens) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null && this.attachedCommentTokenIndexes.add(token.getTokenIndex())) {
                 if (adapter == null) {
                     adapter = this.commentAdapter(eObject);
@@ -968,7 +964,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : hiddenTokens) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null && this.attachedCommentTokenIndexes.add(token.getTokenIndex())) {
                 if (adapter == null) {
                     adapter = new CommentAdapter();
@@ -985,16 +981,6 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
     }
 
-    private ParsedComment toParsedComment(Token token) {
-        if (token.getType() == SysMLParser.SL_NOTE) {
-            return new ParsedComment(CommentKind.LINE, trimLineTerminator(token.getText()));
-        }
-        if (token.getType() == SysMLParser.ML_NOTE) {
-            return new ParsedComment(CommentKind.BLOCK, token.getText());
-        }
-        return null;
-    }
-
     protected void attachTrailingComments() {
         if (!(this.getTokenStream() instanceof CommonTokenStream commonTokenStream)) {
             return;
@@ -1005,7 +991,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
         CommentAdapter adapter = null;
         for (Token token : hiddenTokens) {
-            ParsedComment comment = this.toParsedComment(token);
+            ParsedComment comment = ParsedComment.fromNoteToken(token);
             if (comment != null && this.attachedCommentTokenIndexes.add(token.getTokenIndex())) {
                 if (adapter == null) {
                     adapter = new CommentAdapter();
@@ -1025,13 +1011,6 @@ public abstract class AbstractSysMLEMFParser extends Parser {
                     eObject.eAdapters().add(adapter);
                     return adapter;
                 });
-    }
-
-    private static String trimLineTerminator(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replaceFirst("\\R$", "");
     }
 
     /**
@@ -1072,17 +1051,33 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     /**
-     * Gets the source text consumed since entering the given parser rule context without requiring ANTLR to build a
-     * parse tree. This can be used from an embedded action before ANTLR has assigned the context's stop token.
+     * Gets the text of default-channel tokens consumed since entering the given parser rule context. This can be used
+     * from an embedded action before ANTLR has assigned the context's stop token and without building a parse tree.
      *
      * @param ctx
      *            the parser rule context
-     * @return the source text consumed in the context so far
+     * @return the text of the default-channel tokens consumed in the context so far
      */
     protected String currentContextText(ParserRuleContext ctx) {
-        int startIndex = ctx.getStart().getTokenIndex();
-        int stopIndex = this.getTokenStream().LT(-1).getTokenIndex();
-        return this.getTokenStream().getText(Interval.of(startIndex, stopIndex));
+        return this.defaultChannelText(ctx.getStart(), this.getTokenStream().LT(-1));
+    }
+
+    private String defaultChannelText(Token start, Token stop) {
+        int startIndex = start.getTokenIndex();
+        if (startIndex < 0 || stop == null) {
+            return "";
+        }
+
+        TokenStream tokenStream = this.getTokenStream();
+        StringBuilder text = new StringBuilder();
+        int stopIndex = stop.getTokenIndex();
+        for (int index = startIndex; index <= stopIndex; index++) {
+            Token token = tokenStream.get(index);
+            if (token.getChannel() == Token.DEFAULT_CHANNEL && token.getType() != Token.EOF) {
+                text.append(token.getText());
+            }
+        }
+        return text.toString();
     }
 
     /**
@@ -1127,174 +1122,86 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      * Starts a {@link OperatorExpression} context and sets its first operand.
      */
     protected void startOperatorExpression() {
-        try {
-            this.start(this.getContext(), this.operatorExpression__());
-
-            Expression operande = (Expression) this.operandStack.removeLast();
-
-            ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
-            parameterMembership.setVisibility(VisibilityKind.PRIVATE);
-
-            Feature feature = this.sysMLFactory.createFeature();
-            feature.setDirection(FeatureDirectionKind.IN);
-            parameterMembership.getOwnedRelatedElement().add(feature);
-
-            FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
-            feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
-
-            this.add(this.element_OwnedRelationship(), parameterMembership);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.startExpressionWithOperand(this.operatorExpression__());
     }
 
     /**
      * Starts a {@link FeatureChainExpression} context and sets its first operand.
      */
     protected void startFeatureChainExpression() {
-        try {
-            this.start(this.getContext(), this.featureChainExpression__());
-
-            Expression operande = (Expression) this.operandStack.removeLast();
-
-            ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
-            parameterMembership.setVisibility(VisibilityKind.PRIVATE);
-
-            Feature feature = this.sysMLFactory.createFeature();
-            feature.setDirection(FeatureDirectionKind.IN);
-            parameterMembership.getOwnedRelatedElement().add(feature);
-
-            FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
-            feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
-
-            this.add(this.element_OwnedRelationship(), parameterMembership);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.startExpressionWithOperand(this.featureChainExpression__());
     }
 
     /**
      * Starts a {@link IndexExpression} context and sets its first operand.
      */
     protected void startIndexExpression() {
-        try {
-            this.start(this.getContext(), this.indexExpression__());
-
-            Expression operande = (Expression) this.operandStack.removeLast();
-
-            ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
-            parameterMembership.setVisibility(VisibilityKind.PRIVATE);
-
-            Feature feature = this.sysMLFactory.createFeature();
-            feature.setDirection(FeatureDirectionKind.IN);
-            parameterMembership.getOwnedRelatedElement().add(feature);
-
-            FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
-            feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
-
-            this.add(this.element_OwnedRelationship(), parameterMembership);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.startExpressionWithOperand(this.indexExpression__());
     }
 
     /**
      * Starts a {@link InvocationExpression} context and sets its first operand.
      */
     protected void startInvocationExpression() {
-        try {
-            this.start(this.getContext(), this.invocationExpression__());
-
-            Expression operande = (Expression) this.operandStack.removeLast();
-
-            ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
-            parameterMembership.setVisibility(VisibilityKind.PRIVATE);
-
-            Feature feature = this.sysMLFactory.createFeature();
-            feature.setDirection(FeatureDirectionKind.IN);
-            parameterMembership.getOwnedRelatedElement().add(feature);
-
-            FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
-            feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
-
-            this.add(this.element_OwnedRelationship(), parameterMembership);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.startExpressionWithOperand(this.invocationExpression__());
     }
 
     /**
      * Starts a {@link CollectExpression} context and sets its first operand.
      */
     protected void startCollectExpression() {
-        try {
-            this.start(this.getContext(), this.collectExpression__());
-
-            Expression operande = (Expression) this.operandStack.removeLast();
-
-            ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
-            parameterMembership.setVisibility(VisibilityKind.PRIVATE);
-
-            Feature feature = this.sysMLFactory.createFeature();
-            feature.setDirection(FeatureDirectionKind.IN);
-            parameterMembership.getOwnedRelatedElement().add(feature);
-
-            FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
-            feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
-
-            this.add(this.element_OwnedRelationship(), parameterMembership);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.startExpressionWithOperand(this.collectExpression__());
     }
 
     /**
      * Starts a {@link SelectExpression} context and sets its first operand.
      */
     protected void startSelectExpression() {
-        try {
-            this.start(this.getContext(), this.selectExpression__());
-
-            Expression operande = (Expression) this.operandStack.removeLast();
-
-            ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
-            parameterMembership.setVisibility(VisibilityKind.PRIVATE);
-
-            Feature feature = this.sysMLFactory.createFeature();
-            feature.setDirection(FeatureDirectionKind.IN);
-            parameterMembership.getOwnedRelatedElement().add(feature);
-
-            FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
-            feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
-
-            this.add(this.element_OwnedRelationship(), parameterMembership);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        this.startExpressionWithOperand(this.selectExpression__());
     }
 
     /**
-     * Starts a {@link OperatorExpression} context and sets its first operand.
+     * Adds the next operand to the current expression.
      */
     protected void addOperand() {
-        try {
-            Expression operande = (Expression) this.operandStack.removeLast();
+        this.addExpressionOperand(false);
+    }
 
+    /**
+     * Starts an expression with the given {@link EClass}.
+     *
+     * @param expressionType
+     *            the {@link EClass}
+     */
+    private void startExpressionWithOperand(EClass expressionType) {
+        this.start(this.getContext(), expressionType);
+        this.addExpressionOperand(true);
+    }
+
+    /**
+     * Creates the add operation for the operand form the stack.
+     *
+     * @param input
+     *            tells if the created feature value should be an input
+     */
+    private void addExpressionOperand(boolean input) {
+        try {
+            Object operand = this.operandStack.removeLast();
+            Expression expression = operand == AbstractContext.MISSING_LITERAL ? null : (Expression) operand;
             ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
             parameterMembership.setVisibility(VisibilityKind.PRIVATE);
 
             Feature feature = this.sysMLFactory.createFeature();
+            if (input) {
+                feature.setDirection(FeatureDirectionKind.IN);
+            }
             parameterMembership.getOwnedRelatedElement().add(feature);
 
             FeatureValue featureValue = this.sysMLFactory.createFeatureValue();
             feature.getOwnedRelationship().add(featureValue);
-            featureValue.getOwnedRelatedElement().add(operande);
+            if (expression != null) {
+                featureValue.getOwnedRelatedElement().add(expression);
+            }
 
             this.add(this.element_OwnedRelationship(), parameterMembership);
         } catch (Exception e) {
@@ -1322,21 +1229,6 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      */
     protected void set(EStructuralFeature feature, Object value) {
         this.contextStack.getLast().set(feature, value);
-    }
-
-    /**
-     * Adds the given {@link Token} value to the given {@link EAttribute}.
-     *
-     * @param attribute
-     *            the {@link EAttribute}
-     * @param token
-     *            the {@link Token}
-     */
-    protected void set(EAttribute attribute, Token token) {
-        if (token.getTokenIndex() != -1) {
-            Object value = EcoreUtil.createFromString((EDataType) attribute.getEType(), token.getText());
-            this.set(attribute, value);
-        }
     }
 
     /**
@@ -1374,16 +1266,37 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     /**
-     * Gets the given {@link EDataType} value from the given {@link String}.
+     * Records the numeric value or discards the literal context if conversion fails.
      *
-     * @param type
-     *            the {@link EDataType}
-     * @param value
-     *            the {@link String} value
-     * @return the given {@link EDataType} value from the given {@link String}
+     * @param attribute
+     *            the {@link EAttribute}
+     * @param ctx
+     *            the {@link ParserRuleContext}
+     * @return whether the rule still needs to complete its object context
      */
-    protected Object fromString(EDataType type, String value) {
-        return EcoreUtil.createFromString(type, value);
+    protected boolean setNumericLiteral(EAttribute attribute, ParserRuleContext ctx) {
+        boolean result;
+
+        if (this.contextsWithSyntaxErrors.contains(this.contextStack.peekLast())) {
+            result = true;
+        } else {
+            String text = this.currentContextText(ctx);
+            try {
+                Object value = EcoreUtil.createFromString((EDataType) attribute.getEType(), text);
+                this.set(attribute, value);
+                result = true;
+            } catch (IllegalArgumentException e) {
+                this.contextStack.removeLast();
+                ctx.children = null;
+                this.operandStack.addLast(AbstractContext.MISSING_LITERAL);
+                String message = "Unable to set " + attribute.getEContainingClass().getName() + "." + attribute.getName()
+                        + " to " + text;
+                super.notifyErrorListeners(ctx.start, message, null);
+                result = false;
+            }
+        }
+
+        return result;
     }
 
     /**

@@ -82,9 +82,17 @@ public final class ParserAdapterQueries {
      */
     public String numericLiteralFormat(final EObject object) {
         return this.adapters(object, INumericLiteralFormatAdapter.class)
-                .map(INumericLiteralFormatAdapter::formattedLiteral)
+                .map(INumericLiteralFormatAdapter::sourceLiteral)
                 .findFirst()
                 .orElse("");
+    }
+
+    /** Returns the notes embedded in a numeric literal's original spelling. */
+    public List<ParsedComment> numericLiteralNotes(final EObject object) {
+        return this.adapters(object, INumericLiteralFormatAdapter.class)
+                .map(INumericLiteralFormatAdapter::embeddedNotes)
+                .findFirst()
+                .orElseGet(List::of);
     }
 
     /**

@@ -215,12 +215,23 @@ public final class ModelNavigation {
      * owned member features or, when such a feature has no value, of its own parameters.
      */
     public List<Expression> operands(final Element expression) {
+        return this.operandExpressions(expression)
+                .filter(Expression.class::isInstance)
+                .toList();
+    }
+
+    /**
+     * Returns positional operands, including a null slot for each explicit feature value whose expression is missing.
+     */
+    public List<Expression> operandSlots(final Element expression) {
+        return this.operandExpressions(expression).toList();
+    }
+
+    private Stream<Expression> operandExpressions(final Element expression) {
         return this.ownedMembershipFeatures(expression)
                 .flatMap(this::argumentFeatures)
                 .flatMap(feature -> this.featureValues(feature).stream())
-                .map(this::featureValueExpression)
-                .filter(Expression.class::isInstance)
-                .toList();
+                .map(this::featureValueExpression);
     }
 
     /**
