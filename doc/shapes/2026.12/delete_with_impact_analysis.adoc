@@ -1,0 +1,69 @@
+:author: Jérôme Gout <jerome.gout@obeosoft.com>
+:date: 2026-11-27
+:status: proposed
+:consulted: Axel Richard <axel.richard@obeo.fr>, Alex Fournie <alex.fournie@obeosoft.com>
+:informed: Axel Richard <axel.richard@obeo.fr>, Alex Fournie <alex.fournie@obeosoft.com>
+:deciders: Axel Richard <axel.richard@obeo.fr>
+:issue: https://github.com/eclipse-syson/syson/issues/2682, https://github.com/eclipse-syson/syson/issues/2683
+
+= Delete with impact analysis
+
+== Problem
+
+Deleting a SysML element can also delete related elements or modify references elsewhere in the model.
+Users cannot review these consequences before using the existing Delete tools.
+
+== Key Result
+
+Users can review the semantic impact of a deletion from the explorer or a diagram before confirming it.
+
+=== Acceptance Criteria
+
+* Provide a separate *Delete with impact analysis* tool in the context menu of deletable SysML elements in the explorer and in the palette of a single deletable node or edge in a General View diagram.
+Keep the existing Delete tools available.
+* Show the elements that would be deleted or modified, including indirect effects on SysML relationships.
+* The preview leaves the model unchanged.
+Users can click *Execute* to confirm the deletion or press `Esc` to close the dialog.
+* In the explorer, place the tool after *Duplicate object* when that action is available.
+* In the diagram palette, provide an entry in the *Edit* section and a quick-access action next to *Delete*.
+Users can also select an eligible node or edge and press `Alt+Delete`.
+
+== Solution
+
+Both tools reuse the Sirius Web impact analysis API and confirmation dialog with the existing SysON semantic deletion behavior.
+The separate action lets us validate the impact analysis against the SysML v2 metamodel before making it part of the standard *Delete* action.
+
+=== Impact report tree
+
+The explorer presents the model for navigation and applies SysON display filters, such as *Hide Memberships*.
+The impact dialog summarizes the changes and builds its tree from the changes recorded during the deletion preview.
+It uses the model's containment hierarchy to locate the affected objects, including unchanged ancestors for context, and shows individual attribute or reference changes as child entries.
+This can expose internal SysML elements, such as memberships, that the explorer hides by default.
+
+For example, if a part `source` subsets a part `target`, deleting `target` also removes the subsetting relationship.
+The report shows both effects, and `source` remains in the model after confirmation.
+
+=== Vision
+
+The explorer context menu contains the new action among the object tools.
+
+image::images/explorer_palette.png[Expected explorer palette with Delete with impact analysis]
+
+For eligible General View diagram elements, the same action appears in the *Edit* section and in the quick-access toolbar.
+
+image::images/diagram_element_palette.png[Diagram element palette mockup with Delete with impact analysis in the top shortcuts and Edit section]
+
+=== Cutting backs
+
+* *Diagram shortcut.* The original pitch proposed `Shift+Delete`, but Sirius Web's diagram tool bindings cannot match the Shift modifier. The implemented shortcut is `Alt+Delete`. Switching to `Shift+Delete` later would require Shift support in Sirius Web's diagram tool bindings.
+* *Explorer menu.* *Delete with impact analysis* comes from the backend. The standard *Delete* action appears farther down because Sirius Web appends frontend actions after backend entries.
+* *Follow-up.* Once https://github.com/eclipse-sirius/sirius-web/issues/7182[Sirius Web issue #7182] makes the standard explorer *Delete* action configurable, make impact analysis part of the standard deletion flow and retire the separate action after validating the preview. This also removes the need to place both actions together in the explorer menu.
+
+== Rabbit holes
+
+Keep the preview consistent with the confirmed deletion, including indirect changes to SysML relationships.
+
+== No-gos
+
+* Replacing the existing Delete tools in this iteration.
+* Redesigning the explorer palette or its ordering mechanism.
