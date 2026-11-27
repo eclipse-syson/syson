@@ -113,7 +113,7 @@ public final class ExpressionAndReferenceWriter {
             final Expression expression, final String text) {
         return output.referenceText(text,
                 () -> this.expressions
-                        .referenceOccurrences(expression));
+                        .referenceOccurrences(expression, text));
     }
 
     /**

@@ -60,6 +60,12 @@ final class ElementTrace {
         }
     }
 
+    void appendRanges(final List<ElementRange> ranges, final int offset) {
+        for (final ElementRange range : ranges) {
+            this.completedRanges.add(new ElementRange(range.element(), offset + range.startOffset(), offset + range.endOffset()));
+        }
+    }
+
     /** Returns an immutable snapshot in closing order, so nested ranges precede their parents. */
     List<ElementRange> ranges() {
         return List.copyOf(this.completedRanges);
