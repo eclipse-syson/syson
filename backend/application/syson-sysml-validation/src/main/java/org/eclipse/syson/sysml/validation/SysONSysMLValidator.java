@@ -12,8 +12,10 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.validation;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.BasicDiagnostic;
@@ -155,7 +157,11 @@ public class SysONSysMLValidator implements EValidator {
         boolean isValid = true;
         final Map<String, Object> variables = Map.of(RepresentationVariables.SELF.name(), element);
 
+        Set<String> ignoredRuleIds = new HashSet<>();
         for (final IValidationRule validationRule : this.validationRulesProvider.getValidationRules(eClass)) {
+            if (!ignoredRuleIds.isEmpty() && ignoredRuleIds.contains(validationRule.getRuleId())) {
+                continue;
+            }
             Result result;
             try {
                 result = this.aqlInterpreter.evaluateExpression(variables, validationRule.expression());
@@ -172,6 +178,7 @@ public class SysONSysMLValidator implements EValidator {
             } else if (Boolean.FALSE.equals(constraintResult)) {
                 this.addDiagnostic(diagnostics, element, validationRule);
                 isValid = false;
+                ignoredRuleIds.addAll(validationRule.getRulesToIgnoreOnFailure());
             }
         }
 
