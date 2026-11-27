@@ -13,10 +13,15 @@
 package org.eclipse.syson.sysml.serializer.output;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.syson.sysml.serializer.HtmlReferenceLinkResolver;
+import org.eclipse.syson.sysml.serializer.output.ElementTrace.ElementRange;
 import org.eclipse.syson.sysml.serializer.tokens.AtomicTokenScanner;
 import org.eclipse.syson.sysml.serializer.tokens.ReferenceNameSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
@@ -36,6 +41,8 @@ public final class HtmlTextOutput implements TextOutput {
 
     private static final char ASCII_LIMIT = 128;
 
+    private static final char FRAGMENT_END = '"';
+
     private final ElementTrace trace = new ElementTrace();
 
     private final List<ReferenceRange> referenceRanges = new ArrayList<>();
@@ -43,6 +50,12 @@ public final class HtmlTextOutput implements TextOutput {
     private final StringTextOutput textOutput;
 
     private final HtmlReferenceLinkResolver linkResolver;
+
+    private final FormattingOptions formatting;
+
+    private final Map<String, Fragment> fragments = new HashMap<>();
+
+    private String fragmentPrefix;
 
     /**
      * Creates an HTML output whose references are highlighted but not linked.
@@ -64,8 +77,33 @@ public final class HtmlTextOutput implements TextOutput {
      */
     public HtmlTextOutput(final FormattingOptions formatting, final HtmlReferenceLinkResolver linkResolver) {
         this.linkResolver = linkResolver;
+        this.formatting = formatting;
         this.textOutput = new StringTextOutput(formatting, this.trace, (target, startOffset, endOffset) -> this.referenceRanges
                 .add(new ReferenceRange(target, startOffset, endOffset)));
+    }
+
+    /**
+     * Buffers an expression body with its ranges and returns an opaque slot for string-based expression composition.
+     * Each slot is expanded only when emitted, after the enclosing expression has added its delimiters and spaces.
+     *
+     * @param render
+     *            writes the body to a separate output using the same formatting
+     * @return the slot, or empty text when the body emitted nothing
+     */
+    public String bufferFragment(final Consumer<TextOutput> render) {
+        final HtmlTextOutput buffer = new HtmlTextOutput(this.formatting);
+        render.accept(buffer);
+        final String text = buffer.textOutput.content();
+        if (text.isEmpty()) {
+            return "";
+        }
+        if (this.fragmentPrefix == null) {
+            // The quotes keep the reference scanner from matching inside the slot.
+            this.fragmentPrefix = "\"\uE000" + UUID.randomUUID() + ":";
+        }
+        final String slot = this.fragmentPrefix + this.fragments.size() + FRAGMENT_END;
+        this.fragments.put(slot, new Fragment(text, buffer.trace.ranges(), List.copyOf(buffer.referenceRanges)));
+        return slot;
     }
 
     @Override
@@ -82,13 +120,17 @@ public final class HtmlTextOutput implements TextOutput {
 
     @Override
     public TextOutput token(final String token) {
-        this.textOutput.token(token);
+        this.writeText(token, this.textOutput::token);
         return this;
     }
 
     @Override
     public TextOutput referenceName(final String name, final EObject target) {
-        this.textOutput.referenceName(name, target);
+        if (this.fragmentStart(name, 0) >= 0) {
+            this.token(name);
+        } else {
+            this.textOutput.referenceName(name, target);
+        }
         return this;
     }
 
@@ -106,14 +148,14 @@ public final class HtmlTextOutput implements TextOutput {
             if (start >= 0) {
                 final int end = start + match.matchedText().length();
                 if (start > nextTextOffset) {
-                    this.textOutput.token(text.substring(nextTextOffset, start));
+                    this.token(text.substring(nextTextOffset, start));
                 }
-                this.textOutput.referenceName(text.substring(start, end), reference.target());
+                this.referenceName(text.substring(start, end), reference.target());
                 nextTextOffset = end;
             }
         }
         if (nextTextOffset < text.length()) {
-            this.textOutput.token(text.substring(nextTextOffset));
+            this.token(text.substring(nextTextOffset));
         }
         return this;
     }
@@ -144,8 +186,56 @@ public final class HtmlTextOutput implements TextOutput {
 
     @Override
     public TextOutput raw(final String text) {
-        this.textOutput.raw(text);
+        this.writeText(text, this.textOutput::raw);
         return this;
+    }
+
+    private int fragmentStart(final String text, final int offset) {
+        if (this.fragmentPrefix == null || text == null) {
+            return -1;
+        }
+        return text.indexOf(this.fragmentPrefix, offset);
+    }
+
+    private void writeText(final String text, final Consumer<String> append) {
+        final int firstSlot = this.fragmentStart(text, 0);
+        if (firstSlot < 0) {
+            append.accept(text);
+            return;
+        }
+        final StringBuilder expanded = new StringBuilder(text.length());
+        final List<FragmentInsertion> insertions = new ArrayList<>();
+        int nextTextOffset = 0;
+        int start = firstSlot;
+        while (start >= 0) {
+            final int markerEnd = text.indexOf(FRAGMENT_END, start + this.fragmentPrefix.length());
+            if (markerEnd < 0) {
+                break;
+            }
+            final int end = markerEnd + 1;
+            final Fragment fragment = this.fragments.get(text.substring(start, end));
+            if (fragment != null) {
+                expanded.append(text, nextTextOffset, start);
+                insertions.add(new FragmentInsertion(fragment, expanded.length()));
+                expanded.append(fragment.text());
+                nextTextOffset = end;
+            }
+            start = this.fragmentStart(text, end);
+        }
+        expanded.append(text, nextTextOffset, text.length());
+        append.accept(expanded.toString());
+        final int textStart = this.textOutput.mark() - expanded.length();
+        for (final FragmentInsertion insertion : insertions) {
+            this.appendRanges(insertion.fragment(), textStart + insertion.offset());
+        }
+    }
+
+    private void appendRanges(final Fragment fragment, final int offset) {
+        this.trace.appendRanges(fragment.elements(), offset);
+        for (final ReferenceRange reference : fragment.references()) {
+            this.referenceRanges.add(new ReferenceRange(reference.target(),
+                    offset + reference.startOffset(), offset + reference.endOffset()));
+        }
     }
 
     @Override
@@ -249,6 +339,14 @@ public final class HtmlTextOutput implements TextOutput {
             leafStart = pathSeparator + SysMLTokens.PATH_SEPARATOR.length();
         }
         return name.substring(leafStart);
+    }
+
+    /** Text and UTF-16 ranges relative to the start of a buffered body. */
+    private record Fragment(String text, List<ElementRange> elements, List<ReferenceRange> references) {
+    }
+
+    /** A fragment and its offset in the expanded text before appending it. */
+    private record FragmentInsertion(Fragment fragment, int offset) {
     }
 
     /** Matched spelling and UTF-16 start offset; a negative start means no match. */

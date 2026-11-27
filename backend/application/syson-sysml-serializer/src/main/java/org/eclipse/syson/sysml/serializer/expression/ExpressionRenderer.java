@@ -13,6 +13,7 @@
 package org.eclipse.syson.sysml.serializer.expression;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.eclipse.emf.ecore.EObject;
@@ -79,10 +80,12 @@ public final class ExpressionRenderer {
      *            renders comments kept inside expressions
      * @param context
      *            the run's context
+     * @param bodyText
+     *            renders the members of a full body expression
      */
     public ExpressionRenderer(final ReferenceResolver referenceResolver,
             final CommentRenderer commentRenderer,
-            final SerializationContext context) {
+            final SerializationContext context, final Function<Element, String> bodyText) {
         this.referenceResolver = referenceResolver;
         this.context = context;
         this.navigation = context.modelQueries().navigation();
@@ -92,7 +95,7 @@ public final class ExpressionRenderer {
                 context.options().mode() == SerializationMode.ROUND_TRIP);
         this.featurePathRenderer = new FeaturePathExpressionRenderer(this, referenceResolver, context, this.referenceCollector);
         this.operatorOperandResolver = new OperatorOperandResolver(context);
-        this.invocationRenderer = new InvocationExpressionRenderer(this, referenceResolver, commentRenderer, context, this.operatorOperandResolver);
+        this.invocationRenderer = new InvocationExpressionRenderer(this, referenceResolver, commentRenderer, context, this.operatorOperandResolver, bodyText);
         this.operatorRenderer = new OperatorExpressionRenderer(this, referenceResolver, this.invocationRenderer, this.operatorOperandResolver, context);
     }
 

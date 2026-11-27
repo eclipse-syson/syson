@@ -87,13 +87,20 @@ public final class SerializationContext {
     public SerializationContext(final SerializationOptions options, final TextOutput output,
             final NameRenderer nameRenderer, final SerializerModelQueries modelQueries,
             final DanglingReferenceIndex danglingReferenceIndex, final ReferencePathResolver referencePathResolver) {
+        this(options, output, nameRenderer, modelQueries, danglingReferenceIndex, referencePathResolver, danglingReferenceIndex.hasResolvedTargets());
+    }
+
+    private SerializationContext(final SerializationOptions options, final TextOutput output,
+            final NameRenderer nameRenderer, final SerializerModelQueries modelQueries,
+            final DanglingReferenceIndex danglingReferenceIndex, final ReferencePathResolver referencePathResolver,
+            final boolean hasResolvedDanglingTargets) {
         this.options = Objects.requireNonNull(options);
         this.output = Objects.requireNonNull(output);
         this.nameRenderer = Objects.requireNonNull(nameRenderer);
         this.modelQueries = Objects.requireNonNull(modelQueries);
         this.danglingReferenceIndex = Objects.requireNonNull(danglingReferenceIndex);
         this.referencePathResolver = Objects.requireNonNull(referencePathResolver);
-        this.hasResolvedDanglingTargets = danglingReferenceIndex.hasResolvedTargets();
+        this.hasResolvedDanglingTargets = hasResolvedDanglingTargets;
     }
 
     /**
@@ -159,5 +166,11 @@ public final class SerializationContext {
      */
     public boolean hasResolvedDanglingTargets() {
         return this.hasResolvedDanglingTargets;
+    }
+
+    /** Returns the same rendering options, names and model queries with a separate output buffer. */
+    public SerializationContext withOutput(final TextOutput separateOutput) {
+        return new SerializationContext(this.options, separateOutput, this.nameRenderer, this.modelQueries,
+                this.danglingReferenceIndex, this.referencePathResolver, this.hasResolvedDanglingTargets);
     }
 }

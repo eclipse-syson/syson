@@ -219,6 +219,42 @@ public class SysMLHtmlModelTraceabilityTest {
         assertTrue(html.contains("Package - ID: " + elementId));
     }
 
+    /** Identical expression bodies each expose their own declaration and preserve their reference links. */
+    @Test
+    void tracesDeclarationsInsideRepeatedExpressionBodies() throws IOException {
+        final var result = parseRootNamespace("""
+                package P {
+                    attribute def T;
+                    attribute a = (1, 2).{ attribute bias : T; 42 };
+                    attribute b = (1, 2).{ attribute bias : T; 42 };
+                }
+                """);
+        final Element type = namedElement(result.model(), "T");
+        final Element firstAttribute = namedElement(result.model(), "a");
+        final Element secondAttribute = namedElement(result.model(), "b");
+        final Element first = namedElement(firstAttribute, "bias");
+        final Element second = namedElement(secondAttribute, "bias");
+        ElementUtil.setElementIdOf(first, "bias-a");
+        ElementUtil.setElementIdOf(secondAttribute, "outer-b");
+        ElementUtil.setElementIdOf(second, "bias-b");
+        for (final DanglingLink link : result.danglingLinks()) {
+            if (link.targets().contains("T")) {
+                link.context().eSet(link.reference(), type);
+            }
+        }
+
+        final Map<Element, String> links = Map.of(type, "#type");
+        final String html = new SysMLSerializer().serializeToHtml(SerializationRequest.forParseResult(result)
+                .withHtmlLinks(target -> Optional.ofNullable(links.get(target))));
+
+        final String elementIdAttribute = "data-element-id=\"%s\"";
+        final int firstOffset = html.indexOf(elementIdAttribute.formatted(ElementUtil.getElementIdOf(first)));
+        final int secondOffset = html.indexOf(elementIdAttribute.formatted(ElementUtil.getElementIdOf(second)));
+        final int secondAttributeOffset = html.indexOf(elementIdAttribute.formatted(ElementUtil.getElementIdOf(secondAttribute)));
+        assertTrue(firstOffset >= 0 && firstOffset < secondAttributeOffset && secondAttributeOffset < secondOffset, html);
+        assertEquals(2, linkCount(html, "#type"), html);
+    }
+
     /**
      * Every resolved qualified-name segment must expose its own target metadata, including both the namespace and the
      * final definition.
