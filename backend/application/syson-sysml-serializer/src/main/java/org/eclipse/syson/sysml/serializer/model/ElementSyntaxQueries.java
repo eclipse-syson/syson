@@ -387,7 +387,8 @@ public final class ElementSyntaxQueries {
                 || this.navigation.ownedRelatedElements(relationship).stream().anyMatch(this::hasOwnSyntax);
     }
 
-    private boolean hasOwnSyntax(final Element element) {
+    /** Tells whether the element has syntax of its own, including unnamed references with a target. */
+    public boolean hasOwnSyntax(final Element element) {
         return !this.isAnonymousGeneratedElement(element) || this.isSerializableAnonymousReferenceUsage(element);
     }
 
