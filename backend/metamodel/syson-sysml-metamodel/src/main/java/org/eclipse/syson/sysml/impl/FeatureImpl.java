@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
@@ -974,14 +975,50 @@ public class FeatureImpl extends TypeImpl implements Feature {
     }
 
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * KerML 8.3.3.3.4, {@code Feature::canAccess}: "A Feature can access another feature if the other feature is featured
+     * within one of the direct or indirect featuringTypes of this Feature."
      *
+     * Specification quotations refer to KerML 1.0 (March 2026).
+     *
+     * <p>The traversal includes the implicit Base::Anything domain and visits each domain once.
+     * Compatibility uses the existing {@link #isFeaturedWithin(Type)} implementation.</p>
+     *
+     * @param feature
+     *            the non-null feature whose domain must be accessible from this feature
+     * @return whether at least one direct or indirect domain admits the target feature
+     * @technical-debt Implement variable domains and the additional Feature::isCompatibleWith semantics separately.
+     * <!-- end-user-doc -->
      * @generated NOT
      */
     @Override
     public boolean canAccess(Feature feature) {
-        // To implement
-        return false;
+        List<Type> featuringTypes = this.getFeaturingType();
+        Deque<Type> pendingDomains = new ArrayDeque<>();
+        featuringTypes.stream().filter(Objects::nonNull).forEach(pendingDomains::addLast);
+        Set<Type> visitedDomains = new HashSet<>();
+        boolean isAccessible = false;
+        // With no featuring type, the domain is implicitly Base::Anything, as for a usage declared in a package.
+        boolean hasImplicitAnythingDomain = featuringTypes.isEmpty();
+        while (!isAccessible && !pendingDomains.isEmpty()) {
+            Type domain = pendingDomains.removeFirst();
+            // Expanding each domain once prevents cycles in featuring relationships from repeating the search.
+            if (visitedDomains.add(domain)) {
+                isAccessible = feature.isFeaturedWithin(domain);
+                if (!isAccessible && domain instanceof Feature domainFeature) {
+                    // A domain that is itself a feature also provides access through its outer featuring contexts.
+                    List<Type> ancestorDomains = domainFeature.getFeaturingType();
+                    // An ancestor without a featuring type contributes the implicit Anything domain too.
+                    hasImplicitAnythingDomain = hasImplicitAnythingDomain || ancestorDomains.isEmpty();
+                    ancestorDomains.stream().filter(Objects::nonNull).forEach(pendingDomains::addLast);
+                }
+            }
+        }
+        if (!isAccessible && hasImplicitAnythingDomain) {
+            // Here null means Anything, not unrestricted access: the target must itself have a global domain.
+            isAccessible = feature.isFeaturedWithin(null);
+        }
+        return isAccessible;
     }
 
     /**
@@ -1024,24 +1061,38 @@ public class FeatureImpl extends TypeImpl implements Feature {
     }
 
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * KerML 8.3.3.3.4, {@code Feature::isFeaturedWithin}: "If type is null, then check if this Feature is explicitly or
+     * implicitly featured by Base::Anything."
      *
+     * @param type
+     *            the featuring context, or null for the explicit or implicit Base::Anything domain
+     * @return whether the feature is admitted in the given context under the currently implemented domain rules
+     * <!-- end-user-doc -->
      * @generated NOT
      */
     @Override
     public boolean isFeaturedWithin(Type type) {
+        List<Type> featuringTypes = this.getFeaturingType();
         if (type == null) {
-            return this.getFeaturingType().stream().allMatch(f -> Objects.equals(f, this.resolveGlobal("Base::Anything").getMemberElement()));
+            if (featuringTypes.isEmpty()) {
+                return true;
+            }
+            ILibraryNamespaceProvider namespaceProvider = LibraryNamespaceProvider.getFrom(this);
+            if (namespaceProvider == null) {
+                namespaceProvider = new LibraryNamespaceProvider(this);
+            }
+            Type anything = namespaceProvider.getNamespaceFromLibrary("Base::Anything", Type.class);
+            return anything != null && featuringTypes.stream().allMatch(featuringType -> Objects.equals(featuringType, anything));
         }
-        boolean isCompatibleWithAllTypes = this.getFeaturingType().stream().allMatch(f -> type.specializes(f));
-        // isVariable does not exists so use false instead
-        boolean isVariableAndCompatible = false && type.specializes(this.getOwningType());
-        boolean isChainingFeatureVariable = false;
-        if (!this.getChainingFeature().isEmpty()) {
-            // isVariable does not exists so use false instead
-            isChainingFeatureVariable = false && type.specializes(this.getChainingFeature().get(0).getOwningType());
+        // @technical-debt Implement variable-specific featuring contexts.
+        if (featuringTypes.size() <= 1) {
+            // An empty list denotes implicit Base::Anything, so allMatch intentionally accepts every non-null context.
+            return featuringTypes.stream().allMatch(type::specializes);
         }
-        return isCompatibleWithAllTypes || isVariableAndCompatible || isChainingFeatureVariable;
+        // For multiple domains, compute the specialization closure once per context instead of rebuilding it in each specializes call.
+        Type specializationContext = findSpecializationContext(type);
+        return specializationContext != null && new HashSet<>(specializationContext.allSupertypes()).containsAll(featuringTypes);
     }
 
     /**

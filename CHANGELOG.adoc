@@ -41,6 +41,9 @@ Custom providers declaring rule exclusions must return prerequisites before the 
 Exclusions returned by `IValidationRule#getRulesToIgnoreOnFailure()` must use qualified `IValidationRule#getRuleId()` identifiers instead of display names.
 The default identifier combines the implementation class and rule name; override it for independent rules sharing both, and update custom exclusion lists accordingly.
 
+- https://github.com/eclipse-syson/syson/issues/2694[#2694] [metamodel] `Feature#canAccess(Feature)` now computes accessibility for ordinary feature domains instead of always returning `false`.
+Callers and tests relying on the previous unconditional result must account for accessible targets returning `true`.
+
 === Dependency update
 
 - [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.2].
@@ -87,6 +90,11 @@ Report missing `Redefinition` endpoints with one `validateRedefinitionRequiredFe
 Add `IValidationRule#getRulesToIgnoreOnFailure()` with an empty default implementation to preserve existing implementations.
 Target exclusions by qualified rule identifiers so independent custom rules sharing a specification rule's display name remain active.
 Providers must return prerequisite rules before the rules they can exclude; exclusions apply only to subsequent rules on the same element after a successful Boolean-false evaluation.
+
+- https://github.com/eclipse-syson/syson/issues/2694[#2694] [metamodel] Implement `Feature#canAccess(Feature)` for ordinary domains so `validateSubsettingFeaturingTypes` no longer rejects accessible inherited redefinition targets by default.
+Traverse direct and indirect featuring types with cycle detection and account for implicit and explicit `Base::Anything` domains.
+Use the existing library namespace provider in `Feature#isFeaturedWithin(null)` and handle an unavailable library without dereferencing a missing resolution result.
+Support remains limited to specialization-based domain compatibility; variable-specific domains, additional feature compatibility, visibility and import-resolution checks are outside this change.
 
 === Improvements
 
