@@ -23,6 +23,7 @@ import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
 import org.eclipse.syson.sysml.serializer.output.TextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
+import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.BindingConnectorAsUsage;
 import org.omg.sysml.lang.sysml.ConnectionUsage;
@@ -273,6 +274,7 @@ public final class ConnectorRenderer {
             this.referenceWriter.writeReferenceText(output, multiplicity, end).space();
         }
         this.writeBindingEndReference(output, end);
+        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(end));
     }
 
     /**

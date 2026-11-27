@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
+import org.eclipse.syson.sysml.parser.adapter.CommentKind;
 import org.eclipse.syson.sysml.parser.adapter.ParsedComment;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
@@ -298,6 +299,26 @@ public final class CommentRenderer {
      */
     public void serializeTrailingComments(final EObject object) {
         this.serializeNotes(this.adapters.trailingComments(object));
+    }
+
+    /** Writes parser notes after a token, preserving the boundary between line comments and following syntax. */
+    public static void writeFollowingNotes(final TextOutput output, final List<ParsedComment> notes) {
+        if (!notes.isEmpty()) {
+            output.space().raw(terminatedCommentText(notes));
+        }
+    }
+
+    /** Joins parser comments, terminating a final line comment so that it does not swallow the text that follows. */
+    public static String terminatedCommentText(final List<ParsedComment> parsedComments) {
+        final StringBuilder text = new StringBuilder();
+        for (final ParsedComment comment : parsedComments) {
+            text.append(comment.text());
+            if (comment.kind() == CommentKind.LINE && !comment.text().endsWith(SysMLTokens.LINE_FEED)
+                    && !comment.text().endsWith(SysMLTokens.CARRIAGE_RETURN)) {
+                text.append(SysMLTokens.LINE_FEED);
+            }
+        }
+        return text.toString();
     }
 
     /** Writes each note verbatim and guarantees it ends a line, since a {@code //} note would swallow what follows. */
