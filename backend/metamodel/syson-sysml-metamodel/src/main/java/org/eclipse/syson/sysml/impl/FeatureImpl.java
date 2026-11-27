@@ -16,7 +16,9 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
@@ -454,8 +456,14 @@ public class FeatureImpl extends TypeImpl implements Feature {
     }
 
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * Implements deriveFeatureFeaturingType (KerML 8.3.3.3.4):
+     * "The featuringTypes of a Feature include the featuringTypes of all the typeFeaturings of the Feature."
+     * Follows only the first chaining feature, visiting each feature once to bound inconsistent cycles.
+     * Explicit contexts are collected in traversal order, followed by implicit contexts in reverse traversal order.
+     * <!-- end-user-doc -->
      *
+     * @return an unmodifiable snapshot of the featuring types, preserving duplicates
      * @generated NOT
      */
     @Override
@@ -464,13 +472,16 @@ public class FeatureImpl extends TypeImpl implements Feature {
         this.getOwnedTypeFeaturing().stream()
                 .map(TypeFeaturing::getFeaturingType)
                 .forEach(featuringTypes::add);
-        var chainingFeature = this.getChainingFeature();
-        if (!chainingFeature.isEmpty()) {
-            featuringTypes.addAll(chainingFeature.get(0).getFeaturingType());
+
+        EList<Feature> chainingFeatures = this.getChainingFeature();
+        if (!chainingFeatures.isEmpty()) {
+            Feature firstChainingFeature = chainingFeatures.get(0);
+            if (firstChainingFeature != null) {
+                this.collectChainedFeaturingTypes(firstChainingFeature, featuringTypes);
+            }
         }
 
-        // Add implicit featuring type
-        Type implicitType = this.computeImplicitFeaturingType();
+        Type implicitType = this.computeImplicitFeaturingType(this);
         if (implicitType != null) {
             featuringTypes.add(implicitType);
         }
@@ -1572,12 +1583,44 @@ public class FeatureImpl extends TypeImpl implements Feature {
     /**
      * @generated NOT
      */
-    private Type computeImplicitFeaturingType() {
-        Type owningType = this.getOwningType();
+    private void collectChainedFeaturingTypes(Feature firstChainingFeature, List<Type> featuringTypes) {
+        Set<Feature> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Deque<Feature> chainedFeatures = new ArrayDeque<>();
+        visited.add(this);
+        Feature current = firstChainingFeature;
+        // shortcut: chained getter overrides are not invoked; revisit if custom Feature implementations must be supported.
+        while (current != null && visited.add(current)) {
+            current.getOwnedTypeFeaturing().stream()
+                    .map(TypeFeaturing::getFeaturingType)
+                    .forEach(featuringTypes::add);
+            chainedFeatures.push(current);
+            EList<Feature> chainingFeatures = current.getChainingFeature();
+            current = chainingFeatures.isEmpty() ? null : chainingFeatures.get(0);
+        }
+
+        // Implicit contexts follow the return order of the chain traversal.
+        while (!chainedFeatures.isEmpty()) {
+            Type implicitType = this.computeImplicitFeaturingType(chainedFeatures.pop());
+            if (implicitType != null) {
+                featuringTypes.add(implicitType);
+            }
+        }
+    }
+
+    /**
+     * Computes the implicit context using the feature's ownership and variability.
+     *
+     * @param feature
+     *            the feature whose implicit context is computed
+     * @return the implicit featuring type, or {@code null} when there is no owning type
+     * @generated NOT
+     */
+    private Type computeImplicitFeaturingType(Feature feature) {
+        Type owningType = feature.getOwningType();
         Type implicitType = null;
         if (owningType != null) {
 
-            if (!this.isIsVariable()) {
+            if (!feature.isIsVariable()) {
                 // KerML 7.3.2.6 “Feature Membership” – “A feature that is declared within the body of a type … automatically has that type as a featuring type.”
                 // SysML 8.3.3.1.6 FeatureMembership - If the ownedMemberFeature has isVariable = false, then the FeatureMembership implies that the owningType is also a featuringType of the
                 // ownedMemberFeature.
@@ -1597,9 +1640,9 @@ public class FeatureImpl extends TypeImpl implements Feature {
                 //target is Occurrences::Occurrence::snapshots (see 9.2.4.2.13 ). Otherwise, the target Type shall
                 //be constructed so as to satisfy the constraint and shall be owned as an ownedRelatedElement of the
                 //implied TypeFeaturing relationship. For further details, see 8.4.4.3 .
-                ILibraryNamespaceProvider nsProvider = LibraryNamespaceProvider.getFrom(this);
+                ILibraryNamespaceProvider nsProvider = LibraryNamespaceProvider.getFrom(feature);
                 if (nsProvider == null) {
-                    nsProvider = new LibraryNamespaceProvider(this);
+                    nsProvider = new LibraryNamespaceProvider(feature);
                 }
                 Type snapshot = nsProvider.getNamespaceFromLibrary("Occurrences::Occurrence::snapshots", Type.class);
                 if (owningType == nsProvider.getNamespaceFromLibrary("Occurrences::Occurrence")) {

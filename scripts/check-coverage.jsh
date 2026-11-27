@@ -32,7 +32,7 @@ record ModuleCoverage(String moduleName, double expectedCoverage) {}
 double expectedGlobalCoverage = 73.0;
 var moduleCoverageData = List.of(
   new ModuleCoverage("syson-application", 37.0),
-  new ModuleCoverage("syson-application-configuration", 83.0),
+  new ModuleCoverage("syson-application-configuration", 84.0),
   new ModuleCoverage("syson-common-view", 100.0),
   new ModuleCoverage("syson-details-view", 99.0),
   new ModuleCoverage("syson-diagram-common-view", 97.0),
@@ -47,15 +47,15 @@ var moduleCoverageData = List.of(
   new ModuleCoverage("syson-standard-diagrams-view", 98.0),
   new ModuleCoverage("syson-sysml-export", 95.0),
   new ModuleCoverage("syson-sysml-import", 95.0),
-  new ModuleCoverage("syson-sysml-metamodel", 78.0),
+  new ModuleCoverage("syson-sysml-metamodel", 79.0),
   new ModuleCoverage("syson-sysml-metamodel-edit", 23.0),
-  new ModuleCoverage("syson-sysml-metamodel-services", 71.0),
+  new ModuleCoverage("syson-sysml-metamodel-services", 73.0),
   new ModuleCoverage("syson-sysml-rest-api-services", 93.0),
-  new ModuleCoverage("syson-sysml-validation", 97.0),
+  new ModuleCoverage("syson-sysml-validation", 98.0),
   new ModuleCoverage("syson-table-requirements-view", 79.0),
   new ModuleCoverage("syson-table-services", 100.0),
   new ModuleCoverage("syson-tree-explorer-view", 93.0),
-  new ModuleCoverage("syson-tree-services", 75.0)
+  new ModuleCoverage("syson-tree-services", 76.0)
 );
 
 void display(String module, double coverage, double expected) {
