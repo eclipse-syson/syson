@@ -29,6 +29,7 @@ import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
+import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Relationship;
@@ -139,6 +140,7 @@ public final class SuccessionRenderer {
         this.endpointRenderer.writeMultiplicity(target);
         this.context.output().space();
         this.endpointRenderer.write(target);
+        CommentRenderer.writeFollowingNotes(this.context.output(), this.adapters.trailingComments(target));
         this.declarations.serializeStatementEnd(successionAsUsage);
     }
 
@@ -158,6 +160,7 @@ public final class SuccessionRenderer {
         if (ends.size() >= 2) {
             this.endpointRenderer.writeMultiplicity(ends.get(1));
             this.endpointRenderer.write(ends.get(1));
+            CommentRenderer.writeFollowingNotes(this.context.output(), this.adapters.trailingComments(ends.get(1)));
         }
         this.declarations.serializeStatementEnd(successionAsUsage);
     }
@@ -218,6 +221,7 @@ public final class SuccessionRenderer {
         output.token(SysMLTokens.FIRST_KEYWORD).space();
         this.endpointRenderer.writeMultiplicity(ends.get(0));
         this.endpointRenderer.write(ends.get(0));
+        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(ends.get(0)));
         output.space();
     }
 
@@ -248,6 +252,7 @@ public final class SuccessionRenderer {
             this.endpointRenderer.writeMultiplicity(ends.get(1));
             this.endpointRenderer.write(ends.get(1));
         }
+        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(ends.get(1)));
         this.writeBodyOrStatementEnd(successionAsUsage, ends);
         if (inlineTargetDeclaration) {
             this.dispatch.serializeElement(ends.get(1));

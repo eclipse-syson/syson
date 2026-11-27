@@ -5,7 +5,8 @@ package TransitionUsageBody {
     state def Controller {
         state waiting;
         state running;
-        transition change first waiting then [1] running {
+        transition change first waiting then [1] running // note after the target
+        {
             attribute trace : ScalarValues::Boolean;
             end ref ::> waiting;
         }

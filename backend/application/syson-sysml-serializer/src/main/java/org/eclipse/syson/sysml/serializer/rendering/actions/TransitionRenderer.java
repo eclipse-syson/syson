@@ -29,6 +29,7 @@ import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
 import org.eclipse.syson.sysml.serializer.output.TextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
+import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
@@ -133,6 +134,7 @@ public final class TransitionRenderer {
         if (this.mustRenderDefaultTargetSuccession(transitionUsage, parts)) {
             output.token(SysMLTokens.ELSE_KEYWORD).space();
             this.referenceWriter.writeReferencePath(output, parts.target(), parts.targetElement());
+            CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(parts.targetElement()));
         } else {
             this.writeTransitionTriggerGuardAndEffect(parts);
             output.space().token(SysMLTokens.THEN_KEYWORD);
@@ -364,6 +366,7 @@ public final class TransitionRenderer {
         } else {
             this.referenceWriter.writeReferencePath(output, parts.target(), targetElement);
         }
+        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(targetElement));
     }
 
     /**
