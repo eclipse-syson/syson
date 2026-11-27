@@ -884,18 +884,20 @@ public class TypeImpl extends NamespaceImpl implements Type {
     }
 
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * A conjugated type derives its specialization from its original type. A cycle or unset original yields no
+     * specialization.
+     * <!-- end-user-doc -->
      *
      * @generated NOT
      */
     @Override
     public boolean specializes(Type supertype) {
-        if (this.isIsConjugated()) {
-            Type originalType = this.getOwnedConjugator().getOriginalType();
-            return originalType != null && originalType.specializes(supertype);
-        } else {
+        Type specializationContext = findSpecializationContext(this);
+        if (specializationContext == this) {
             return this.allSupertypes().contains(supertype);
         }
+        return specializationContext != null && specializationContext.specializes(supertype);
     }
 
     /**
@@ -1167,6 +1169,30 @@ public class TypeImpl extends NamespaceImpl implements Type {
         result.append(this.isSufficient);
         result.append(')');
         return result.toString();
+    }
+
+    /**
+     * <!-- begin-user-doc -->
+     * Resolves the non-conjugated type that supplies the specialization context.
+     *
+     * @param type the non-null type whose specialization context is needed
+     * @return the first non-conjugated type, or {@code null} if an original type is unset or the chain is cyclic
+     * <!-- end-user-doc -->
+     * @generated NOT
+     */
+    protected Type findSpecializationContext(Type type) {
+        if (!type.isIsConjugated()) {
+            return type;
+        }
+        Set<Type> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Type context = type;
+        do {
+            if (!visited.add(context)) {
+                return null;
+            }
+            context = context.getOwnedConjugator().getOriginalType();
+        } while (context != null && context.isIsConjugated());
+        return context;
     }
 
 } // TypeImpl

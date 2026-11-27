@@ -59,6 +59,9 @@ Other checks continue to run so independently detected model problems remain vis
 Checks that depend on these features are deferred to avoid secondary diagnostics, while independent checks continue.
 The error disappears and dependent checks resume once both features are set.
 
+** For ordinary, non-variable feature domains, redefining an accessible inherited feature no longer produces a false accessibility warning.
+If removing inheritance makes the target inaccessible, the warning appears; restoring inheritance clears it.
+
 == Improvements
 
 * In diagrams:

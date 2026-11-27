@@ -51,7 +51,10 @@ import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.Subclassification;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
+import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.validation.rules.SysMLValidationRule;
 import org.eclipse.syson.sysml.validation.rules.SysONValidationRule;
+import org.eclipse.syson.sysml.validation.rules.SysONValidationRulesProvider;
 import org.eclipse.syson.sysml.validation.rules.ValidationRule;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRule;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRulesProvider;
@@ -343,6 +346,54 @@ public class SysONSysMLValidatorTests {
     }
 
     @Test
+    @DisplayName("GIVEN a stored redefinition of an inherited feature, WHEN inheritance is removed and restored, THEN the accessibility warning appears and clears")
+    public void validateRedefinitionAccessibilityAfterInheritanceChanges() {
+        // GIVEN a complete redefinition of Base::speed stored on Derived::speed.
+        // part def Base {
+        //     attribute speed;
+        // }
+        // part def Derived :> Base {
+        //     attribute speed :>> Base::speed;
+        // }
+        RedefinitionModel model = this.createRedefinitionModel();
+        Redefinition redefinition = model.redefinition();
+        Type derived = model.local().getOwningType();
+        SysONSysMLValidator validator = new SysONSysMLValidator(new SysONValidationRulesProvider());
+
+        // WHEN validating the stored redefinition with Derived :> Base in place.
+        BasicDiagnostic withInheritance = new BasicDiagnostic();
+        boolean validWithInheritance = validator.validate(redefinition, withInheritance, Map.of());
+
+        // THEN the inherited target is accessible and validation reports no diagnostics.
+        assertThat(validWithInheritance).isTrue();
+        assertThat(withInheritance.getChildren()).isEmpty();
+
+        // WHEN removing Derived :> Base and validating the same stored redefinition.
+        derived.getOwnedRelationship().remove(model.specialization());
+        BasicDiagnostic withoutInheritance = new BasicDiagnostic();
+        boolean validWithoutInheritance = validator.validate(redefinition, withoutInheritance, Map.of());
+
+        // THEN validation fails with a single accessibility warning on the stored redefinition.
+        assertThat(validWithoutInheritance).isFalse();
+        assertThat(withoutInheritance.getChildren())
+                .singleElement()
+                .satisfies(diagnostic -> {
+                    assertThat(diagnostic.getSource()).isEqualTo(SysMLValidationRule.validateSubsettingFeaturingTypes.ruleName());
+                    assertThat(diagnostic.getSeverity()).isEqualTo(Diagnostic.WARNING);
+                    assertThat(diagnostic.getData()).singleElement().isSameAs(redefinition);
+                });
+
+        // WHEN restoring Derived :> Base and validating the same stored redefinition again.
+        derived.getOwnedRelationship().add(model.specialization());
+        BasicDiagnostic withRestoredInheritance = new BasicDiagnostic();
+        boolean validWithRestoredInheritance = validator.validate(redefinition, withRestoredInheritance, Map.of());
+
+        // THEN validation succeeds again and the warning is gone.
+        assertThat(validWithRestoredInheritance).isTrue();
+        assertThat(withRestoredInheritance.getChildren()).isEmpty();
+    }
+
+    @Test
     @DisplayName("GIVEN an anonymous local feature with an incomplete redefinition, WHEN validating it, THEN the relationship ID identifies the incomplete relation")
     public void validateAnonymousRedefinitionOwner() {
         // GIVEN part def Derived { attribute :>> Base::speed; }, with the target cleared after creation.
@@ -405,6 +456,17 @@ public class SysONSysMLValidatorTests {
                 });
     }
 
+    /**
+     * Creates this model in an in-memory document with a stored redefinition.
+     * <pre>
+     * part def Base {
+     *     attribute speed;
+     * }
+     * part def Derived :&gt; Base {
+     *     attribute speed :&gt;&gt; Base::speed;
+     * }
+     * </pre>
+     */
     private RedefinitionModel createRedefinitionModel() {
         ResourceSet resourceSet = new ResourceSetImpl();
         resourceSet.getPackageRegistry().put(SysmlPackage.eNS_URI, SysmlPackage.eINSTANCE);
@@ -436,7 +498,7 @@ public class SysONSysMLValidatorTests {
         relation.setRedefiningFeature(local);
         relation.setRedefinedFeature(source);
         local.getOwnedRelationship().add(relation);
-        return new RedefinitionModel(resource, local, source, relation);
+        return new RedefinitionModel(resource, local, source, relation, specialization);
     }
 
     private SysONSysMLValidator createRedefinitionValidator() {
@@ -449,9 +511,9 @@ public class SysONSysMLValidatorTests {
     }
 
     /**
-     * The owned Base/Derived features and their stored redefinition.
+     * The owned Base/Derived features, their stored redefinition and the inheritance between their owning types.
      */
-    private record RedefinitionModel(Resource resource, AttributeUsage local, AttributeUsage source, Redefinition redefinition) {
+    private record RedefinitionModel(Resource resource, AttributeUsage local, AttributeUsage source, Redefinition redefinition, Subclassification specialization) {
     }
 
     private AttributeUsage createFeature() {
