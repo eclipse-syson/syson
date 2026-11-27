@@ -20,9 +20,9 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import { Theme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { makeStyles } from 'tss-react/mui';
-import { InsertTextualSysMLv2ModalProps, InsertTextualSysMLv2ModalState } from './InsertTextualSysMLv2Modal.types';
+import { InsertTextualSysMLv2ModalProps } from './InsertTextualSysMLv2Modal.types';
 import { NewObjectAsTextReport } from './NewObjectAsTextDocumentReport';
 import { useInsertTextualSysMLv2 } from './useInsertTextualSysMLv2';
 
@@ -46,27 +46,14 @@ const useInsertTextualSysMLv2ModalStyles = makeStyles()((theme: Theme) => ({
 export const InsertTextualSysMLv2Modal = ({ editingContextId, item, onClose }: InsertTextualSysMLv2ModalProps) => {
   const { classes } = useInsertTextualSysMLv2ModalStyles();
 
-  const [state, setState] = useState<InsertTextualSysMLv2ModalState>({
-    insertInProgress: false,
-    textualContent: '',
-  });
+  const [textualContent, setTextualContent] = useState<string>('');
 
   const { insertTextualSysMLv2, loading, textualSysMLv2Inserted, messages } = useInsertTextualSysMLv2();
 
   const onInsertTextualSysMLv2 = (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
     event.preventDefault();
-    setState((prevState) => ({ ...prevState, insertInProgress: true }));
-    insertTextualSysMLv2(editingContextId, item.id, state.textualContent);
+    insertTextualSysMLv2(editingContextId, item.id, textualContent);
   };
-
-  useEffect(() => {
-    setState((prevState) => ({
-      ...prevState,
-      insertInProgress: false,
-      messages: messages,
-      success: textualSysMLv2Inserted,
-    }));
-  }, [textualSysMLv2Inserted]);
 
   return (
     <>
@@ -91,7 +78,7 @@ export const InsertTextualSysMLv2Modal = ({ editingContextId, item, onClose }: I
               minRows={35}
               maxRows={35}
               variant="outlined"
-              onChange={(event) => setState((prevState) => ({ ...prevState, textualContent: event.target.value }))}
+              onChange={(event) => setTextualContent(event.target.value)}
             />
           </div>
           <NewObjectAsTextReport messages={messages} success={textualSysMLv2Inserted} />
@@ -99,16 +86,12 @@ export const InsertTextualSysMLv2Modal = ({ editingContextId, item, onClose }: I
         <DialogActions className={classes.actions}>
           <Button
             variant="contained"
-            disabled={loading || state.textualContent.length === 0 || !!textualSysMLv2Inserted}
+            disabled={loading || textualContent.length === 0 || !!textualSysMLv2Inserted}
             data-testid="insert-textual-sysmlv2-submit"
             color="primary"
             onClick={(event) => onInsertTextualSysMLv2(event)}
             startIcon={
-              state.insertInProgress ? (
-                <CircularProgress size="20px" data-testid="create-objects-circular-loading" />
-              ) : (
-                <PublishIcon />
-              )
+              loading ? <CircularProgress size="20px" data-testid="create-objects-circular-loading" /> : <PublishIcon />
             }>
             Create Objects
           </Button>

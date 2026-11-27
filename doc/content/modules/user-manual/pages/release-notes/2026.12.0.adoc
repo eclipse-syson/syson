@@ -70,6 +70,10 @@ See xref:features/validation.adoc[Validation] for how to read these locations.
 
 ** Syntax errors are now reported as errors not warnings
 
+* In textual import/export:
+
+** Fix the import of SysMLv2 text containing syntax errors is now handled correctly; the partial model is no longer added.
+
 == Improvements
 
 * In diagrams:

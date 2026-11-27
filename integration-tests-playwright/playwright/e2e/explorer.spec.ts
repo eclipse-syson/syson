@@ -44,6 +44,21 @@ test.describe('explorer', () => {
     await expect(await playwrightExplorer.explorerLocator.locator(`[data-treeitemlabel="InitialState"]`)).toBeVisible();
   });
 
+  test('Create Objects stops showing progress after a SysML syntax error', async ({ page }) => {
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('insert-textual-sysmlv2-menu').click();
+
+    const dialog = page.getByTestId('insert-textual-sysmlv2-modal');
+    await dialog.getByRole('textbox').fill('package Recovered { part a;; part b; }');
+    const submitButton = dialog.getByRole('button', { name: 'Create Objects' });
+    await submitButton.click();
+
+    await expect(page.getByText("extraneous input ';'", { exact: false })).toBeVisible();
+    await expect(submitButton).toBeEnabled();
+    await expect(submitButton.getByTestId('create-objects-circular-loading')).toHaveCount(0);
+  });
+
   test('GIVEN two parts linked by a subsetting, WHEN deletion is previewed, cancelled and confirmed, THEN the target is deleted only after confirmation', async ({
     page,
   }) => {

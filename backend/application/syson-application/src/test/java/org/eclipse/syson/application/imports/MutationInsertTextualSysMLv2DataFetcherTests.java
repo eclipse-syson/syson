@@ -24,6 +24,7 @@ import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
 import org.eclipse.emf.common.util.EList;
+import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
@@ -107,6 +108,25 @@ public class MutationInsertTextualSysMLv2DataFetcherTests extends AbstractIntegr
         this.checkElement(Package.class,
                 NewObjectAsTextProjectData.SemanticIds.ROOT_ID,
                 p -> p.getOwnedElement().stream().anyMatch(e -> e instanceof org.eclipse.syson.sysml.Package pack && "importedPackage".equals(pack.getName())));
+    }
+
+    @DisplayName("GIVEN recoverable SysML text with a syntax error, WHEN inserting it, THEN the error is reported and the recovered package is not added")
+    @GivenSysONServer({ NewObjectAsTextProjectData.SCRIPT_PATH })
+    @Test
+    public void rejectsRecoveredPackageWithSyntaxError() {
+        var parentId = NewObjectAsTextProjectData.SemanticIds.ROOT_ID;
+        var input = new InsertTextualSysMLv2Input(UUID.randomUUID(), NewObjectAsTextProjectData.EDITING_CONTEXT_ID, parentId,
+                "package Recovered { part a;; part b; }");
+        var result = this.queryRunner.run(input);
+
+        Map<String, Object> parsed = JsonPath.read(result.data(), "$.data.insertTextualSysMLv2");
+        assertThat(parsed.get("__typename")).isEqualTo(ErrorPayload.class.getSimpleName());
+        List<Map<String, String>> messages = JsonPath.read(result.data(), "$.data.insertTextualSysMLv2.messages");
+        assertThat(messages).anySatisfy(message -> {
+            assertThat(message.get("body")).contains("extraneous input ';'");
+            assertThat(message.get("level")).isEqualToIgnoringCase(MessageLevel.ERROR.name());
+        });
+        this.checkElement(Package.class, parentId, parent -> parent.getOwnedElement().stream().noneMatch(element -> "Recovered".equals(element.getName())));
     }
 
     @DisplayName("GIVEN a package importing ScalarValues namespace, WHEN importing an attribute with type Real, THEN the Real type should be correctly resolved")

@@ -14,11 +14,13 @@ package org.eclipse.syson.sysml.services;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.sirius.components.representations.Message;
+import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.services.api.ISysMLTextImporter;
 import org.springframework.stereotype.Service;
@@ -47,8 +49,9 @@ public class SysMLTextImporter implements ISysMLTextImporter {
         var input = new ByteArrayInputStream(textualContent.getBytes(StandardCharsets.UTF_8));
         var result = this.parsingService.parseAndLink(emfEditingContext.getDomain().getResourceSet(), parentElement, input);
         messages.addAll(result.messages());
-        List<Element> elements = result.elements();
-        if (result.root() != null) {
+        List<Element> elements = new ArrayList<>();
+        if (result.root() != null && result.messages().stream().noneMatch(m -> m.level() == MessageLevel.ERROR)) {
+            elements.addAll(result.elements());
             parentElement.getOwnedRelationship().addAll(List.copyOf(result.root().getOwnedRelationship()));
             result.applyImports();
         }

@@ -104,6 +104,7 @@ Allow individual rules to supply a complete contextual diagnostic through `IVali
 Provide `AbstractDynamicValidationRule` as an abstract base class whose subclasses implement this method while reusing the rule metadata.
 The validator reports a generic diagnostic including the element containment path when a rule returns an empty message result.
 - https://github.com/eclipse-syson/syson/issues/2675[#2675] [import] Integer overflow during value conversion
+- https://github.com/eclipse-syson/syson/issues/2695[#2695] [import] SysMLTextImporter should check message level before adding any elements
 
 === Improvements
 
