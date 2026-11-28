@@ -36,15 +36,15 @@
 			<groupId>org.eclipse.syson</groupId>
 			<artifactId>syson-sysml-metamodel</artifactId>
 		</dependency>
+		<!-- Merged draft changes keep the wording recorded by the textual import. -->
+		<dependency>
+			<groupId>org.eclipse.syson</groupId>
+			<artifactId>syson-sysml-metamodel-services</artifactId>
+		</dependency>
 		<!-- Tests: textual SysML is parsed into and serialized from the SysON runtime metamodel. -->
 		<dependency>
 			<groupId>org.eclipse.syson</groupId>
 			<artifactId>syson-sysml-import</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.eclipse.syson</groupId>
-			<artifactId>syson-sysml-metamodel-services</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<!-- Tests: the standard libraries a real model refers to. -->

@@ -190,8 +190,8 @@ public final class SysMLTextualDocuments {
      * Serializes a document as SysON exports a model that was not imported from text: without the spellings and
      * keywords the import records, every name being computed from the model.
      * <p>
-     * Merges do not carry these records, so this text tells whether two models are the same regardless of how they
-     * were obtained.
+     * A merged model only carries these records for what the merge brought from the draft, so this text tells whether
+     * two models are the same regardless of how they were obtained and worded.
      * </p>
      *
      * @param resource

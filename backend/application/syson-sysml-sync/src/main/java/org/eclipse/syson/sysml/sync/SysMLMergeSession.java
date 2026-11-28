@@ -54,6 +54,10 @@ import org.eclipse.syson.sysml.MultiplicityRange;
  * place by each merge step; the changes of the current model are already in it and are only reported.
  * </p>
  * <p>
+ * The merged draft changes keep the wording the draft was written with, such as its spelling of references, so
+ * that a textual draft is exported as its author wrote it (see {@link SysMLDraftWording}).
+ * </p>
+ * <p>
  * Changes made identically on both sides are not conflicts. A session is not thread-safe and is tied to the
  * documents it was prepared with: they must not be modified by anything else until the session is over.
  * </p>
@@ -79,7 +83,10 @@ public final class SysMLMergeSession {
 
     private final SysMLDiffDescriber describer = new SysMLDiffDescriber();
 
+    private final SysMLDraftWording wording;
+
     SysMLMergeSession(Comparison comparison) {
+        this.wording = new SysMLDraftWording(comparison);
         this.groupUnits(comparison);
         this.conflictConcurrentValueChanges(comparison);
         for (Conflict conflict : comparison.getConflicts()) {
@@ -447,8 +454,12 @@ public final class SysMLMergeSession {
         }
     }
 
+    /**
+     * Applies differences to the current model, the draft ones with the wording of the draft.
+     */
     private void merge(Collection<Diff> diffs) {
         new BatchMerger(this.mergers).copyAllRightToLeft(diffs, new BasicMonitor());
+        this.wording.carry(diffs);
     }
 
     private List<Diff> unresolvedDraftDiffs() {
