@@ -1,0 +1,18 @@
+package Bike {
+    private import ScalarValues::*;
+
+    part def Chassis {
+        attribute mass : Real;
+    }
+    part def Wheel {
+        attribute diameter : Real;
+        attribute width : Real;
+    }
+    part def Seat;
+    part def Bike {
+        doc /* A city bike. */
+        part frontWheel : Wheel;
+        part seat : Seat;
+    }
+    part def Light;
+}
