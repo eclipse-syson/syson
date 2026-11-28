@@ -152,6 +152,24 @@ public final class SysMLTextualDocuments {
     }
 
     /**
+     * Imports several files of the test resources as the documents of one version of a project.
+     *
+     * @param folder
+     *            the folder of the version in the test resources.
+     * @param documentNames
+     *            the file names, each document only referring to the ones before it.
+     * @return the documents, in the given order.
+     */
+    public List<Resource> loadProject(String folder, String... documentNames) {
+        ResourceSet project = new ResourceSetImpl();
+        List<Resource> documents = new ArrayList<>();
+        for (String documentName : documentNames) {
+            documents.add(this.load(project, documentName, read(folder + "/" + documentName)));
+        }
+        return List.copyOf(documents);
+    }
+
+    /**
      * Serializes a document back to SysML text, as SysON exports it.
      *
      * @param resource
