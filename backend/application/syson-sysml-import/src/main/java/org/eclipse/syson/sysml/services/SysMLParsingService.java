@@ -139,7 +139,7 @@ public class SysMLParsingService {
         ResourceSet workspace = new ResourceSetImpl();
         workspace.getPackageRegistry().put(SysMLPackage.eNS_URI, SysMLPackage.eINSTANCE);
         ImplicitSpecializationServices.install(workspace, new ImplicitSpecializationService());
-        var forward = new SysMLMetamodelCopier(SysmlPackage.eINSTANCE, SysMLPackage.eINSTANCE, Map.of());
+        var forward = new ContextCopier();
         // shortcut: copies the complete context per operation; add snapshot caching only if profiling justifies its invalidation complexity.
         for (Resource resource : List.copyOf(context.getResources())) {
             Resource copy = new XMIResourceImpl(resource.getURI());
@@ -357,6 +357,31 @@ public class SysMLParsingService {
             }
         } else {
             diagnostic.getChildren().forEach(child -> this.addDiagnostics(child, messages));
+        }
+    }
+
+    /**
+     * Copies the linking context into the OMG metamodel. The draft of a document is linked without the document it
+     * replaces, which the other documents may still reference: those references become proxies to their original
+     * targets instead of failing the copy.
+     *
+     * @author cbrun
+     */
+    private static final class ContextCopier extends SysMLMetamodelCopier {
+
+        private static final long serialVersionUID = 1L;
+
+        ContextCopier() {
+            super(SysmlPackage.eINSTANCE, SysMLPackage.eINSTANCE, Map.of());
+        }
+
+        @Override
+        public EObject get(Object key) {
+            EObject copy = super.get(key);
+            if (copy == null && key instanceof Element original) {
+                copy = this.externalProxy(original);
+            }
+            return copy;
         }
     }
 }

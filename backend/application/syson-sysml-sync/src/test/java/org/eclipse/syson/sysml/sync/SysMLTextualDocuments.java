@@ -177,6 +177,50 @@ public final class SysMLTextualDocuments {
     }
 
     /**
+     * Lends the standard libraries to a project, as a SysON editing context holds them, until
+     * {@link #returnLibraries()}. Importing a text meanwhile takes them back.
+     *
+     * @param project
+     *            the resource set of a project.
+     */
+    public void lendLibraries(ResourceSet project) {
+        project.getResources().addAll(this.libraries);
+    }
+
+    /**
+     * Gives the standard libraries back to their holder after {@link #lendLibraries(ResourceSet)}.
+     */
+    public void returnLibraries() {
+        LIBRARY_HOLDER.getResources().addAll(this.libraries);
+    }
+
+    /**
+     * Takes a snapshot of the documents of a project, as SysON does when a textual editor shows a document: a new
+     * resource set holding copies of the documents with the same URIs and identifiers, referring to the same libraries.
+     *
+     * @param project
+     *            the resource set of a project.
+     * @return the snapshot.
+     */
+    public static ResourceSet snapshot(ResourceSet project) {
+        EcoreUtil.Copier copier = new EcoreUtil.Copier();
+        List<Resource> documents = project.getResources().stream().filter(resource -> !LIBRARY_HOLDER.getResources().contains(resource)
+                && (standardLibraries == null || !standardLibraries.contains(resource))).toList();
+        ResourceSet snapshot = new ResourceSetImpl();
+        Map<Resource, List<EObject>> copies = new java.util.LinkedHashMap<>();
+        for (Resource document : documents) {
+            copies.put(document, new ArrayList<>(copier.copyAll(document.getContents())));
+        }
+        copier.copyReferences();
+        copies.forEach((document, roots) -> {
+            Resource copy = new XMIResourceImpl(document.getURI());
+            copy.getContents().addAll(roots);
+            snapshot.getResources().add(copy);
+        });
+        return snapshot;
+    }
+
+    /**
      * Imports a SysML file of the test resources as one document named after the file.
      *
      * @param path

@@ -1,0 +1,328 @@
+/*******************************************************************************
+ * Copyright (c) 2026 Obeo.
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License v2.0
+ * which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Obeo - initial API and implementation
+ *******************************************************************************/
+package org.eclipse.syson.sysml.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.sirius.components.representations.Message;
+import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.FeatureTyping;
+import org.eclipse.syson.sysml.Relationship;
+import org.eclipse.syson.sysml.services.SysMLParsingResult;
+import org.eclipse.syson.sysml.services.SysMLParsingService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Merges a new text of a document into the current model as the SysON textual editor does: the origin is a snapshot of
+ * the project taken when the editor showed the document, the draft is Alice's new text, and the current model is the
+ * editing context's resource set, which Bob may have changed through the model API, or not at all.
+ * <p>
+ * The project holds two documents: Alice edits {@code Architecture.sysml}, which refers to {@code Definitions.sysml}.
+ * The current resource set holds the standard libraries, as an editing context does; the snapshot does not.
+ * </p>
+ *
+ * @author cbrun
+ */
+public class SysMLTextualDraftMergerTest {
+
+    private static final String FOLDER = "threeway/snapshot/";
+
+    private static final String DEFINITIONS = "Definitions.sysml";
+
+    private static final String ARCHITECTURE = "Architecture.sysml";
+
+    private static final String ALICE = "alice";
+
+    private static final URI DOCUMENT = URI.createURI("memory:/" + ARCHITECTURE);
+
+    private static final URI USED_DOCUMENT = URI.createURI("memory:/" + DEFINITIONS);
+
+    private final SysMLTextualDocuments documents = SysMLTextualDocuments.withStandardLibraries();
+
+    private final SysMLParsingService parsingService = new SysMLParsingService();
+
+    /** The adapter of SysON's parsing service documented on {@link SysMLDraftParser}. */
+    private final SysMLDraftParser parser = (context, text) -> {
+        SysMLParsingResult result = this.parsingService.parseAndLink(context, null, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+        List<String> blocking = result.messages().stream()
+                .filter(message -> message.level() == MessageLevel.ERROR || message.level() == MessageLevel.WARNING)
+                .map(Message::body).toList();
+        return new SysMLParsedDraft(result.root(), blocking);
+    };
+
+    private final SysMLTextualDraftMerger merger = new SysMLTextualDraftMerger(this.parser);
+
+    private List<Resource> live;
+
+    private ResourceSet current;
+
+    private ResourceSet snapshot;
+
+    @BeforeEach
+    public void openTheEditor() {
+        this.live = this.documents.loadProject("threeway/snapshot", DEFINITIONS, ARCHITECTURE);
+        this.current = this.live.get(0).getResourceSet();
+        this.snapshot = SysMLTextualDocuments.snapshot(this.current);
+        this.documents.lendLibraries(this.current);
+    }
+
+    @AfterEach
+    public void closeTheEditor() {
+        this.documents.returnLibraries();
+    }
+
+    @DisplayName("GIVEN a model Bob did not change, WHEN Alice saves a new text, THEN her changes are merged, renamed elements keep their identity and references lead to the current model")
+    @Test
+    public void mergesTheTextIntoAnUnchangedModel() {
+        Element car = this.architecture("Architecture::car");
+        Element wheels = this.architecture("Architecture::car::wheels");
+
+        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+
+        assertThat(session.changes()).isNotEmpty().allSatisfy(change -> assertThat(change.source()).isEqualTo(ChangeSource.DRAFT));
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        this.assertArchitecture("merged-without-bob");
+        assertThat(this.architecture("Architecture::car")).isSameAs(car);
+        assertThat(this.architecture("Architecture::car::tyres")).as("renamed in the text").isSameAs(wheels);
+        assertThat(this.typeOf("Architecture::car::battery")).isSameAs(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Battery").orElseThrow());
+        assertThat(this.documents.serialize(this.live.get(1))).as("exported as Alice's text imported alone")
+                .isEqualTo(this.documents.serialize(this.importWith(DEFINITIONS, ALICE)));
+    }
+
+    @DisplayName("GIVEN no snapshot because the model did not change, WHEN Alice saves a new text with the current resource set as origin, THEN her changes are merged")
+    @Test
+    public void mergesWithTheCurrentResourceSetAsOrigin() {
+        SysMLMergeSession session = this.prepare(this.current, ALICE);
+
+        assertThat(session.changes()).allSatisfy(change -> assertThat(change.source()).isEqualTo(ChangeSource.DRAFT));
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        this.assertArchitecture("merged-without-bob");
+    }
+
+    @DisplayName("GIVEN Bob renamed an element Alice's text refers to, WHEN she saves, THEN the unchanged reference keeps its target and both sides' changes are merged")
+    @Test
+    public void keepsReferencesToElementsRenamedMeanwhile() {
+        Element engineDefinition = SysMLTextualDocuments.find(this.live.get(0), "Definitions::Engine").orElseThrow();
+        Element engine = this.architecture("Architecture::car::engine");
+        String engineId = engine.getElementId();
+        new SysMLModelEdits(this.live.get(0)).rename("Definitions::Engine", "Motor");
+        new SysMLModelEdits(this.live.get(1)).rename("Architecture::car::engine", "motor");
+        this.typedPart("Architecture::car", "seat", "Definitions::Seat");
+
+        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+
+        assertThat(session.pendingConflicts()).isEmpty();
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        assertThat(this.documents.serializeModelOnly(this.live.get(1)))
+                .isEqualTo(this.documents.serializeModelOnly(this.importWith("DefinitionsRenamed.sysml", "merged-with-bob")));
+        assertThat(this.architecture("Architecture::car::motor")).isSameAs(engine);
+        assertThat(engine.getElementId()).isEqualTo(engineId);
+        assertThat(this.typeOf("Architecture::car::motor")).isSameAs(engineDefinition);
+        assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @DisplayName("GIVEN Bob deleted an element of another document that Alice's new text refers to, WHEN she saves, THEN it is a conflict only keeping the current model settles")
+    @Test
+    public void reportsReferencesToElementsDeletedMeanwhile() {
+        new SysMLModelEdits(this.live.get(0)).delete("Definitions::Battery");
+
+        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+        SysMLConflict conflict = session.mergeNonConflictingChanges().pendingConflicts().get(0);
+
+        assertThat(session.pendingConflicts()).hasSize(1);
+        assertThat(conflict.description()).contains("deleted from the current model").contains("Definitions::Battery");
+        assertThat(conflict.resolutions()).containsExactly(ConflictResolution.KEEP_CURRENT);
+        assertThat(conflict.currentChanges()).isEmpty();
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(conflict.id(), ConflictResolution.TAKE_DRAFT))).rejectedDecisions())
+                .singleElement().asString().contains("refers to elements deleted from the current model");
+
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(conflict.id(), ConflictResolution.KEEP_CURRENT))).isComplete()).isTrue();
+        assertThat(this.documents.serialize(this.live.get(1))).contains("part tyres").contains("part battery;");
+        assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @DisplayName("GIVEN an editor showing the model again after each save, WHEN Alice saves twice and Bob only changes the model before the first save, THEN both saves merge and elements keep their identity")
+    @Test
+    public void savesSeveralTimesFromNewSnapshots() {
+        Element engine = this.architecture("Architecture::car::engine");
+        new SysMLModelEdits(this.live.get(0)).rename("Definitions::Wheel", "Rim");
+
+        assertThat(this.prepare(this.snapshot, ALICE).mergeNonConflictingChanges().isComplete()).isTrue();
+
+        // The editor shows the merged document, from a new snapshot; Bob changes nothing more.
+        ResourceSet secondSnapshot = SysMLTextualDocuments.snapshot(this.current);
+        String shown = this.documents.serialize(this.live.get(1));
+        assertThat(shown).contains("part tyres : Rim [4];");
+        String edited = shown.replace("part engine : Engine;", "part engine : Engine;\n\t\tpart spareTyre : Rim;");
+        SysMLMergePreparation second = this.merger.prepare(secondSnapshot, this.current, DOCUMENT, edited);
+
+        SysMLMergeSession session = second.session().orElseThrow();
+        assertThat(session.changes()).isNotEmpty().allSatisfy(change -> assertThat(change.source()).isEqualTo(ChangeSource.DRAFT));
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        assertThat(this.typeOf("Architecture::car::spareTyre")).isSameAs(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Rim").orElseThrow());
+        assertThat(this.architecture("Architecture::car::engine")).isSameAs(engine);
+        assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @DisplayName("GIVEN a text with a syntax error or an unresolved reference, WHEN Alice saves, THEN the merge is refused with the diagnostics and nothing changes")
+    @Test
+    public void refusesTextsThatCannotBeImported() {
+        String exported = this.documents.serialize(this.live.get(1));
+
+        SysMLMergePreparation syntaxError = this.merger.prepare(this.snapshot, this.current, DOCUMENT, this.text("syntax-error"));
+        SysMLMergePreparation unresolved = this.merger.prepare(this.snapshot, this.current, DOCUMENT, this.text("unresolved"));
+
+        assertThat(syntaxError.isBlocked()).isTrue();
+        assertThat(syntaxError.blockingDiagnostics()).isNotEmpty();
+        assertThat(unresolved.isBlocked()).isTrue();
+        assertThat(unresolved.blockingDiagnostics()).anySatisfy(diagnostic -> assertThat(diagnostic).contains("Gearbox"));
+        assertThat(this.documents.serialize(this.live.get(1))).isEqualTo(exported);
+    }
+
+    @DisplayName("GIVEN a document deleted from the current model or missing from the snapshot, WHEN Alice saves, THEN the merge is refused")
+    @Test
+    public void refusesDocumentsMissingFromAVersion() {
+        URI other = URI.createURI("memory:/Other.sysml");
+
+        assertThat(this.merger.prepare(this.snapshot, this.current, other, this.text(ALICE)).blockingDiagnostics()).hasSize(2);
+
+        this.current.getResources().remove(this.live.get(1));
+        SysMLMergePreparation deleted = this.merger.prepare(this.snapshot, this.current, DOCUMENT, this.text(ALICE));
+
+        assertThat(deleted.isBlocked()).isTrue();
+        assertThat(deleted.blockingDiagnostics()).singleElement().satisfies(diagnostic -> assertThat(diagnostic).contains("no longer exists"));
+    }
+
+    @DisplayName("GIVEN a document another document uses, WHEN Alice saves a new text of it, THEN the text is imported without the previous version of the document and merged")
+    @Test
+    public void mergesTheTextOfADocumentOtherDocumentsUse() {
+        Element engine = SysMLTextualDocuments.find(this.live.get(0), "Definitions::Engine").orElseThrow();
+        String edited = this.documents.serialize(this.live.get(0)).replace("part def Battery;", "part def Saddle;");
+
+        SysMLMergePreparation preparation = this.merger.prepare(this.snapshot, this.current, USED_DOCUMENT, edited);
+
+        assertThat(preparation.blockingDiagnostics()).isEmpty();
+        SysMLMergeSession session = preparation.session().orElseThrow();
+        assertThat(session.pendingConflicts()).isEmpty();
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        assertThat(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Saddle")).isPresent();
+        assertThat(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Battery")).isEmpty();
+        assertThat(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Engine")).containsSame(engine);
+        assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @DisplayName("GIVEN definitions another document uses, one of them only since Bob's change, WHEN Alice deletes them from the text, THEN each deletion is a conflict only keeping the current model settles")
+    @Test
+    public void reportsDeletionsOfElementsOtherDocumentsUse() {
+        Element wheel = SysMLTextualDocuments.find(this.live.get(0), "Definitions::Wheel").orElseThrow();
+        String edited = this.documents.serialize(this.live.get(0)).replace("part def Wheel;", "").replace("part def Seat;", "");
+        this.typedPart("Architecture::car", "seat", "Definitions::Seat");
+
+        SysMLMergePreparation preparation = this.merger.prepare(this.snapshot, this.current, USED_DOCUMENT, edited);
+        SysMLMergeSession session = preparation.session().orElseThrow();
+        List<SysMLConflict> conflicts = session.mergeNonConflictingChanges().pendingConflicts();
+
+        assertThat(conflicts).hasSize(2).allSatisfy(conflict -> {
+            assertThat(conflict.description()).contains("deletes elements other documents use");
+            assertThat(conflict.resolutions()).containsExactly(ConflictResolution.KEEP_CURRENT);
+        });
+        assertThat(conflicts).anySatisfy(conflict -> assertThat(conflict.description()).contains("Definitions::Wheel"))
+                .anySatisfy(conflict -> assertThat(conflict.description()).contains("Definitions::Seat"));
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(conflicts.get(0).id(), ConflictResolution.TAKE_DRAFT))).rejectedDecisions())
+                .singleElement().asString().contains("deletes elements other documents use");
+        var decisions = conflicts.stream().map(conflict -> new SysMLConflictDecision(conflict.id(), ConflictResolution.KEEP_CURRENT)).toList();
+        assertThat(session.resolve(decisions).isComplete()).isTrue();
+        assertThat(this.typeOf("Architecture::car::wheels")).isSameAs(wheel);
+        assertThat(this.typeOf("Architecture::car::seat").eResource()).isSameAs(this.live.get(0));
+    }
+
+    @DisplayName("GIVEN Bob replaced a part by a renamed duplicate, WHEN Alice saves a change of the original part, THEN her change conflicts with the deletion instead of landing on the duplicate")
+    @Test
+    public void keepsChangesOfDeletedElementsOffTheirLookAlikes() {
+        String edited = this.documents.serialize(this.live.get(1)).replace("part engine : Engine;", "part engine : Engine [2];");
+        Element engine = this.architecture("Architecture::car::engine");
+        Relationship duplicate = EcoreUtil.copy(engine.getOwningRelationship());
+        duplicate.setElementId(UUID.randomUUID().toString());
+        duplicate.eAllContents().forEachRemaining(content -> ((Element) content).setElementId(UUID.randomUUID().toString()));
+        ((Element) duplicate.getOwnedRelatedElement().get(0)).setDeclaredName("motor");
+        new SysMLModelEdits(this.live.get(1)).delete(engine);
+        this.architecture("Architecture::car").getOwnedRelationship().add(duplicate);
+
+        SysMLMergeSession session = this.merger.prepare(this.snapshot, this.current, DOCUMENT, edited).session().orElseThrow();
+
+        assertThat(session.pendingConflicts()).isNotEmpty().allSatisfy(conflict -> assertThat(conflict.description()).contains("car::engine"));
+        session.mergeNonConflictingChanges();
+        assertThat(this.documents.serialize(this.live.get(1))).contains("part motor : Engine;").doesNotContain("[2]");
+    }
+
+    private SysMLMergeSession prepare(ResourceSet origin, String text) {
+        SysMLMergePreparation preparation = this.merger.prepare(origin, this.current, DOCUMENT, this.text(text));
+        assertThat(preparation.blockingDiagnostics()).isEmpty();
+        return preparation.session().orElseThrow();
+    }
+
+    /**
+     * Adds a part typed by a definition of another document, as Bob would in a diagram.
+     */
+    private void typedPart(String owner, String name, String type) {
+        new SysMLModelEdits(this.live.get(1)).addPart(this.architecture(owner), name,
+                (org.eclipse.syson.sysml.Type) SysMLTextualDocuments.find(this.live.get(0), type).orElseThrow());
+    }
+
+    private Element typeOf(String part) {
+        return this.architecture(part).getOwnedRelationship().stream().filter(FeatureTyping.class::isInstance).map(FeatureTyping.class::cast).findFirst()
+                .orElseThrow().getType();
+    }
+
+    private Element architecture(String qualifiedName) {
+        return SysMLTextualDocuments.find(this.live.get(1), qualifiedName).orElseThrow();
+    }
+
+    private String text(String name) {
+        return SysMLTextualDocuments.read(FOLDER + name + ".sysml");
+    }
+
+    /**
+     * Checks that the merged document is the expected one, imported with the unchanged definitions, and refers to no
+     * other version.
+     */
+    private void assertArchitecture(String expected) {
+        assertThat(this.documents.serializeModelOnly(this.live.get(1))).isEqualTo(this.documents.serializeModelOnly(this.importWith(DEFINITIONS, expected)));
+        assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    /**
+     * Imports an expected architecture with the given definitions. Importing takes the libraries back, so they are
+     * lent again to the current resource set afterwards.
+     */
+    private Resource importWith(String definitions, String architecture) {
+        ResourceSet project = new org.eclipse.emf.ecore.resource.impl.ResourceSetImpl();
+        this.documents.load(project, DEFINITIONS, SysMLTextualDocuments.read(FOLDER + definitions));
+        Resource expected = this.documents.load(project, ARCHITECTURE, this.text(architecture));
+        this.documents.lendLibraries(this.current);
+        return expected;
+    }
+}

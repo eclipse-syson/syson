@@ -12,7 +12,7 @@ model without losing the concurrent changes.
 
 | Version   | Meaning                                                                 | Example                          |
 |-----------|-------------------------------------------------------------------------|----------------------------------|
-| `origin`  | The documents both other versions derive from.                          | The model when the draft started |
+| `origin`  | The documents both other versions derive from.                          | The snapshot the text came from  |
 | `current` | The documents receiving the merge, changed concurrently since `origin`. | The live model, edited by Bob    |
 | `draft`   | The documents whose changes are merged into `current`.                  | The text edited by Alice         |
 
@@ -56,6 +56,39 @@ report.isComplete(); // true once no conflict is pending and no draft change is 
   those of another pending conflict, unless that conflict takes the draft in the same batch.
 - The API reports invalid input in its results instead of throwing, as the rest of SysON does.
 
+## Merging the text of a textual editor
+
+`SysMLTextualDraftMerger` is the entry point for the textual editor of SysON (see ADR-004): it takes the snapshot of
+the project taken when the editor showed the document, the editing context's resource set and the new text of the
+document.
+
+```java
+SysMLTextualDraftMerger merger = new SysMLTextualDraftMerger(parser); // SysON's parsing service, see SysMLDraftParser
+SysMLMergePreparation preparation = merger.prepare(snapshot, editingContextResourceSet, documentUri, text);
+if (preparation.isBlocked()) {
+    // Syntax errors, unresolved references...: show preparation.blockingDiagnostics(), keep the draft.
+} else {
+    SysMLMergeSession session = preparation.session().orElseThrow();
+    // Then as above: changes, pendingConflicts, mergeNonConflictingChanges, resolve.
+}
+```
+
+- The text is imported in the context of the snapshot, where it replaces the edited document: an unchanged reference
+  keeps its target even if the current model renamed it since. The snapshot may leave out the standard libraries,
+  which are then taken from the current resource set.
+- The snapshot shares the identifiers of the current model, which relates the elements of both exactly, whatever
+  changed in the current model. When nothing changed, the snapshot can be the current resource set itself; a current
+  model left unchanged since the snapshot simply has no changes to report.
+- The merged references to the snapshot's other documents and libraries are led to their current versions. A new
+  reference of the text to an element deleted since from another document is a conflict whose
+  `SysMLConflict.resolutions()` only allow `KEEP_CURRENT`.
+- So is the deletion by the text of an element that another document of the current model uses: the merge only changes
+  the edited document, and would leave the other one referring to an element outside the model.
+- The text cannot refer to elements added to the current model after the snapshot: they are unresolved, which blocks
+  the merge.
+- The session modifies the current model in place, step by step. A client that must leave the editing context
+  unchanged when a step fails, or undo a save at once, runs the steps within its editing domain.
+
 ## Matching
 
 Textual imports create elements with new `elementId`s, so elements are matched by their content and place, document by
@@ -82,7 +115,9 @@ relates two versions of a text:
 - two versions agreeing on an element are related first, and the third version's element completes them, such as a
   value changed on one side only;
 - two additions made on both sides at the same place are never paired, nor is a deleted element paired with an
-  unrelated addition that took its place.
+  unrelated addition that took its place. In a version sharing the identifiers of the origin, such as the model a
+  snapshot was taken from, a named element is only paired with the element of the origin bearing its identifier,
+  however alike they are.
 
 The session then treats as one change the parts of a value or multiplicity, and the parts of a deletion made by either
 version. Changes made on both sides to the same value or multiplicity conflict, and a deletion is merged, kept pending,
@@ -167,6 +202,10 @@ reference may lead to another version.
   endings, notes, empty bodies, equivalent keywords, qualified or quoted names) changes nothing, with or without
   concurrent changes; a reformatted draft with a few edits only merges the edits. The CRLF fixtures are kept as
   written by a local `.gitattributes`.
+- `threeway/snapshot` (`SysMLTextualDraftMergerTest`): the textual editor's case, with a snapshot of a project of two
+  documents, the editing context holding the standard libraries, and a model that another user changed through the
+  model API or not at all: renames of referenced elements on either side, references to elements deleted from the
+  other document, texts that cannot be imported, successive saves from new snapshots.
 - `threeway/stories` (`SysMLSuccessiveSessionsTest`): a document saved several times by Alice while Bob edits the
   model through the model API (`SysMLModelEdits`), with an editor refreshed after each save or keeping Alice's text,
   a change made again after a decision kept the current model, an addition undone, renames on alternate sides.

@@ -15,6 +15,7 @@ package org.eclipse.syson.sysml.sync;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -22,6 +23,10 @@ import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.compare.Comparison;
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.sysml.sync.compare.SysMLModelComparator;
 
 /**
@@ -38,6 +43,11 @@ import org.eclipse.syson.sysml.sync.compare.SysMLModelComparator;
  * All versions are given in the SysON runtime metamodel, as lists of document resources where versions of the same
  * document have the same URI. The three lists must hold the same documents: a document missing from the draft would
  * read as deleted by the draft, and a document only in the draft has no place in the current model.
+ * </p>
+ * <p>
+ * The origin can be a snapshot of the current model, sharing its identifiers, and the draft can be linked against that
+ * snapshot: the merged draft references to the snapshot's other documents and libraries are led to their current
+ * versions (see {@link SysMLTextualDraftMerger}, which prepares such a draft from text).
  * </p>
  *
  * @author cbrun
@@ -70,10 +80,11 @@ public final class SysMLThreeWayMerger {
         }
         Optional<SysMLMergeSession> session = Optional.empty();
         if (blocking.isEmpty()) {
-            Comparison comparison = this.comparator.compare(current, draft, origin);
+            Comparison comparison = this.comparator.compare(current, draft, this.distinctFrom(origin, current));
             blocking.addAll(errors(comparison.getDiagnostic()));
             if (blocking.isEmpty()) {
-                session = Optional.of(new SysMLMergeSession(comparison));
+                ResourceSet currentResourceSet = current.stream().map(Resource::getResourceSet).filter(Objects::nonNull).findFirst().orElse(null);
+                session = Optional.of(new SysMLMergeSession(comparison, new SysMLExternalReferences(currentResourceSet)));
             }
         }
         return new SysMLMergePreparation(blocking, session);
@@ -92,6 +103,26 @@ public final class SysMLThreeWayMerger {
                     .forEach(errors::add);
         }
         return errors;
+    }
+
+    /**
+     * Gives versions of the origin documents distinct from the current ones: a client whose current model did not
+     * change since the draft started can give the same documents as origin and current, which are then compared with a
+     * copy of themselves.
+     */
+    private List<Resource> distinctFrom(List<? extends Resource> origin, List<? extends Resource> current) {
+        List<Resource> distinct = new ArrayList<>();
+        for (Resource resource : origin) {
+            if (current.contains(resource)) {
+                Resource copy = new ResourceImpl(resource.getURI());
+                copy.getContents().addAll(EcoreUtil.copyAll(resource.getContents()));
+                new ResourceSetImpl().getResources().add(copy);
+                distinct.add(copy);
+            } else {
+                distinct.add(resource);
+            }
+        }
+        return distinct;
     }
 
     private static Set<URI> documents(List<? extends Resource> version) {

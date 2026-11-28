@@ -32,7 +32,6 @@ import org.eclipse.emf.compare.EMFCompare;
 import org.eclipse.emf.compare.diff.DefaultDiffEngine;
 import org.eclipse.emf.compare.diff.FeatureFilter;
 import org.eclipse.emf.compare.match.DefaultComparisonFactory;
-import org.eclipse.emf.compare.match.DefaultEqualityHelperFactory;
 import org.eclipse.emf.compare.match.DefaultMatchEngine;
 import org.eclipse.emf.compare.match.IMatchEngine;
 import org.eclipse.emf.compare.match.eobject.IEObjectMatcher;
@@ -160,7 +159,7 @@ public final class SysMLModelComparator {
                         originDocuments.getOrDefault(document, List.of()), monitor);
             }
         };
-        return new DefaultMatchEngine(perDocument, new DefaultComparisonFactory(new DefaultEqualityHelperFactory()));
+        return new DefaultMatchEngine(perDocument, new DefaultComparisonFactory(new SysMLEqualityHelperFactory()));
     }
 
     /**

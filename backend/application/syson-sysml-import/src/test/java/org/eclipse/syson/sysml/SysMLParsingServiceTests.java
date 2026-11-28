@@ -366,6 +366,35 @@ public class SysMLParsingServiceTests {
     }
 
     /**
+     * A draft replaces its document: it is linked against the other documents of the project, which may still
+     * reference the document it replaces.
+     */
+    @DisplayName("GIVEN a document used by another document, WHEN parsing a draft of it against the other document alone, THEN the draft links against the other document")
+    @Test
+    public void parsesTheDraftOfADocumentUsedByAnotherDocument() {
+        ResourceSet context = this.context();
+        Resource definitions = context.getResources().getFirst();
+        var parsedDefinitions = this.parse(context, null, "package Definitions { part def Engine; }");
+        assertThat(parsedDefinitions.messages()).isEmpty();
+        definitions.getContents().set(0, parsedDefinitions.root());
+        Resource architecture = new XMIResourceImpl(URI.createURI("memory:/architecture.xmi"));
+        context.getResources().add(architecture);
+        var parsedArchitecture = this.parse(context, null, "package Architecture { private import Definitions::*; part engine : Engine; }");
+        assertThat(parsedArchitecture.messages()).isEmpty();
+        architecture.getContents().add(parsedArchitecture.root());
+        PartUsage engine = this.all(architecture.getContents().getFirst(), PartUsage.class).getFirst();
+        ResourceSet otherDocuments = new ResourceSetImpl();
+        otherDocuments.getResources().add(architecture);
+
+        var draft = this.parse(otherDocuments, null, "package Definitions { part def Engine; part def Car { part motor :> Architecture::engine; } }");
+
+        assertThat(draft.messages()).isEmpty();
+        assertThat(this.all(draft.root(), Subsetting.class)).singleElement().satisfies(subsetting -> assertThat(subsetting.getSubsettedFeature()).isSameAs(engine));
+        assertThat(this.all(architecture.getContents().getFirst(), FeatureTyping.class)).singleElement()
+                .satisfies(typing -> assertThat(typing.getType().eResource()).isSameAs(definitions));
+    }
+
+    /**
      * Invalid expression edits must not create ownerships or modify existing values and feature-value properties.
      */
     @DisplayName("GIVEN an existing expression and properties, WHEN an edit cannot resolve a name, THEN containment, expression, and properties remain unchanged")

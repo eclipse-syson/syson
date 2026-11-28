@@ -77,6 +77,7 @@ The derived stakeholder list on a requirement usage now identifies its owning EM
 `SysMLThreeWayMerger` compares the origin, the current model and the draft, all expressed in the SysON runtime metamodel, and opens a `SysMLMergeSession` listing the changes of both sides and their conflicts.
 The session merges the non conflicting draft changes into the current model in place, keeping the identity and identifiers of the retained elements, and applies one decision per conflict: keep the current model or take the draft.
 Merged draft changes keep the keywords and reference spellings recorded by the textual import, so that a textual draft is exported as its author wrote it.
+`SysMLTextualDraftMerger` prepares the merge of a document's new text into the editing context from the snapshot of the model the text was written from: the text is imported in the context of the snapshot, elements sharing identifiers with the snapshot are related exactly, and merged references to other documents and libraries lead to their current versions.
 - https://github.com/eclipse-syson/syson/issues/2622 [import] Add new parser and linker modules for uploads, text insertion, and expression editing.
 References resolve against the current project's models and libraries through an isolated OMG-metamodel workspace, preserving the original SysON objects and their identities.
 String literal escapes are decoded into semantic values, and large documents no longer pass through an intermediate JSON AST.
