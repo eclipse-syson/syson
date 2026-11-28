@@ -53,8 +53,11 @@ final class SysMLDraftWording {
 
     private final ImportedText importedText = new ImportedText();
 
-    SysMLDraftWording(Comparison comparison) {
+    private final SysMLExternalReferences externalReferences;
+
+    SysMLDraftWording(Comparison comparison, SysMLExternalReferences externalReferences) {
         this.comparison = Objects.requireNonNull(comparison);
+        this.externalReferences = Objects.requireNonNull(externalReferences);
     }
 
     /**
@@ -134,8 +137,8 @@ final class SysMLDraftWording {
     }
 
     /**
-     * Tells whether a current element stands for a draft element: its match in the compared documents, or the same
-     * element outside them, such as a library element.
+     * Tells whether a current element stands for a draft element: its match in the compared documents, or the current
+     * version of an element outside them, such as an element of another document or of a library.
      */
     private boolean isCounterpart(EObject draftTarget, EObject currentTarget) {
         Match match = this.comparison.getMatch(draftTarget);
@@ -143,7 +146,8 @@ final class SysMLDraftWording {
         if (match != null) {
             counterpart = match.getLeft() == currentTarget;
         } else {
-            counterpart = draftTarget == currentTarget || EcoreUtil.getURI(draftTarget).equals(EcoreUtil.getURI(currentTarget));
+            counterpart = this.externalReferences.counterpart(draftTarget).orElse(null) == currentTarget
+                    || EcoreUtil.getURI(draftTarget).equals(EcoreUtil.getURI(currentTarget));
         }
         return counterpart;
     }

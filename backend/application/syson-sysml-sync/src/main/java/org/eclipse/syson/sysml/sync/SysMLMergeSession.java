@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.eclipse.emf.common.util.BasicMonitor;
@@ -84,10 +85,17 @@ public final class SysMLMergeSession {
 
     private final SysMLDraftWording wording;
 
-    SysMLMergeSession(Comparison comparison) {
-        this.wording = new SysMLDraftWording(comparison);
+    private final SysMLExternalReferences externalReferences;
+
+    /** The conflicts on draft references to elements deleted from the current model, with the missing elements. */
+    private final Map<Conflict, List<EObject>> missingTargets = new LinkedHashMap<>();
+
+    SysMLMergeSession(Comparison comparison, SysMLExternalReferences externalReferences) {
+        this.externalReferences = externalReferences;
+        this.wording = new SysMLDraftWording(comparison, externalReferences);
         this.groupUnits(comparison);
         this.conflictConcurrentValueChanges(comparison);
+        this.conflictMissingTargets(comparison);
         for (Conflict conflict : comparison.getConflicts()) {
             if (conflict.getKind() == ConflictKind.REAL) {
                 this.conflicts.put(CONFLICT_PREFIX + (this.conflicts.size() + 1), conflict);
@@ -121,6 +129,45 @@ public final class SysMLMergeSession {
                 comparison.getConflicts().add(conflict);
             }
         }
+    }
+
+    /**
+     * Turns the draft references to elements outside the compared documents that no longer exist in the current model
+     * into conflicts that only keeping the current model settles.
+     * <p>
+     * The draft is linked against a snapshot of the model: another document of the current model can have lost the
+     * element a new draft reference leads to, which the comparison of the edited documents does not see. Taking the
+     * draft would leave the current model referring to the snapshot.
+     * </p>
+     */
+    private void conflictMissingTargets(Comparison comparison) {
+        for (Diff diff : comparison.getDifferences()) {
+            if (diff instanceof ReferenceChange change && this.isDraftReference(change) && change.getKind() != DifferenceKind.DELETE
+                    && this.isMissingFromCurrent(change.getValue(), comparison)) {
+                Conflict conflict = diff.getConflict();
+                if (conflict == null || conflict.getKind() != ConflictKind.REAL) {
+                    conflict = CompareFactory.eINSTANCE.createConflict();
+                    conflict.setKind(ConflictKind.REAL);
+                    this.moveIntoConflict(diff, conflict, comparison);
+                    comparison.getConflicts().add(conflict);
+                }
+                this.missingTargets.computeIfAbsent(conflict, ignored -> new ArrayList<>()).add(change.getValue());
+            }
+        }
+    }
+
+    /**
+     * Tells whether a change of a non-containment reference comes from the draft.
+     */
+    private boolean isDraftReference(ReferenceChange change) {
+        return change.getSource() == DifferenceSource.RIGHT && !change.getReference().isContainment();
+    }
+
+    /**
+     * Tells whether an element outside the compared documents has no version in the current model.
+     */
+    private boolean isMissingFromCurrent(EObject target, Comparison comparison) {
+        return comparison.getMatch(target) == null && this.externalReferences.counterpart(target).isEmpty();
     }
 
     private boolean hasChanges(List<Diff> unit, DifferenceSource source) {
@@ -397,16 +444,30 @@ public final class SysMLMergeSession {
     private List<String> checkDecisions(Collection<SysMLConflictDecision> decisions, Map<Conflict, ConflictResolution> resolutions) {
         List<String> rejected = new ArrayList<>();
         for (SysMLConflictDecision decision : decisions) {
-            Conflict conflict = this.conflicts.get(decision.conflictId());
-            if (conflict == null) {
-                rejected.add("Unknown conflict: " + decision.conflictId());
-            } else if (this.resolved.contains(conflict)) {
-                rejected.add("Conflict already settled: " + decision.conflictId());
-            } else if (resolutions.put(conflict, decision.resolution()) != null) {
+            Optional<String> rejection = this.rejection(decision);
+            if (rejection.isPresent()) {
+                rejected.add(rejection.get());
+            } else if (resolutions.put(this.conflicts.get(decision.conflictId()), decision.resolution()) != null) {
                 rejected.add("Several decisions for conflict: " + decision.conflictId());
             }
         }
         return rejected;
+    }
+
+    /**
+     * Tells why a decision cannot settle the conflict it names, if it cannot.
+     */
+    private Optional<String> rejection(SysMLConflictDecision decision) {
+        Conflict conflict = this.conflicts.get(decision.conflictId());
+        Optional<String> rejection = Optional.empty();
+        if (conflict == null) {
+            rejection = Optional.of("Unknown conflict: " + decision.conflictId());
+        } else if (this.resolved.contains(conflict)) {
+            rejection = Optional.of("Conflict already settled: " + decision.conflictId());
+        } else if (decision.resolution() == ConflictResolution.TAKE_DRAFT && this.missingTargets.containsKey(conflict)) {
+            rejection = Optional.of("The draft of conflict " + decision.conflictId() + " refers to elements deleted from the current model");
+        }
+        return rejection;
     }
 
     /**
@@ -452,6 +513,12 @@ public final class SysMLMergeSession {
      */
     private void merge(Collection<Diff> diffs) {
         new BatchMerger(this.mergers).copyAllRightToLeft(diffs, new BasicMonitor());
+        for (Diff diff : diffs) {
+            if (diff instanceof ReferenceChange change && this.isDraftReference(change) && diff.getState() == DifferenceState.MERGED
+                    && diff.getMatch().getLeft() != null) {
+                this.externalReferences.redirect(diff.getMatch().getLeft(), change.getReference());
+            }
+        }
         this.wording.carry(diffs);
     }
 
@@ -485,6 +552,13 @@ public final class SysMLMergeSession {
                 .reduce((first, second) -> first + ", " + second)
                 .map(elements -> "Concurrent changes on " + elements)
                 .orElse("Concurrent changes");
-        return new SysMLConflict(id, description, current, draft);
+        List<ConflictResolution> resolutions = List.of(ConflictResolution.values());
+        List<EObject> missing = this.missingTargets.get(conflict);
+        if (missing != null) {
+            description = missing.stream().map(this.describer::label).distinct().reduce((first, second) -> first + ", " + second)
+                    .map(elements -> "The draft refers to elements deleted from the current model: " + elements).orElseThrow();
+            resolutions = List.of(ConflictResolution.KEEP_CURRENT);
+        }
+        return new SysMLConflict(id, description, current, draft, resolutions);
     }
 }

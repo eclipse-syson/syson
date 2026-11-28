@@ -47,6 +47,11 @@ import org.eclipse.syson.sysml.SysmlPackage;
  * Matches the three versions of a SysML document through its structure, the way a reader relates two versions of a
  * text.
  * <p>
+ * Elements sharing their identifier are the same element: a snapshot of the current model taken when the draft started
+ * is related to the current model this way, whatever changed since. The draft, imported from text, has new identifiers
+ * and is related to the other versions through its structure.
+ * </p>
+ * <p>
  * A named element is the same element when it has the same metaclass and the same path of names, or, once moved, when
  * it is the only element of its metaclass with that name. A membership or another relationship owning a single element
  * follows the element it owns: a position in a list of members means nothing. An anonymous element, such as the value
@@ -113,6 +118,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          * Computes the identifiers: elements of the same tuple share one, the other elements have their own.
          */
         Map<EObject, String> identifiers() {
+            this.matchIdentifiers();
             this.matchRoots();
             this.matchNamedElementsByPath();
             this.matchMovedNamedElements();
@@ -138,6 +144,31 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         }
 
         /**
+         * Relates the elements of the versions that share their identifier, such as the current model and a snapshot of
+         * it taken when the draft started: whatever changed in the current model, they are the same element.
+         * <p>
+         * A draft imported from text has new identifiers, and is related to the other versions by the next phases.
+         * </p>
+         */
+        private void matchIdentifiers() {
+            Map<String, EObject[]> byIdentifier = new LinkedHashMap<>();
+            Set<String> ambiguous = new HashSet<>();
+            for (int side = 0; side < SIDES; side++) {
+                for (EObject object : this.sides.get(side)) {
+                    if (object instanceof Element element && element.getElementId() != null) {
+                        EObject[] group = byIdentifier.computeIfAbsent(element.getElementId(), ignored -> new EObject[SIDES]);
+                        if (group[side] != null) {
+                            ambiguous.add(element.getElementId());
+                        }
+                        group[side] = object;
+                    }
+                }
+            }
+            ambiguous.forEach(byIdentifier::remove);
+            byIdentifier.values().forEach(this::relate);
+        }
+
+        /**
          * Relates the root of each version: a document has a single root namespace.
          */
         private void matchRoots() {
@@ -149,7 +180,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                     roots[side] = sideRoots.get(0);
                 }
             }
-            this.addIfConsistent(roots);
+            this.relate(roots);
         }
 
         /**
@@ -179,7 +210,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 }));
             }
             for (EObject[] tuple : List.copyOf(this.tuples)) {
-                String key = this.nameKey(Arrays.stream(tuple).filter(Objects::nonNull).findFirst().orElseThrow());
+                String key = this.nameKey(this.referenceOf(tuple));
                 for (int side = 0; side < SIDES && key != null; side++) {
                     EObject moved = byName.get(side).get(key);
                     if (tuple[side] == null && moved != null && !this.tupleOf.containsKey(moved)) {
@@ -212,7 +243,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                         owners[side] = relationship;
                     }
                 }
-                this.addIfConsistent(owners);
+                this.relate(owners);
             }
         }
 
@@ -263,8 +294,9 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                         proposal[side] = null;
                     }
                 }
-                if (this.addIfConsistent(proposal)) {
-                    owners.add(proposal);
+                EObject[] related = this.relate(proposal);
+                if (related != null) {
+                    owners.add(related);
                 }
             }
         }
@@ -579,8 +611,12 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 Deque<EObject[]> owners) {
             for (EObject[] children : this.childrenByKey(owner, feature, keyOf, inOrder)) {
                 boolean related = !needsOrigin || owner[ORIGIN] == null || children[ORIGIN] != null;
-                if (related && this.addIfConsistent(children)) {
-                    owners.add(children);
+                EObject[] tuple = null;
+                if (related) {
+                    tuple = this.relate(children);
+                }
+                if (tuple != null) {
+                    owners.add(tuple);
                 }
             }
         }
@@ -724,7 +760,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 for (int side = 0; side < SIDES; side++) {
                     tuple[side] = byKey.get(side).get(key);
                 }
-                this.addIfConsistent(tuple);
+                this.relate(tuple);
             }
         }
 
@@ -748,33 +784,68 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         }
 
         /**
-         * Records a tuple when it relates at least two versions of elements of the same metaclass that are not
-         * matched yet.
+         * Relates elements of at least two versions having the same metaclass, either as a new tuple or by completing
+         * the tuple some of them already belong to.
+         * <p>
+         * A tuple is only completed in its empty places: an element related to another element of its own version is
+         * never related again.
+         * </p>
          *
-         * @return whether the tuple was recorded.
+         * @return the new or completed tuple, or {@code null} if nothing was related.
          */
-        private boolean addIfConsistent(EObject[] tuple) {
+        private EObject[] relate(EObject[] proposal) {
             int present = 0;
             Object type = null;
             boolean consistent = true;
-            for (EObject object : tuple) {
+            EObject[] existing = null;
+            for (int side = 0; side < SIDES; side++) {
+                EObject object = proposal[side];
                 if (object != null) {
                     present++;
-                    consistent = consistent && !this.tupleOf.containsKey(object) && (type == null || type == object.eClass());
+                    consistent = consistent && (type == null || type == object.eClass());
                     type = object.eClass();
-                }
-            }
-            boolean added = consistent && present >= 2;
-            if (added) {
-                this.tupleIds.put(tuple, this.tuples.size());
-                this.tuples.add(tuple);
-                for (EObject object : tuple) {
-                    if (object != null) {
-                        this.tupleOf.put(object, tuple);
+                    EObject[] tuple = this.tupleOf.get(object);
+                    if (tuple != null) {
+                        consistent = consistent && (existing == null || existing == tuple);
+                        existing = tuple;
                     }
                 }
             }
-            return added;
+            EObject[] related = null;
+            if (consistent && present >= 2 && existing == null) {
+                related = proposal;
+                this.tupleIds.put(proposal, this.tuples.size());
+                this.tuples.add(proposal);
+                Arrays.stream(proposal).filter(Objects::nonNull).forEach(object -> this.tupleOf.put(object, proposal));
+            } else if (consistent && present >= 2) {
+                related = this.completeWith(existing, proposal);
+            }
+            return related;
+        }
+
+        /**
+         * Puts the elements of a proposal that are not related yet in the empty places of a tuple, if they all fit.
+         */
+        private EObject[] completeWith(EObject[] tuple, EObject[] proposal) {
+            boolean fits = true;
+            boolean completed = false;
+            for (int side = 0; side < SIDES; side++) {
+                if (proposal[side] != null && tuple[side] != proposal[side]) {
+                    fits = fits && tuple[side] == null;
+                    completed = true;
+                }
+            }
+            EObject[] related = null;
+            if (fits && completed) {
+                for (int side = 0; side < SIDES; side++) {
+                    if (proposal[side] != null && tuple[side] == null) {
+                        tuple[side] = proposal[side];
+                        this.tupleOf.put(proposal[side], tuple);
+                    }
+                }
+                related = tuple;
+            }
+            return related;
         }
     }
 }

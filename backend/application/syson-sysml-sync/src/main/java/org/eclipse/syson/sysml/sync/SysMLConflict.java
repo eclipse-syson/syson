@@ -26,9 +26,13 @@ import java.util.Objects;
  *            the changes of the current model involved in the conflict.
  * @param draftChanges
  *            the changes of the draft involved in the conflict.
+ * @param resolutions
+ *            the decisions that can settle the conflict: both, or only {@link ConflictResolution#KEEP_CURRENT} when the
+ *            draft refers to an element that no longer exists in the current model.
  * @author cbrun
  */
-public record SysMLConflict(String id, String description, List<SysMLChange> currentChanges, List<SysMLChange> draftChanges) {
+public record SysMLConflict(String id, String description, List<SysMLChange> currentChanges, List<SysMLChange> draftChanges,
+        List<ConflictResolution> resolutions) {
 
     /**
      * Requires every component and keeps immutable copies of the changes.
@@ -38,5 +42,6 @@ public record SysMLConflict(String id, String description, List<SysMLChange> cur
         Objects.requireNonNull(description);
         currentChanges = List.copyOf(currentChanges);
         draftChanges = List.copyOf(draftChanges);
+        resolutions = List.copyOf(resolutions);
     }
 }
