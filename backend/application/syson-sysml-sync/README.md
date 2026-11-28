@@ -16,7 +16,8 @@ model without losing the concurrent changes.
 | `current` | The documents receiving the merge, changed concurrently since `origin`. | The live model, edited by Bob    |
 | `draft`   | The documents whose changes are merged into `current`.                  | The text edited by Alice         |
 
-Each version is a list of document resources; versions of the same document have the same resource URI. The resources
+Each version is a list of document resources; versions of the same document have the same resource URI, and the three
+versions must hold the same documents: a document missing from the draft would read as deleted by it. The resources
 are neither moved nor copied, and `current` is modified in place: the elements that are kept retain their identity and
 identifiers, so representations built on them stay valid.
 
@@ -48,7 +49,8 @@ report.isComplete(); // true once no conflict is pending and no draft change is 
 - A draft change that depends on a pending conflict is reported as `blocked`. So is the draft deletion of the content of
   an element whose own deletion is in conflict: it follows the decision taken on that element.
 - `KEEP_CURRENT` discards the draft changes of the conflict, and the draft changes requiring them. `TAKE_DRAFT` applies
-  them, overriding the concurrent changes.
+  them, undoing the concurrent changes, which the report lists as `overridden`: taking the draft over a concurrent
+  deletion restores the whole deleted element.
 - A batch of decisions naming an unknown or already settled conflict is rejected as a whole: nothing is applied and
   `report.rejectedDecisions()` tells why.
 - The API reports invalid input in its results instead of throwing, as the rest of SysON does.
@@ -68,12 +70,22 @@ relates two versions of a text:
   element of its metaclass with that name;
 - a membership follows the element it owns, whatever its position among the members;
 - an anonymous element, such as a value, a typing or a transition, is matched by its content among its siblings, or
-  when it is the only one of its metaclass at that place. This also matches an element renamed on one side;
-- two additions made on both sides at the same place are never paired.
+  when it is the only one of its metaclass at that place. Identical siblings, such as the implicit parameters of a
+  transition, are matched in order;
+- a renamed element is matched with its origin when it kept its content apart from its name, or, if it was also
+  edited, when it still holds some of the original content or is referred to in its place. The name is not needed:
+  among look-alike additions at the same place, the renamed element is the one the unchanged elements refer to. Both
+  versions can rename the same element, which is then a conflict;
+- elements referred to are told apart by their match rather than their name, so that the content of an element is the
+  same in a version that renamed an element it refers to;
+- two versions agreeing on an element are related first, and the third version's element completes them, such as a
+  value changed on one side only;
+- two additions made on both sides at the same place are never paired, nor is a deleted element paired with an
+  unrelated addition that took its place.
 
-The session then treats as one change the parts of a value or multiplicity, and the parts of a draft deletion. Changes
-made on both sides to the same value or multiplicity conflict, and a deletion is merged, kept pending or discarded as a
-whole.
+The session then treats as one change the parts of a value or multiplicity, and the parts of a deletion made by either
+version. Changes made on both sides to the same value or multiplicity conflict, and a deletion is merged, kept pending,
+discarded or undone as a whole.
 
 ## Wording of merged changes
 
@@ -120,6 +132,10 @@ Alice's short name relied on.
 - `origin` and `current` are matched by structure, even when `origin` is a snapshot sharing identifiers with `current`.
 - Anonymous siblings of the same metaclass that are both edited, such as two transitions changed at once, are seen as
   deleted and added.
+- Look-alike elements renamed at the same place, such as two empty definitions renamed at once with nothing referring
+  to them, are not told apart: they are seen as deleted and added rather than guessed.
+- Notes (`//`) are not part of the model: a draft adding or changing notes changes nothing, and a text exported from
+  the model after the merge does not show them.
 
 ## Tests
 
@@ -132,9 +148,16 @@ reference may lead to another version.
   units, enumerations and multiplicities, specializations, packages and imports, reordering and comments, flows,
   constraints and calculations, use cases.
 - `threeway/scenarios`, `threeway/project`: concurrent editing sessions that merge without decision, including a
-  larger vehicle model and a project of two documents.
-- `threeway/conflicts`: one conflict per case (same value, multiplicity, retyping, deletion against edition or new
-  reference, same-name additions, concurrent moves) with the expected model for each decision.
+  larger vehicle model and a project of two documents, renames next to additions or combined with edits, an element
+  replaced by another, crossed renames, reordered members, interfaces, states, dependencies, flags and short names,
+  metadata, a moved package, identical comments, use cases and a larger refactoring.
+- `threeway/conflicts`: one conflict per case, with the expected model for each decision: same value, multiplicity,
+  retyping, deletion against edition, move or new reference on either side, same-name additions, concurrent moves,
+  concurrent renames, rename against deletion, visibility, move into a deleted package, specialization, value against
+  deletion.
+- `threeway/blocked` and `SysMLMergeSessionContractTest`: what each step of a session reports, merges, blocks,
+  discards and overrides, and what it rejects. `compare/SysMLStructuralMatchingTest` checks the matching rules on
+  hand-built documents.
 - `threeway/wording`: merged draft changes exported as Alice wrote them (new elements, retyping, verbose keywords,
   conflict decisions), and her spellings giving way once Bob renamed their target or removed their import. These
   cases compare the exported text line for line; the others compare models.

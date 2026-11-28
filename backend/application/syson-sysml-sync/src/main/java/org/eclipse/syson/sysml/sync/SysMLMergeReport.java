@@ -21,6 +21,9 @@ import java.util.List;
  *            the draft changes applied to the current model by this step.
  * @param discarded
  *            the draft changes given up by this step because a conflict was settled in favor of the current model.
+ * @param overridden
+ *            the changes of the current model undone by this step because a conflict was settled in favor of the draft,
+ *            such as a concurrent deletion of an element the draft changed.
  * @param blocked
  *            the draft changes that do not conflict themselves but depend on a change of a pending conflict; they are
  *            merged or discarded once that conflict is settled.
@@ -31,8 +34,8 @@ import java.util.List;
  *            nothing was merged.
  * @author cbrun
  */
-public record SysMLMergeReport(List<SysMLChange> merged, List<SysMLChange> discarded, List<SysMLChange> blocked, List<SysMLConflict> pendingConflicts,
-        List<String> rejectedDecisions) {
+public record SysMLMergeReport(List<SysMLChange> merged, List<SysMLChange> discarded, List<SysMLChange> overridden, List<SysMLChange> blocked,
+        List<SysMLConflict> pendingConflicts, List<String> rejectedDecisions) {
 
     /**
      * Keeps immutable copies of the lists.
@@ -40,6 +43,7 @@ public record SysMLMergeReport(List<SysMLChange> merged, List<SysMLChange> disca
     public SysMLMergeReport {
         merged = List.copyOf(merged);
         discarded = List.copyOf(discarded);
+        overridden = List.copyOf(overridden);
         blocked = List.copyOf(blocked);
         pendingConflicts = List.copyOf(pendingConflicts);
         rejectedDecisions = List.copyOf(rejectedDecisions);

@@ -39,7 +39,6 @@ import org.eclipse.emf.compare.merge.BatchMerger;
 import org.eclipse.emf.compare.merge.ComputeDiffsToMerge;
 import org.eclipse.emf.compare.merge.DiffRelationshipComputer;
 import org.eclipse.emf.compare.merge.IMerger;
-import org.eclipse.emf.compare.merge.MergeBlockedByConflictException;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Expression;
@@ -153,8 +152,10 @@ public final class SysMLMergeSession {
      * Gathers the changes that the user sees as a single change, which are merged, blocked, settled and discarded
      * together.
      * <p>
-     * A deletion is all or nothing: when a draft deletes an element, the changes reported inside it, such as the
-     * deletion of its contents or the reset of their references, belong to that deletion. A value or a multiplicity is
+     * A deletion is all or nothing: when either version deletes an element, the changes reported inside it, such as
+     * the deletion of its contents or the reset of their references, belong to that deletion. Taking the draft over a
+     * concurrent deletion thus restores the whole deleted element, and the draft deletion of an element is merged,
+     * held or discarded with the deletion of its contents. A value or a multiplicity is
      * replaced as a whole: taking the draft's {@code [3]} over a concurrent {@code [1..2]} must not keep the
      * concurrent lower bound.
      * </p>
@@ -163,7 +164,7 @@ public final class SysMLMergeSession {
         Map<EObject, Match> deletedRoots = new IdentityHashMap<>();
         for (Diff diff : comparison.getDifferences()) {
             EObject deleted = this.deletedOriginObject(diff);
-            if (diff.getSource() == DifferenceSource.RIGHT && deleted != null) {
+            if (deleted != null) {
                 deletedRoots.put(deleted, comparison.getMatch(deleted));
             }
         }
@@ -185,7 +186,7 @@ public final class SysMLMergeSession {
     }
 
     /**
-     * Gives the unit of a change: the outermost element deleted by the draft around the changed element, else the
+     * Gives the unit of a change: the outermost element deleted by a version around the changed element, else the
      * value or multiplicity holding it, else none.
      */
     private Object unitOf(Diff diff, Map<EObject, Match> deletedRoots) {
@@ -303,6 +304,7 @@ public final class SysMLMergeSession {
      */
     public SysMLMergeReport mergeNonConflictingChanges() {
         List<SysMLChange> merged = new ArrayList<>();
+        List<SysMLChange> overridden = new ArrayList<>();
         List<SysMLChange> blocked = new ArrayList<>();
         for (Diff diff : this.unresolvedDraftDiffs()) {
             if (diff.getState() != DifferenceState.UNRESOLVED) {
@@ -317,15 +319,16 @@ public final class SysMLMergeSession {
                 blocked.add(this.changes.get(diff));
                 continue;
             }
-            try {
-                Set<Diff> toMerge = this.diffsToMerge(group);
+            Set<Diff> toMerge = this.diffsToMerge(group);
+            if (toMerge.containsAll(group)) {
                 this.merge(toMerge);
-                toMerge.stream().map(this.changes::get).forEach(merged::add);
-            } catch (MergeBlockedByConflictException exception) {
+                this.report(toMerge, merged, overridden);
+            } else {
+                // A change it requires is in a pending conflict.
                 blocked.add(this.changes.get(diff));
             }
         }
-        return new SysMLMergeReport(merged, List.of(), blocked, this.pendingConflicts(), List.of());
+        return new SysMLMergeReport(merged, List.of(), overridden, blocked, this.pendingConflicts(), List.of());
     }
 
     /**
@@ -346,7 +349,7 @@ public final class SysMLMergeSession {
         if (rejected.isEmpty()) {
             report = this.apply(resolutions);
         } else {
-            report = new SysMLMergeReport(List.of(), List.of(), List.of(), this.pendingConflicts(), rejected);
+            report = new SysMLMergeReport(List.of(), List.of(), List.of(), List.of(), this.pendingConflicts(), rejected);
         }
         return report;
     }
@@ -357,6 +360,7 @@ public final class SysMLMergeSession {
     private SysMLMergeReport apply(Map<Conflict, ConflictResolution> resolutions) {
         List<SysMLChange> merged = new ArrayList<>();
         List<SysMLChange> discarded = new ArrayList<>();
+        List<SysMLChange> overridden = new ArrayList<>();
         resolutions.forEach((conflict, resolution) -> {
             List<Diff> draftDiffs = conflict.getDifferences().stream()
                     .filter(diff -> diff.getSource() == DifferenceSource.RIGHT)
@@ -365,15 +369,16 @@ public final class SysMLMergeSession {
                     .toList();
             if (resolution == ConflictResolution.TAKE_DRAFT) {
                 // The concurrent changes of the conflict, and of the deletion, value or multiplicity it is about, give way.
-                List<Diff> overridden = conflict.getDifferences().stream()
+                List<Diff> concurrent = conflict.getDifferences().stream()
                         .flatMap(diff -> this.unitOf(diff).stream())
                         .filter(diff -> diff.getSource() == DifferenceSource.LEFT && diff.getState() == DifferenceState.UNRESOLVED)
                         .distinct()
                         .toList();
-                this.merge(overridden);
+                this.merge(concurrent);
+                this.report(concurrent, merged, overridden);
                 Set<Diff> toMerge = new ComputeDiffsToMerge(true, new DiffRelationshipComputer(this.mergers)).getAllDiffsToMerge(draftDiffs);
                 this.merge(toMerge);
-                toMerge.stream().map(this.changes::get).forEach(merged::add);
+                this.report(toMerge, merged, overridden);
             } else {
                 draftDiffs.forEach(diff -> this.discardWithDependents(diff, discarded));
             }
@@ -381,7 +386,8 @@ public final class SysMLMergeSession {
         });
         SysMLMergeReport unblocked = this.mergeNonConflictingChanges();
         merged.addAll(unblocked.merged());
-        return new SysMLMergeReport(merged, discarded, unblocked.blocked(), unblocked.pendingConflicts(), List.of());
+        overridden.addAll(unblocked.overridden());
+        return new SysMLMergeReport(merged, discarded, overridden, unblocked.blocked(), unblocked.pendingConflicts(), List.of());
     }
 
     /**
@@ -404,7 +410,8 @@ public final class SysMLMergeSession {
     }
 
     /**
-     * Computes the differences to merge with draft changes, failing if one of them belongs to a pending conflict.
+     * Computes the differences to merge with draft changes, leaving out the draft changes that require a change in a
+     * pending conflict, and the changes they require.
      */
     private Set<Diff> diffsToMerge(List<Diff> diffs) {
         return new ComputeDiffsToMerge(true, new DiffRelationshipComputer(this.mergers))
@@ -423,6 +430,20 @@ public final class SysMLMergeSession {
             this.draftUnitOf(diff).forEach(member -> this.discardWithDependents(member, discarded));
             diff.getRequiredBy().stream().filter(dependent -> dependent.getSource() == DifferenceSource.RIGHT)
                     .forEach(dependent -> this.discardWithDependents(dependent, discarded));
+        }
+    }
+
+    /**
+     * Reports merged differences: the draft ones as merged, the current ones, which merging from the draft undoes, as
+     * overridden.
+     */
+    private void report(Collection<Diff> diffs, List<SysMLChange> merged, List<SysMLChange> overridden) {
+        for (Diff diff : diffs) {
+            if (diff.getSource() == DifferenceSource.RIGHT) {
+                merged.add(this.changes.get(diff));
+            } else {
+                overridden.add(this.changes.get(diff));
+            }
         }
     }
 
