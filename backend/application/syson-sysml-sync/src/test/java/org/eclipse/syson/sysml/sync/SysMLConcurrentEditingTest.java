@@ -45,7 +45,9 @@ public class SysMLConcurrentEditingTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "requirements-review", "powertrain-wiring", "lamp-states", "bike-values", "action-flow", "fuel-flows", "enum-literals",
-        "concurrent-deletions", "move-and-edit", "vehicle-model" })
+        "concurrent-deletions", "move-and-edit", "vehicle-model", "rename-next-to-addition", "replace-element", "crossed-renames", "reorder-members",
+        "interface-wiring", "renamed-state", "dependencies", "flags-and-short-names", "metadata", "package-move", "identical-comments", "use-case-actors",
+        "large-refactoring", "rename-and-edit" })
     public void mergesNonConflictingSessions(String scenario) {
         String folder = "threeway/scenarios/" + scenario + "/";
         this.assertMergedWithoutDecision(this.version(folder, "origin"), this.version(folder, "current"), this.version(folder, "draft"),
@@ -59,6 +61,18 @@ public class SysMLConcurrentEditingTest {
         this.assertMergedWithoutDecision(this.documents.loadProject(folder + "origin", DEFINITIONS, ARCHITECTURE),
                 this.documents.loadProject(folder + "current", DEFINITIONS, ARCHITECTURE), this.documents.loadProject(folder + "draft", DEFINITIONS, ARCHITECTURE),
                 this.documents.loadProject(folder + "merged", DEFINITIONS, ARCHITECTURE));
+    }
+
+    @DisplayName("GIVEN a definition renamed and edited in the draft, WHEN Bob documented it meanwhile, THEN it is the same element with both changes")
+    @Test
+    public void keepsTheIdentityOfAnElementRenamedAndEdited() {
+        String folder = "threeway/scenarios/rename-and-edit/";
+        List<Resource> current = this.version(folder, "current");
+        Element engine = SysMLTextualDocuments.find(current.get(0), "Garage::Engine").orElseThrow();
+
+        this.assertMergedWithoutDecision(this.version(folder, "origin"), current, this.version(folder, "draft"), this.version(folder, "merged"));
+
+        assertThat(SysMLTextualDocuments.find(current.get(0), "Garage::Motor")).containsSame(engine);
     }
 
     private List<Resource> version(String folder, String version) {

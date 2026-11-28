@@ -13,10 +13,13 @@
 package org.eclipse.syson.sysml.sync;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.emf.common.util.Diagnostic;
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.compare.Comparison;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.syson.sysml.sync.compare.SysMLModelComparator;
@@ -33,7 +36,8 @@ import org.eclipse.syson.sysml.sync.compare.SysMLModelComparator;
  * </p>
  * <p>
  * All versions are given in the SysON runtime metamodel, as lists of document resources where versions of the same
- * document have the same URI.
+ * document have the same URI. The three lists must hold the same documents: a document missing from the draft would
+ * read as deleted by the draft, and a document only in the draft has no place in the current model.
  * </p>
  *
  * @author cbrun
@@ -54,15 +58,23 @@ public final class SysMLThreeWayMerger {
      *            the documents receiving the merge.
      * @param draft
      *            the documents whose changes are merged.
-     * @return the merge session, listing the changes of both sides and their conflicts, or the errors of a comparison
-     *         that failed.
+     * @return the merge session, listing the changes of both sides and their conflicts, or why the draft cannot be
+     *         merged: the three versions do not hold the same documents, or the comparison failed.
      */
     public SysMLMergePreparation prepare(List<? extends Resource> origin, List<? extends Resource> current, List<? extends Resource> draft) {
-        Comparison comparison = this.comparator.compare(current, draft, origin);
-        List<String> blocking = errors(comparison.getDiagnostic());
+        List<String> blocking = new ArrayList<>();
+        Set<URI> documents = documents(current);
+        if (!documents.equals(documents(origin)) || !documents.equals(documents(draft))) {
+            blocking.add("The origin, current and draft versions must hold the same documents: " + documents(origin) + ", " + documents + ", "
+                    + documents(draft));
+        }
         Optional<SysMLMergeSession> session = Optional.empty();
         if (blocking.isEmpty()) {
-            session = Optional.of(new SysMLMergeSession(comparison));
+            Comparison comparison = this.comparator.compare(current, draft, origin);
+            blocking.addAll(errors(comparison.getDiagnostic()));
+            if (blocking.isEmpty()) {
+                session = Optional.of(new SysMLMergeSession(comparison));
+            }
         }
         return new SysMLMergePreparation(blocking, session);
     }
@@ -80,5 +92,11 @@ public final class SysMLThreeWayMerger {
                     .forEach(errors::add);
         }
         return errors;
+    }
+
+    private static Set<URI> documents(List<? extends Resource> version) {
+        Set<URI> documents = new LinkedHashSet<>();
+        version.forEach(resource -> documents.add(resource.getURI()));
+        return documents;
     }
 }

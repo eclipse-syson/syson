@@ -27,6 +27,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -40,6 +42,7 @@ import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.syson.application.configuration.SysONDefaultLibrariesConfiguration;
 import org.eclipse.syson.application.configuration.SysONLoadDefaultLibrariesOnApplicationStartConfiguration;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.metamodel.services.textual.ImportedText;
 import org.eclipse.syson.sysml.metamodel.services.textual.SysONTextSerializer;
 import org.eclipse.syson.sysml.services.SysMLParsingResult;
 import org.eclipse.syson.sysml.services.SysMLParsingService;
@@ -60,6 +63,9 @@ public final class SysMLTextualDocuments {
     private static List<Resource> standardLibraries;
 
     private static final ResourceSet LIBRARY_HOLDER = new ResourceSetImpl();
+
+    /** The documents imported so far, by libraries, document name and text; they are only handed out as copies. */
+    private static final Map<String, Resource> IMPORTED = new ConcurrentHashMap<>();
 
     private final SysMLParsingService parsingService = new SysMLParsingService();
 
@@ -102,7 +108,38 @@ public final class SysMLTextualDocuments {
      * @return the resource holding the imported root namespace.
      */
     public Resource load(String documentName, String text) {
-        return this.load(new ResourceSetImpl(), documentName, text);
+        String key = this.libraries.isEmpty() + ":" + documentName + ":" + text;
+        Resource imported = IMPORTED.computeIfAbsent(key, ignored -> this.load(new ResourceSetImpl(), documentName, text));
+        return this.copy(imported);
+    }
+
+    /**
+     * Copies an imported document into its own project, as another import of the same text would give it: new
+     * identifiers, the same references to the libraries and the same recorded wording.
+     * <p>
+     * Importing a text takes about a second; tests import the same fixtures many times.
+     * </p>
+     */
+    private Resource copy(Resource imported) {
+        EcoreUtil.Copier copier = new EcoreUtil.Copier();
+        List<EObject> roots = new ArrayList<>(copier.copyAll(imported.getContents()));
+        copier.copyReferences();
+        ImportedText importedText = new ImportedText();
+        copier.forEach((original, copy) -> {
+            importedText.copyKeywords(original, copy);
+            for (EReference reference : original.eClass().getEAllReferences()) {
+                if (!reference.isContainment()) {
+                    importedText.copyReferenceSpelling(original, copy, reference);
+                }
+            }
+            if (copy instanceof Element element) {
+                element.setElementId(UUID.randomUUID().toString());
+            }
+        });
+        Resource resource = new XMIResourceImpl(imported.getURI());
+        resource.getContents().addAll(roots);
+        new ResourceSetImpl().getResources().add(resource);
+        return resource;
     }
 
     /**

@@ -37,13 +37,17 @@ public class SysMLConflictScenariosTest {
     private final SysMLTextualDocuments documents = SysMLTextualDocuments.withStandardLibraries();
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "same-value", "multiplicity", "retyping", "delete-vs-edit", "delete-vs-new-reference", "same-name-additions", "concurrent-moves" })
+    @ValueSource(strings = { "same-value", "multiplicity", "retyping", "delete-vs-edit", "delete-vs-new-reference", "same-name-additions", "concurrent-moves",
+        "concurrent-renames", "edit-vs-delete", "new-reference-vs-delete", "rename-vs-delete", "visibility", "move-into-deleted-package", "delete-vs-move",
+        "specialization-change", "value-vs-delete" })
     public void takesTheDraft(String scenario) {
         this.assertSettled(scenario, ConflictResolution.TAKE_DRAFT, "draft-wins");
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "same-value", "multiplicity", "retyping", "delete-vs-edit", "delete-vs-new-reference", "same-name-additions", "concurrent-moves" })
+    @ValueSource(strings = { "same-value", "multiplicity", "retyping", "delete-vs-edit", "delete-vs-new-reference", "same-name-additions", "concurrent-moves",
+        "concurrent-renames", "edit-vs-delete", "new-reference-vs-delete", "rename-vs-delete", "visibility", "move-into-deleted-package", "delete-vs-move",
+        "specialization-change", "value-vs-delete" })
     public void keepsTheCurrentModel(String scenario) {
         this.assertSettled(scenario, ConflictResolution.KEEP_CURRENT, "current-wins");
     }
