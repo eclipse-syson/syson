@@ -81,12 +81,44 @@ public final class SysMLModelComparator {
      *         any.
      */
     public Comparison compare(final List<? extends Resource> left, final List<? extends Resource> right) {
-        final ResourceSetImpl leftScope = view(left);
-        final ResourceSetImpl rightScope = view(right);
+        return this.run(left, right, null);
+    }
+
+    /**
+     * Compares two versions of a set of documents that both derive from a common origin.
+     * <p>
+     * Each difference of the result is either a change made on the left side or a change made on the right side since
+     * the origin, and EMF Compare reports the changes of both sides that overlap as conflicts. Merging a right change
+     * from right to left applies it to the left documents.
+     * </p>
+     *
+     * @param left
+     *            the documents of the first version.
+     * @param right
+     *            the documents of the second version.
+     * @param origin
+     *            the documents of the version both sides derive from.
+     * @return the EMF Compare comparison of the three versions, whose diagnostic reports the errors met while
+     *         comparing, if any.
+     */
+    public Comparison compare(final List<? extends Resource> left, final List<? extends Resource> right, final List<? extends Resource> origin) {
+        return this.run(left, right, Objects.requireNonNull(origin));
+    }
+
+    /**
+     * Runs a two-way comparison when {@code origin} is {@code null}, a three-way comparison otherwise.
+     */
+    private Comparison run(final List<? extends Resource> left, final List<? extends Resource> right, final List<? extends Resource> origin) {
+        final List<ResourceSetImpl> scopes = new ArrayList<>(List.of(view(left), view(right)));
+        ResourceSetImpl originScope = null;
+        if (origin != null) {
+            originScope = view(origin);
+            scopes.add(originScope);
+        }
         try {
-            return this.engine().compare(new DefaultComparisonScope(leftScope, rightScope, null));
+            return this.engine().compare(new DefaultComparisonScope(scopes.get(0), scopes.get(1), originScope));
         } finally {
-            detachChangeTrackers(List.of(leftScope, rightScope));
+            detachChangeTrackers(scopes);
         }
     }
 
@@ -132,11 +164,21 @@ public final class SysMLModelComparator {
     }
 
     /**
-     * Matches the elements of the versions of a single document using their content fingerprints.
+     * Matches the elements of the versions of a single document.
+     * <p>
+     * Two-way comparisons use content fingerprints, which match large documents quickly and tell apart anonymous
+     * siblings such as identical comments. Three-way comparisons relate the versions through the SysML structure, so
+     * that changes made on both sides at the same place are reported as conflicts rather than lost.
+     * </p>
      */
     private void createMatches(final Comparison comparison, final List<EObject> left, final List<EObject> right, final List<EObject> origin,
             final Monitor monitor) {
-        final IEObjectMatcher matcher = new ContentHashEObjectMatcher(this.weights, new SysMLContentHasher(this.weights));
+        final IEObjectMatcher matcher;
+        if (origin.isEmpty()) {
+            matcher = new ContentHashEObjectMatcher(this.weights, new SysMLContentHasher(this.weights));
+        } else {
+            matcher = new SysMLStructuralMatcher();
+        }
         matcher.createMatches(comparison, left.iterator(), right.iterator(), origin.iterator(), monitor);
     }
 

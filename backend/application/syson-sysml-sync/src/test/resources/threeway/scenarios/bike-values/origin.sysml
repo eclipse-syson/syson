@@ -1,0 +1,13 @@
+package BikeData {
+    private import ScalarValues::*;
+    private import ISQ::*;
+    private import SI::*;
+
+    part def Bike {
+        attribute mass :> ISQ::mass = 21.5 [kg];
+        attribute wheelDiameter :> ISQ::length = 0.7 [m];
+        attribute gears : Integer = 9;
+        attribute electric : Boolean = true;
+        attribute model : String = "City";
+    }
+}
