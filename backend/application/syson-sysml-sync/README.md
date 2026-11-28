@@ -75,10 +75,48 @@ The session then treats as one change the parts of a value or multiplicity, and 
 made on both sides to the same value or multiplicity conflict, and a deletion is merged, kept pending or discarded as a
 whole.
 
+## Wording of merged changes
+
+When SysON imports a document, it records how the user wrote it, so that exporting the model gives the same text back:
+
+- which of the equivalent keywords were used, such as `specializes` or `:>`, `defined by` or `:`, `subsets` or `:>`;
+- how references were spelled, such as `kitchen::oven` where SysON would write `Kitchen::kitchen::oven`.
+
+These records are EMF adapters on the imported elements (`KeywordAdapter`, `ImportedReferenceText`), not model
+content, so EMF Compare does not copy them: an element created by a merge has none, and a reference changed by a merge
+drops its own. Without more, the lines Alice just wrote come back reworded when she opens the document again, which is
+confusing in a text editor and makes her next changes noisy. For example, Alice adds to the draft:
+
+```sysml
+part def Fridge specializes Appliance;
+part fridge defined by Fridge;
+comment about kitchen::oven /* Check the door seal. */
+```
+
+Merged as is, SysON would export:
+
+```sysml
+part def Fridge :> Appliance;
+part fridge : Fridge;
+comment about Kitchen::kitchen::oven /* Check the door seal. */
+```
+
+The session therefore carries the draft wording over to what each merge step brings into the current model
+(`SysMLDraftWording`, with `ImportedText` from `syson-sysml-metamodel-services`):
+
+- an element created by the merge gets the keywords of the draft element it was copied from;
+- a reference set by the merge to the draft targets gets the draft spelling. A spelling names all the targets of a
+  reference, so it is not carried while only some of them are merged.
+
+Everything else keeps the wording of the current model, including the changes a `KEEP_CURRENT` decision keeps. A
+carried spelling is safe even if Bob changed the model meanwhile: the serializer only writes a spelling that still
+designates its target, and computes a name otherwise, for instance after Bob renamed `kitchen` or removed the import
+Alice's short name relied on.
+
 ### Known limitations
 
-- The spellings and keywords recorded by the import of the draft (reference names, optional keywords such as `first`)
-  are not carried by a merge: merged references are named as SysON names them. Unchanged elements keep their own.
+- A change of wording alone, such as replacing `:>` by `specializes` without changing the model, is not a model change
+  and is not merged. Neither are keyword changes on an element that existed before the draft.
 - `origin` and `current` are matched by structure, even when `origin` is a snapshot sharing identifiers with `current`.
 - Anonymous siblings of the same metaclass that are both edited, such as two transitions changed at once, are seen as
   deleted and added.
@@ -97,4 +135,7 @@ reference may lead to another version.
   larger vehicle model and a project of two documents.
 - `threeway/conflicts`: one conflict per case (same value, multiplicity, retyping, deletion against edition or new
   reference, same-name additions, concurrent moves) with the expected model for each decision.
+- `threeway/wording`: merged draft changes exported as Alice wrote them (new elements, retyping, verbose keywords,
+  conflict decisions), and her spellings giving way once Bob renamed their target or removed their import. These
+  cases compare the exported text line for line; the others compare models.
 - `threeway/origin|alice|bob|expected`: the step-by-step use of the session API.
