@@ -157,8 +157,25 @@ reference may lead to another version.
   deletion.
 - `threeway/blocked` and `SysMLMergeSessionContractTest`: what each step of a session reports, merges, blocks,
   discards and overrides, and what it rejects. `compare/SysMLStructuralMatchingTest` checks the matching rules on
-  hand-built documents.
+  hand-built documents, and `SysMLDiffDescriberTest` how changes are described to the user.
 - `threeway/wording`: merged draft changes exported as Alice wrote them (new elements, retyping, verbose keywords,
-  conflict decisions), and her spellings giving way once Bob renamed their target or removed their import. These
+  library references, references to several elements, conflict decisions), and her spellings giving way once Bob
+  renamed their target or removed their import. These
   cases compare the exported text line for line; the others compare models.
+- `threeway/formatting`: a draft only written differently (indentation, blank lines, line breaks, spaces, CRLF line
+  endings, notes, empty bodies, equivalent keywords, qualified or quoted names) changes nothing, with or without
+  concurrent changes; a reformatted draft with a few edits only merges the edits. The CRLF fixtures are kept as
+  written by a local `.gitattributes`.
+- `threeway/stories` (`SysMLSuccessiveSessionsTest`): a document saved several times by Alice while Bob edits the
+  model through the model API (`SysMLModelEdits`), with an editor refreshed after each save or keeping Alice's text,
+  a change made again after a decision kept the current model, an addition undone, renames on alternate sides.
+  Elements keep their identity across all the saves.
+- `SysMLRandomEditsTest`: for 25 seeds, random renames, deletions, additions and documentation made by Alice and Bob on
+  separate parts of the vehicle model merge without decision into the model obtained by making both sets of edits.
+- `SysMLLargeModelTest`: edits on both sides of a generated document of about 3000 lines and 10000 elements made of
+  look-alike definitions.
 - `threeway/origin|alice|bob|expected`: the step-by-step use of the session API.
+
+Importing a text takes about a second, mostly spent by the parser, while comparing three versions of a document of
+6000 lines and 21000 elements takes about a second and merging takes milliseconds. `SysMLTextualDocuments` therefore
+imports each fixture text once and hands out copies.

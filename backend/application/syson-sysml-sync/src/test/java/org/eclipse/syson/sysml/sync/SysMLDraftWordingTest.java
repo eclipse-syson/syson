@@ -46,7 +46,7 @@ public class SysMLDraftWordingTest {
     private final SysMLTextualDocuments documents = SysMLTextualDocuments.withStandardLibraries();
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "new-elements", "retyping", "keyword-choices" })
+    @ValueSource(strings = { "new-elements", "retyping", "keyword-choices", "library-and-many-targets" })
     public void exportsMergedChangesAsAliceWroteThem(String scenario) {
         String folder = FOLDER + scenario + "/";
         Resource current = this.load(folder, "current");
