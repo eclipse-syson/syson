@@ -104,11 +104,9 @@ public class GVDropFromExplorerVisibilityTests extends AbstractIntegrationTests 
             );
             var result = this.paletteQueryRunner.run(variables);
 
-            List<String> labels = JsonPath.read(result.data(), "$.data.viewer.editingContext.representation.description.palette.quickAccessTools[*].label");
-            assertThat(labels).hasSize(8);
-            assertThat(labels.get(6)).isEqualTo("Delete from Diagram");
-            List<String> ids = JsonPath.read(result.data(), "$.data.viewer.editingContext.representation.description.palette.quickAccessTools[*].id");
-            removeFromDiagramToolId.set(ids.get(6));
+            List<String> ids = JsonPath.read(result.data(),
+                    "$.data.viewer.editingContext.representation.description.palette.quickAccessTools[?(@.label == 'Delete from Diagram')].id");
+            assertThat(ids).singleElement().satisfies(removeFromDiagramToolId::set);
         };
 
         // Remove the node from the diagram

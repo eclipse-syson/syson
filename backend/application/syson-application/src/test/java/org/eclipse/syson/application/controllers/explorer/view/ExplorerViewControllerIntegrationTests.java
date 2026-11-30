@@ -241,7 +241,7 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
             List<String> additionalReports = JsonPath.read(result.data(), reportPath + ".additionalReports");
             assertThat(additionalReports).isEmpty();
             DataTree impactTree = this.objectMapper.convertValue(JsonPath.parse(result.data()).read(reportPath + ".impactTree"), DataTree.class);
-            // Until #2710, the report describes the removal of the OwningMembership containing a0.
+            // The report describes the removal of the OwningMembership containing a0.
             assertThat(impactTree.nodes()).as("Removal of a0 from RootPackage").anySatisfy(node -> {
                 assertThat(node.parentId()).isEqualTo(GeneralViewItemAndAttributeProjectData.SemanticIds.ROOTPACKAGE_ID);
                 assertThat(node.label().toString()).startsWith("ownedRelationship:");

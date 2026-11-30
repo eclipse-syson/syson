@@ -20,6 +20,9 @@ Users can select a feature path to create the required local redefinitions in on
 The resulting feature is revealed in the _Explorer_ view.
 See xref:features/general-view.adoc#redefine-nested-feature[Redefine a nested feature] for instructions and an example.
 
+** `Delete with impact analysis` previews direct and indirect changes to the model when deleting a diagram node or edge.
+See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis].
+
 * For application developers:
 
 ** New metamodel query services expose nested feature paths from a `Type` context, including inherited features and effective redefinitions.
