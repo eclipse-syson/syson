@@ -282,14 +282,16 @@ You can reset it by deleting the {product} data in cache of your browser.
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-The `Delete with impact analysis` tool in the {explorer} lets you review the effects of deleting an element before confirming the operation.
-It is available alongside the existing `Delete` tool.
+The `Delete with impact analysis` tool lets you review the effects of deleting an element before confirming the operation.
+In a diagram, it is available for a single node or edge that can be deleted from the model.
 
 To preview a deletion, follow these steps:
 
-. Open the {explorer-menu} next to the element you want to delete.
-. Click `Delete with impact analysis`.
+. Open the {explorer-menu} next to the element you want to delete in the _Explorer_ view, or right-click the node or edge in the diagram to open its palette.
+. Click `Delete with impact analysis`. In the diagram palette, you can find it in the `Edit` section and in the quick-access toolbar.
 . Review the impact report in the dialog.
+
+In a diagram, you can also select the node or edge and press `Alt+Delete` as a shortcut to open the report.
 
 The report provides a summary of the changes and an expandable tree of affected elements.
 Expand the tree to inspect the elements and relationships affected by the deletion.

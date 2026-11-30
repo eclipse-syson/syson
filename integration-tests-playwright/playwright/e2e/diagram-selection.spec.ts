@@ -45,6 +45,55 @@ test.describe('diagram - general view', () => {
     await new PlaywrightProject(request).deleteProject(projectId);
   });
 
+  test('previews diagram deletion, preserves it on cancellation, and deletes it on confirmation', async ({ page }) => {
+    const explorer = new PlaywrightExplorer(page);
+    const partNode = new PlaywrightNode(page, 'part1', 'List');
+    const target = await explorer.getTreeItemLabel('part1');
+    const source = await explorer.getTreeItemLabel('source');
+    await explorer.insertTextualSysMLv2('Package1', 'part source :> part1;');
+    await expect(source).toBeVisible();
+    await expect(new PlaywrightNode(page, 'source', 'List').nodeLocator).toHaveCount(0);
+
+    const dialog = page.getByTestId('impact-analysis-dialog');
+    const confirm = dialog.getByTestId('impact-analysis-dialog-button-ok');
+    const palette = page.getByTestId('Palette');
+    const previewDeletion = async (fromQuickAccess: boolean) => {
+      await partNode.click();
+      await partNode.openPalette();
+      if (fromQuickAccess) {
+        await palette.getByTestId('Delete with impact analysis - Tool').click();
+      } else {
+        await palette.getByTestId('toolSection-Edit').click();
+        await palette.getByTestId('tool-Delete with impact analysis').click();
+      }
+      await expect(dialog.getByTestId('impact-analysis-report-nbElementModified')).toBeVisible();
+      await expect(confirm).toBeEnabled();
+    };
+
+    await previewDeletion(false);
+    await expect(dialog.getByTestId('datatree')).toBeVisible();
+    await expect(partNode.nodeLocator).toBeVisible();
+    await expect(target).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(partNode.nodeLocator).toBeVisible();
+    await expect(target).toBeVisible();
+
+    await previewDeletion(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await partNode.click();
+    await page.keyboard.press('Alt+Delete');
+    await expect(dialog.getByTestId('impact-analysis-report-nbElementModified')).toBeVisible();
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    await expect(partNode.nodeLocator).toHaveCount(0);
+    await expect(target).toHaveCount(0);
+    await expect(source).toBeVisible();
+  });
+
   test.skip('WHEN creating an attribute inside a part, THEN the new attribute is automatically selected and can be renamed immediately', async ({
     page,
   }) => {
