@@ -128,6 +128,7 @@ Confirming a selected feature path materializes the required local redefinition 
 
 - https://github.com/eclipse-syson/syson/issues/2654[#2654] [services] Add `redefineFeatureChain` to materialize and reuse local SysML usages along a selected path.
 Support positional parameter redefinitions in feature chains, including multiple inheritance and separate return positions.
+- https://github.com/eclipse-syson/syson/issues/2683[#2683] [Explorer] Add Delete with semantic impact analysis from explorer view.
 
 == v2026.11.0
 

@@ -36,11 +36,14 @@ import org.eclipse.sirius.components.collaborative.dto.CreateChildSuccessPayload
 import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IIdentityService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
+import org.eclipse.sirius.components.core.api.SuccessPayload;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionInput;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionSuccessPayload;
 import org.eclipse.sirius.components.graphql.tests.RepresentationDescriptionsQueryRunner;
+import org.eclipse.sirius.components.graphql.tests.api.GraphQLResult;
 import org.eclipse.sirius.components.graphql.tests.api.IExecuteEditingContextFunctionRunner;
+import org.eclipse.sirius.components.graphql.tests.api.IGraphQLRequestor;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.sirius.components.trees.Tree;
@@ -51,12 +54,14 @@ import org.eclipse.sirius.components.trees.tests.graphql.TreeItemPaletteExecutor
 import org.eclipse.sirius.web.application.views.explorer.ExplorerEventInput;
 import org.eclipse.sirius.web.application.views.explorer.services.ExplorerTreeItemContextMenuEntryProvider;
 import org.eclipse.sirius.web.tests.graphql.CreateChildMutationRunner;
+import org.eclipse.sirius.web.tests.graphql.TreeImpactAnalysisReportQueryRunner;
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.sirius.web.tests.services.explorer.ExplorerEventSubscriptionRunner;
 import org.eclipse.sirius.web.tests.services.representation.RepresentationIdBuilder;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.ExplorerViewDirectEditTestProjectData;
 import org.eclipse.syson.application.data.GeneralViewEmptyTestProjectData;
+import org.eclipse.syson.application.data.GeneralViewItemAndAttributeProjectData;
 import org.eclipse.syson.application.data.ProjectWithLibraryDependencyContainingLibraryPackageTestProjectData;
 import org.eclipse.syson.application.data.WithUserLibrariesTestProjectData;
 import org.eclipse.syson.services.SemanticRunnableFactory;
@@ -67,6 +72,7 @@ import org.eclipse.syson.sysml.FramedConcernMembership;
 import org.eclipse.syson.sysml.LibraryPackage;
 import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.RequirementConstraintMembership;
+import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.eclipse.syson.tree.explorer.filters.SysONTreeFilterConstants;
@@ -82,6 +88,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
+import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 /**
@@ -177,6 +184,12 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
     private TreeItemPaletteExecutor treeItemPaletteExecutor;
 
     @Autowired
+    private TreeImpactAnalysisReportQueryRunner treeImpactAnalysisReportQueryRunner;
+
+    @Autowired
+    private IGraphQLRequestor graphQLRequestor;
+
+    @Autowired
     private IExecuteEditingContextFunctionRunner executeEditingContextFunctionRunner;
 
     @Autowired
@@ -185,6 +198,87 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
     @BeforeEach
     public void beforeEach() {
         this.givenInitialServerState.initialize();
+    }
+
+    /**
+     * Uses an action a1 subsets action a0. Previews and confirms deletion of a0 from the
+     * Explorer, checking that the preview preserves both actions and their subsetting and that confirmation
+     * deletes a0 and the subsetting while preserving a1.
+     */
+    @DisplayName("GIVEN two actions linked by a subsetting, WHEN deletion is previewed and confirmed, THEN only confirmation deletes the target and the subsetting")
+    @GivenSysONServer({ GeneralViewItemAndAttributeProjectData.SCRIPT_PATH })
+    @Test
+    public void testDeleteWithImpactAnalysis() {
+        // GIVEN an Explorer showing action a1 and the action a0 that it subsets
+        String editingContextId = GeneralViewItemAndAttributeProjectData.EDITING_CONTEXT_ID;
+        String targetId = GeneralViewItemAndAttributeProjectData.SemanticIds.A0_ID;
+        String sourceId = GeneralViewItemAndAttributeProjectData.SemanticIds.A1_ID;
+        String subsettingId = GeneralViewItemAndAttributeProjectData.SemanticIds.A1_SUBSETS_A0_ID;
+        List<String> expandedIds = this.getAllTreeItemIds(editingContextId);
+        List<String> activeFilters = List.of(SysONTreeFilterConstants.HIDE_ROOT_NAMESPACES_ID, SysONTreeFilterConstants.HIDE_MEMBERSHIPS_TREE_ITEM_FILTER_ID);
+        String treeId = this.representationIdBuilder.buildExplorerRepresentationId(this.sysONTreeViewDescriptionProvider.getDescriptionId(), expandedIds, activeFilters);
+        ExplorerEventInput eventInput = new ExplorerEventInput(UUID.randomUUID(), editingContextId, treeId);
+        Flux<?> treeFlux = this.treeEventSubscriptionRunner.run(eventInput).flux();
+
+        Runnable previewDeletion = () -> {
+            // WHEN the impact analysis of deleting the target is requested
+            this.treeItemPaletteExecutor.execute(editingContextId, treeId, targetId)
+                    .hasPaletteEntriesIds(entries -> assertThat(entries).contains(SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID));
+            Map<String, Object> variables = Map.of(
+                    "editingContextId", editingContextId,
+                    "representationId", treeId,
+                    "treeItemId", targetId,
+                    "menuEntryId", SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID);
+            GraphQLResult result = this.treeImpactAnalysisReportQueryRunner.run(variables);
+
+            // THEN the report contains a deletion entry
+            String reportPath = "$.data.viewer.editingContext.representation.description.treeImpactAnalysisReport";
+            List<String> additionalReports = JsonPath.read(result.data(), reportPath + ".additionalReports");
+            assertThat(additionalReports).isEmpty();
+            List<String> changeIcons = JsonPath.read(result.data(), reportPath + ".impactTree.nodes[*].endIconsURLs[*][*]");
+            assertThat(changeIcons).anyMatch(icon -> icon.endsWith("FeatureDeletion.svg"));
+        };
+
+        Runnable checkPreviewPreservesModel = this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {
+            // THEN the preview has restored both actions and their subsetting
+            Object target = this.objectSearchService.getObject(editingContext, targetId).orElseThrow();
+            Object source = this.objectSearchService.getObject(editingContext, sourceId).orElseThrow();
+            Subsetting subsetting = (Subsetting) this.objectSearchService.getObject(editingContext, subsettingId).orElseThrow();
+            assertThat(subsetting.getSubsettingFeature()).isSameAs(source);
+            assertThat(subsetting.getSubsettedFeature()).isSameAs(target);
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), target);
+        });
+
+        Runnable checkConfirmedDeletion = this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {
+            // THEN the target and the subsetting are gone while the source action remains
+            assertThat(this.objectSearchService.getObject(editingContext, targetId)).isEmpty();
+            assertThat(this.objectSearchService.getObject(editingContext, subsettingId)).isEmpty();
+            Object source = this.objectSearchService.getObject(editingContext, sourceId).orElseThrow();
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), source);
+        });
+
+        // Commit the fixture's diagram migration before the isolated database cleanup runs after the test.
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        StepVerifier.create(treeFlux)
+                // GIVEN both actions are visible in the initial Explorer tree
+                .consumeNextWith(assertRefreshedTreeThat(tree -> {
+                    assertThat(this.findTreeItem(tree, targetId)).isPresent();
+                    assertThat(this.findTreeItem(tree, sourceId)).isPresent();
+                }))
+                // WHEN deletion is previewed, THEN the semantic model is preserved
+                .then(previewDeletion)
+                .then(checkPreviewPreservesModel)
+                // WHEN deletion is confirmed, THEN the explorer and semantic model reflect the deletion
+                .then(() -> this.confirmDeletionWithImpactAnalysis(editingContextId, treeId, targetId))
+                .consumeNextWith(assertRefreshedTreeThat(tree -> {
+                    assertThat(this.findTreeItem(tree, targetId)).isEmpty();
+                    assertThat(this.findTreeItem(tree, sourceId)).isPresent();
+                }))
+                .then(checkConfirmedDeletion)
+                .thenCancel()
+                .verify(Duration.ofSeconds(30));
     }
 
     @DisplayName("GIVEN a Package, WHEN the New Representation menu is invoked, THEN InterconnectionView is a possible candidate")
@@ -315,13 +409,14 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
                 WithUserLibrariesTestProjectData.EDITING_CONTEXT_ID,
                 treeRepresentationId,
                 WithUserLibrariesTestProjectData.SemanticIds.RW_USER_LIBRARY_PACKAGE_ID)
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(7)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_OBJECT)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_REPRESENTATION)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_OBJECT)
-                        .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_CONTRIBUTION_ID))
-                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(6)
+                        .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_CONTRIBUTION_ID)
+                        .contains(SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID))
+                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(7)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_LABEL));
 
         Runnable createChildRunnable = () -> {
@@ -572,6 +667,25 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
         var payload = this.executeEditingContextFunctionRunner.execute(executeEditingContextFunctionInput).block();
         assertThat(payload).isInstanceOf(ExecuteEditingContextFunctionSuccessPayload.class);
         return (List<String>) ((ExecuteEditingContextFunctionSuccessPayload) payload).result();
+    }
+
+    private void confirmDeletionWithImpactAnalysis(String editingContextId, String treeId, String treeItemId) {
+        String mutation = """
+                mutation invokeSingleClickTreeItemContextMenuEntry($input: InvokeSingleClickTreeItemContextMenuEntryInput!) {
+                  invokeSingleClickTreeItemContextMenuEntry(input: $input) {
+                    __typename
+                  }
+                }
+                """;
+        Map<String, Object> input = Map.of(
+                "id", UUID.randomUUID().toString(),
+                "editingContextId", editingContextId,
+                "representationId", treeId,
+                "treeItemId", treeItemId,
+                "menuEntryId", SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID);
+        GraphQLResult result = this.graphQLRequestor.execute(mutation, Map.of("input", input));
+        String payloadType = JsonPath.read(result.data(), "$.data.invokeSingleClickTreeItemContextMenuEntry.__typename");
+        assertThat(payloadType).isEqualTo(SuccessPayload.class.getSimpleName());
     }
 
     private boolean isStandardLibrary(Resource resource) {

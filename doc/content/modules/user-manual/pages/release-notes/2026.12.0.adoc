@@ -7,7 +7,12 @@
 
 == New features
 
-* In the Explorer, `Collapse all` collapses an item and its descendants.
+* In the Explorer:
+
+** `Collapse all` collapses an item and its descendants.
+
+** `Delete with impact analysis` previews the deletion impacts on the model before applying the operation.
+See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis] for details on this new tool.
 
 * In diagrams:
 

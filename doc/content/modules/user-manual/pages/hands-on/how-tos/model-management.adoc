@@ -277,6 +277,32 @@ This preference is stored in the local storage of the browser.
 You can reset it by deleting the {product} data in cache of your browser.
 ====
 
+[#delete-element-with-impact-analysis]
+== Delete an element with impact analysis
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+The `Delete with impact analysis` tool in the {explorer} lets you review the effects of deleting an element before confirming the operation.
+It is available alongside the existing `Delete` tool.
+
+To preview a deletion, follow these steps:
+
+. Open the {explorer-menu} next to the element you want to delete.
+. Click `Delete with impact analysis`.
+. Review the impact report in the dialog.
+
+The report provides a summary of the changes and an expandable tree of affected elements.
+Expand the tree to inspect the elements and relationships affected by the deletion.
+
+For example, if a part named `source` subsets a part named `target`, deleting `target` also removes the subsetting relationship.
+The report shows these impacts, while `source` remains in the model.
+
+The model remains unchanged while you review the report.
+To proceed, click `Execute` to perform the deletion and the changes listed in the report.
+To cancel, press `Esc` to close the dialog and keep the model unchanged.
+
+Once confirmed, the deletion is irreversible, as with the `Delete` tool.
+
 [#direct-edit]
 == Direct edit tool and shortcuts
 

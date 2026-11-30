@@ -92,6 +92,8 @@ public class GeneralViewItemAndAttributeProjectData {
 
         public static final String A1_ID = "56cfa51a-1d40-48a4-9066-87d07182ad75";
 
+        public static final String A1_SUBSETS_A0_ID = "07f523fd-997f-4077-9a36-c2c04d577a04";
+
         public static final String A1_1_ID = "39244374-5329-494d-bc15-2b702c2f212a";
 
         public static final String A1_2_ID = "6c33a244-ab13-47a9-8ff1-ef2a722d2c5f";
