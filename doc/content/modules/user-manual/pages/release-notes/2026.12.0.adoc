@@ -7,7 +7,11 @@
 
 == New features
 
-* In the Explorer, `Collapse all` collapses an item and its descendants.
+* In _Explorer_ view:
+
+** New `Collapse all` menu collapses an item and its descendants.
+** `Delete with impact analysis` previews the deletion impacts on the model before applying the operation.
+See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis] for details on this new tool.
 
 * In diagrams:
 
@@ -36,12 +40,10 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 * In SysML models:
 
 ** Redefined features now replace their originals in the features available on a `Definition` or `Usage`, including when a redefinition changes the feature name or is inherited through multiple specialization paths.
-
 ** Actions and other behaviors now correctly include inherited parameters.
 Unnamed parameter redefinitions inherit the original parameter's name, and replaced parameters are no longer listed alongside their replacements.
 When an action parameter explicitly redefines one parent's input, SysON also recognizes the corresponding input from another parent.
 Return parameters match independently of input order.
-
 ** Computing the featuring types of a _Feature_ now terminates even when its feature chain contains a cycle, preventing a stack overflow while inspecting an inconsistent model.
 
 * In diagrams:
@@ -50,7 +52,7 @@ Return parameters match independently of input order.
 ** A nesting graphical edge is displayed only for a locally owned _Stakeholder_, preventing an inherited _Stakeholder_ from being shown as locally contained.
 ** Undoing the `Add existing elements` tool doesn't remove graphical nodes that were present before applying the tool anymore.
 
-* In validation:
+* In _Validation_ view:
 
 ** Internal errors while checking a constraint no longer appear as model violations in the Validation view.
 Other checks continue to run so independently detected model problems remain visible.

@@ -31,7 +31,7 @@ import org.eclipse.syson.sysml.SysmlPackage;
  *
  * @author Arthur Daussy
  */
-public class SysMLTestModel {
+public final class SysMLTestModel {
 
     private final Resource resource;
 

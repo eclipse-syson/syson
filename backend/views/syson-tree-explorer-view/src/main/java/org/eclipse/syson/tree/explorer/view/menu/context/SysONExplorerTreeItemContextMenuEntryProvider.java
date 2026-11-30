@@ -78,6 +78,10 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
 
     public static final String DELETE_EXPRESSION_MENU_ENTRY_LABEL = "Delete Expression";
 
+    public static final String DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID = "deleteWithImpactAnalysis";
+
+    public static final String DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_LABEL = "Delete with impact analysis";
+
     private final IObjectSearchService objectSearchService;
 
     private final ILibrarySearchService librarySearchService;
@@ -186,6 +190,10 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
                 if (object instanceof Element && !(object instanceof Relationship)) {
                     entries.add(new SingleClickTreeItemTool(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_OBJECT, this.messageService.treeToolDuplicateObject(), List.of(), false,
                             List.of()));
+                }
+                if (this.sysonExplorerService.isDeletable(object)) {
+                    entries.add(new SingleClickTreeItemTool(DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID, DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_LABEL,
+                            List.of("/icons/deleteWithImpactAnalysis.svg"), true, List.of()));
                 }
             }
             if (!this.readOnlyObjectPredicate.test(object) && object instanceof Element element) {
