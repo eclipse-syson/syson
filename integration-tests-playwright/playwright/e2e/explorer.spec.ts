@@ -44,6 +44,53 @@ test.describe('explorer', () => {
     await expect(await playwrightExplorer.explorerLocator.locator(`[data-treeitemlabel="InitialState"]`)).toBeVisible();
   });
 
+  test('GIVEN two parts linked by a subsetting, WHEN deletion is previewed, cancelled and confirmed, THEN the target is deleted only after confirmation', async ({
+    page,
+  }) => {
+    // GIVEN two parts linked by a subsetting in the explorer
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.insertTextualSysMLv2('Package1', 'part target; part source :> target;');
+    await expect(explorer.explorerLocator.getByTestId('target')).toBeVisible();
+    await expect(explorer.explorerLocator.getByTestId('source')).toBeVisible();
+
+    // WHEN the user requests deletion with impact analysis
+    await explorer.explorerLocator.getByTestId('target-more').click();
+    const deletionTool = page
+      .getByTestId('Palette')
+      .getByTestId('palette-tool-section')
+      .getByTestId('tool-Delete with impact analysis');
+    await deletionTool.click();
+
+    // THEN the impact report is displayed while both parts remain in the explorer
+    const dialog = page.getByTestId('impact-analysis-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('impact-analysis-report-nbElementModified')).toBeVisible();
+    await expect(dialog.getByTestId('datatree')).toBeVisible();
+    await expect(explorer.explorerLocator.getByTestId('target')).toBeVisible();
+    await expect(explorer.explorerLocator.getByTestId('source')).toBeVisible();
+
+    // WHEN the user cancels the preview with Escape
+    await page.keyboard.press('Escape');
+
+    // THEN the dialog closes and both parts remain in the explorer
+    await expect(dialog).toBeHidden();
+    await expect(explorer.explorerLocator.getByTestId('target')).toBeVisible();
+    await expect(explorer.explorerLocator.getByTestId('source')).toBeVisible();
+
+    // WHEN the user requests a new preview and confirms the deletion
+    await explorer.explorerLocator.getByTestId('target-more').click();
+    await deletionTool.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('impact-analysis-report-nbElementModified')).toBeVisible();
+    await expect(dialog.getByTestId('impact-analysis-dialog-button-ok')).toBeEnabled();
+    await dialog.getByTestId('impact-analysis-dialog-button-ok').click();
+
+    // THEN the target disappears and the source remains
+    await expect(dialog).toBeHidden();
+    await expect(explorer.explorerLocator.getByTestId('target')).toHaveCount(0);
+    await expect(explorer.explorerLocator.getByTestId('source')).toBeVisible();
+  });
+
   test('Collapse all resets descendants and preserves unrelated expanded branches', async ({ page }) => {
     const explorer = new PlaywrightExplorer(page);
     await explorer.insertTextualSysMLv2(

@@ -43,6 +43,10 @@ import org.junit.jupiter.api.Test;
  */
 public class FeatureAccessibilityTests {
 
+    private static final String LOCAL = "local";
+
+    private static final String TARGET = "target";
+
     @Test
     @DisplayName("GIVEN unrelated domains, WHEN checking accessibility, THEN neither domain can access the other's feature")
     public void canAccessDistinctDomains() {
@@ -315,11 +319,11 @@ public class FeatureAccessibilityTests {
         ModelBuilder builder = new ModelBuilder();
         Type context = builder.createInWithName(Type.class, null, "Context");
         Feature local = this.createFeature((Type) null);
-        local.setDeclaredName("local");
+        local.setDeclaredName(LOCAL);
         Feature global = this.createFeature();
         global.setDeclaredName("global");
         Feature target = this.createFeature(context);
-        target.setDeclaredName("target");
+        target.setDeclaredName(TARGET);
 
         // WHEN checking the incomplete domain, then adding a complete domain to the same feature.
         boolean globalAccess = local.canAccess(global);
@@ -346,9 +350,9 @@ public class FeatureAccessibilityTests {
         Feature outer = this.createFeature((Type) null);
         outer.setDeclaredName("outer");
         Feature local = this.createFeature(outer);
-        local.setDeclaredName("local");
+        local.setDeclaredName(LOCAL);
         Feature target = this.createFeature(context);
-        target.setDeclaredName("target");
+        target.setDeclaredName(TARGET);
 
         // WHEN traversing the incomplete ancestor, then adding a complete domain to that ancestor.
         boolean incompleteAccess = local.canAccess(target);
@@ -382,7 +386,7 @@ public class FeatureAccessibilityTests {
         Feature a = builder.createInWithName(Feature.class, ownerA, "a");
         this.addFeaturingType(a, explicit);
         Feature b = builder.createInWithName(Feature.class, ownerB, "b");
-        Feature target = builder.createInWithName(Feature.class, ownerB, "target");
+        Feature target = builder.createInWithName(Feature.class, ownerB, TARGET);
         Feature inaccessible = this.createFeature(unrelated);
         inaccessible.setDeclaredName("inaccessible");
         // The abstract syntax adds the malformed first-chain cycle a -> b -> a.
@@ -416,8 +420,8 @@ public class FeatureAccessibilityTests {
         // }
         ModelBuilder builder = new ModelBuilder();
         Type context = builder.createInWithName(Type.class, null, "Context");
-        Feature local = builder.createInWithName(Feature.class, context, "local");
-        Feature target = builder.createInWithName(Feature.class, context, "target");
+        Feature local = builder.createInWithName(Feature.class, context, LOCAL);
+        Feature target = builder.createInWithName(Feature.class, context, TARGET);
         // The abstract syntax adds the malformed first-chain edge local -> local.
         FeatureChaining selfChaining = SysmlFactory.eINSTANCE.createFeatureChaining();
         selfChaining.setChainingFeature(local);
@@ -448,9 +452,9 @@ public class FeatureAccessibilityTests {
         builder.addSubclassification(combined, first);
         builder.addSubclassification(combined, second);
         Feature local = this.createFeature(combined);
-        local.setDeclaredName("local");
+        local.setDeclaredName(LOCAL);
         Feature target = this.createFeature(first, second);
-        target.setDeclaredName("target");
+        target.setDeclaredName(TARGET);
 
         // WHEN checking both target domains against the same candidate context.
         boolean accessible = local.canAccess(target);
@@ -477,9 +481,9 @@ public class FeatureAccessibilityTests {
         PartDefinition conjugated = builder.createInWithName(PartDefinition.class, null, "Conjugated");
         Conjugation conjugation = this.addConjugation(conjugated, original);
         Feature local = this.createFeature(conjugated);
-        local.setDeclaredName("local");
+        local.setDeclaredName(LOCAL);
         Feature target = this.createFeature(original, parent);
-        target.setDeclaredName("target");
+        target.setDeclaredName(TARGET);
         Feature restricted = this.createFeature(conjugated, parent);
         restricted.setDeclaredName("restricted");
 
@@ -513,8 +517,8 @@ public class FeatureAccessibilityTests {
         ModelBuilder builder = new ModelBuilder();
         PartDefinition a = builder.createInWithName(PartDefinition.class, null, "A");
         PartDefinition b = builder.createInWithName(PartDefinition.class, null, "B");
-        Feature local = builder.createInWithName(AttributeUsage.class, a, "local");
-        Feature target = builder.createInWithName(AttributeUsage.class, b, "target");
+        Feature local = builder.createInWithName(AttributeUsage.class, a, LOCAL);
+        Feature target = builder.createInWithName(AttributeUsage.class, b, TARGET);
         // The abstract syntax adds the malformed cycle A -> B -> A and requires target to be featured by both B and A.
         this.addConjugation(a, b);
         this.addConjugation(b, a);

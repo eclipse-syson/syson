@@ -742,12 +742,14 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
     }
 
     /**
-     * Checks navigation tools on parent items and their absence on representation leaves.
+     * Requests palettes for a document, namespace, package, view usage and diagram, then checks the tools available
+     * for each item, including semantic deletion with impact analysis.
      */
     @DisplayName("GIVEN the SysON Explorer, WHEN tree item context menu is requested, THEN the returned tree items are the appropriate one.")
     @GivenSysONServer({ GeneralViewEmptyTestProjectData.SCRIPT_PATH })
     @Test
     public void sysONExplorerTreeItemContextMenuEntriesTest() {
+        // GIVEN an explorer with a package and a view usage owning a diagram
         var expandedItemIds = List.of(
                 GeneralViewEmptyTestProjectData.SemanticIds.MODEL_ID,
                 GeneralViewEmptyTestProjectData.SemanticIds.ROOT_NS_ID,
@@ -790,35 +792,35 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
                         .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
 
         Runnable getRootNSContextMenuActions = () -> this.treeItemPaletteExecutor.execute(GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID, treeId.get(), GeneralViewEmptyTestProjectData.SemanticIds.ROOT_NS_ID)
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(7)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_OBJECT)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_REPRESENTATION)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_CONTRIBUTION_ID)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_OBJECT))
-                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(7)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_LABEL));
 
         Runnable getPackageElementContextMenuActions = () -> this.treeItemPaletteExecutor.execute(GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID, treeId.get(), GeneralViewEmptyTestProjectData.SemanticIds.PACKAGE_1_ID)
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(7)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_OBJECT)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_REPRESENTATION)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_CONTRIBUTION_ID)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_OBJECT))
-                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(7)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_LABEL));
 
         Runnable getViewUsageElementContextMenuActions = () -> this.treeItemPaletteExecutor.execute(GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID, treeId.get(), GeneralViewEmptyTestProjectData.SemanticIds.VIEW_USAGE_ID)
                 // no NewRepresentation on a ViewUsage which already contains a standard diagram or requirements-table
                 // but New Expression is available
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(7)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_OBJECT)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_CONTRIBUTION_ID)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_OBJECT)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.CREATE_EXPRESSION_MENU_ENTRY_CONTRIBUTION_ID))
-                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(6)
+                .hasPaletteEntriesLabels(entries -> assertThat(entries).hasSize(7)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_LABEL)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.CREATE_EXPRESSION_MENU_ENTRY_LABEL));
 
@@ -828,6 +830,7 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
 
         StepVerifier.create(flux)
                 .consumeNextWith(initialTreeContentConsumer)
+                // WHEN each palette is requested, THEN its tools match the kind of tree item
                 .then(getDocumentContextMenuActions)
                 .then(getRootNSContextMenuActions)
                 .then(getPackageElementContextMenuActions)
@@ -838,12 +841,14 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
     }
 
     /**
-     * Checks expression labels and navigation tools on their owning state.
+     * Displays states containing expressions and requests an owning state's palette, then checks the textual
+     * expression labels and the available tools.
      */
     @DisplayName("GIVEN the SysON Explorer, WHEN displaying an Expression item, THEN the item's label shows the textual representation of the expression")
     @GivenSysONServer({ ActionTransitionUsagesProjectData.SCRIPT_PATH })
     @Test
     public void sysONExplorerTreeExpressionLabelTest() {
+        // GIVEN an explorer displaying states containing expressions
         List<String> defaultFilters = this.explorerDefaultFiltersSearchService.findTreeDefaultFilterIds(ActionTransitionUsagesProjectData.EDITING_CONTEXT_ID, this.sysONExplorerTreeDescriptionId);
 
         var expandedItemIds = List.of(
@@ -889,7 +894,7 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
         });
 
         Runnable getDocumentContextMenuActions = () -> this.treeItemPaletteExecutor.execute(ActionTransitionUsagesProjectData.EDITING_CONTEXT_ID, treeId.get(), ActionTransitionUsagesProjectData.SemanticIds.S1_ID)
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(8)
+                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(9)
                         .contains(ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.EDIT_EXPRESSION_MENU_ENTRY_CONTRIBUTION_ID)
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.DELETE_EXPRESSION_MENU_ENTRY_CONTRIBUTION_ID))
@@ -898,7 +903,9 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
                         .contains(SysONExplorerTreeItemContextMenuEntryProvider.DELETE_EXPRESSION_MENU_ENTRY_LABEL));
 
         StepVerifier.create(flux)
+                // WHEN the explorer is rendered, THEN its expressions have textual labels
                 .consumeNextWith(initialTreeContentConsumer)
+                // WHEN the state's palette is requested, THEN expression and deletion tools are available
                 .then(getDocumentContextMenuActions)
                 .thenCancel()
                 .verify(Duration.ofSeconds(10));

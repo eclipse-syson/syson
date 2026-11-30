@@ -57,6 +57,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 public class ParameterInheritanceTest {
 
+    private static final String VISIBLE = "visible";
+
     /**
      * An empty intermediate type can hide the return path between the owners of two matching declarations.
      *
@@ -159,8 +161,8 @@ public class ParameterInheritanceTest {
     }
 
     /**
-     * A private input and result belong to the declaring function's signature. An empty intermediate
-     * function inherits neither, so its child cannot take a name from them.
+     * A child cannot inherit names from a private input or result, whether it specializes the declaring function
+     * directly or through an intermediate function.
      *
      * @param throughIntermediate
      *            whether an empty function separates the child from the private declarations
@@ -180,8 +182,12 @@ public class ParameterInheritanceTest {
         assertThat(intermediate.getParameter()).isEmpty();
 
         // WHEN the child supplies an anonymous input and result.
+        Behavior parent = base;
+        if (throughIntermediate) {
+            parent = intermediate;
+        }
         Behavior child = SysmlFactory.eINSTANCE.createFunction();
-        this.specialize(child, throughIntermediate ? intermediate : base);
+        this.specialize(child, parent);
         Feature input = this.addParameter(child, null, FeatureDirectionKind.IN);
         Feature result = this.addResult(child, null);
 
@@ -192,7 +198,7 @@ public class ParameterInheritanceTest {
         }
 
         // WHEN a protected input is appended after the hidden input, it becomes the first inherited input.
-        Feature visible = this.addParameter(base, "visible", FeatureDirectionKind.IN);
+        Feature visible = this.addParameter(base, VISIBLE, FeatureDirectionKind.IN);
         visible.getOwningFeatureMembership().setVisibility(VisibilityKind.PROTECTED);
 
         // THEN the child's first input now matches that same first position in the parent.
@@ -200,7 +206,7 @@ public class ParameterInheritanceTest {
         assertThat(input.getOwnedRedefinition())
                 .extracting(Redefinition::getRedefinedFeature)
                 .containsExactly(visible);
-        assertThat(input.getName()).isEqualTo("visible");
+        assertThat(input.getName()).isEqualTo(VISIBLE);
     }
 
     /**
@@ -265,8 +271,8 @@ public class ParameterInheritanceTest {
     public void findFirstVisibleInheritedParameter() {
         // GIVEN the private local matches the base's first declaration, leaving a protected suffix.
         Behavior base = SysmlFactory.eINSTANCE.createBehavior();
-        Feature hidden = this.addParameter(base, "hidden", FeatureDirectionKind.IN);
-        Feature visible = this.addParameter(base, "visible", FeatureDirectionKind.IN);
+        this.addParameter(base, "hidden", FeatureDirectionKind.IN);
+        Feature visible = this.addParameter(base, VISIBLE, FeatureDirectionKind.IN);
         visible.getOwningFeatureMembership().setVisibility(VisibilityKind.PROTECTED);
         Behavior specialized = SysmlFactory.eINSTANCE.createBehavior();
         this.specialize(specialized, base);
@@ -286,7 +292,7 @@ public class ParameterInheritanceTest {
         assertThat(local.getOwnedRedefinition())
                 .extracting(Redefinition::getRedefinedFeature)
                 .containsExactly(visible);
-        assertThat(local.getName()).isEqualTo("visible");
+        assertThat(local.getName()).isEqualTo(VISIBLE);
     }
 
     @Test
@@ -352,7 +358,7 @@ public class ParameterInheritanceTest {
         Behavior empty = SysmlFactory.eINSTANCE.createBehavior();
         this.specialize(empty, base);
         Behavior other = SysmlFactory.eINSTANCE.createBehavior();
-        Feature visible = this.addParameter(other, "visible", FeatureDirectionKind.IN);
+        Feature visible = this.addParameter(other, VISIBLE, FeatureDirectionKind.IN);
         Behavior child = SysmlFactory.eINSTANCE.createBehavior();
         this.specialize(child, empty);
         this.specialize(child, other);
@@ -365,7 +371,7 @@ public class ParameterInheritanceTest {
         assertThat(relationships)
                 .extracting(Redefinition::getRedefinedFeature)
                 .containsExactly(visible);
-        assertThat(input.getName()).isEqualTo("visible");
+        assertThat(input.getName()).isEqualTo(VISIBLE);
     }
 
     /**
@@ -546,8 +552,8 @@ public class ParameterInheritanceTest {
     }
 
     /**
-     * Six stacked diamonds provide 64 paths to the same base. Positional lookup must reuse the
-     * base lookup, including an empty result, within one computation.
+     * Six stacked diamonds provide 64 paths to the same base. Each lookup must visit that base once, whether it
+     * declares a matching input or has an empty signature.
      *
      * @param hasSource
      *            whether the common base declares an input at the requested position
@@ -565,7 +571,10 @@ public class ParameterInheritanceTest {
                 return super.getOwnedFeature();
             }
         };
-        Feature source = hasSource ? this.addParameter(base, "source", FeatureDirectionKind.IN) : null;
+        List<Feature> expectedTargets = List.of();
+        if (hasSource) {
+            expectedTargets = List.of(this.addParameter(base, "source", FeatureDirectionKind.IN));
+        }
         Behavior tip = base;
         for (int depth = 0; depth < 6; depth++) {
             Behavior left = SysmlFactory.eINSTANCE.createBehavior();
@@ -584,7 +593,7 @@ public class ParameterInheritanceTest {
         List<Feature> targets = new ImplicitParameterRedefinition(selected).findMissingRedefinitionTargets(List.of());
 
         // THEN both successful and unsuccessful lookups visit the common base once.
-        assertThat(targets).containsExactlyElementsOf(hasSource ? List.of(source) : List.of());
+        assertThat(targets).containsExactlyElementsOf(expectedTargets);
         assertThat(baseVisits.get()).isEqualTo(1);
     }
 
@@ -697,9 +706,16 @@ public class ParameterInheritanceTest {
         assertThat(output.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(parameter);
     }
 
+    /**
+     * Adds a directed feature, using a reference usage for action inputs and outputs.
+     */
     private Feature addParameter(Type owner, String name, FeatureDirectionKind direction) {
-        Feature feature = owner instanceof ActionDefinition || owner instanceof ActionUsage
-                ? SysmlFactory.eINSTANCE.createReferenceUsage() : SysmlFactory.eINSTANCE.createFeature();
+        Feature feature;
+        if (owner instanceof ActionDefinition || owner instanceof ActionUsage) {
+            feature = SysmlFactory.eINSTANCE.createReferenceUsage();
+        } else {
+            feature = SysmlFactory.eINSTANCE.createFeature();
+        }
         feature.setDeclaredName(name);
         feature.setDirection(direction);
         FeatureMembership membership = SysmlFactory.eINSTANCE.createFeatureMembership();
@@ -737,9 +753,16 @@ public class ParameterInheritanceTest {
         return ((Step) type).getParameter();
     }
 
+    /**
+     * Adds a specialization from the child to its parent, using subclassification between classifiers.
+     */
     private void specialize(Type child, Type parent) {
-        Specialization specialization = child instanceof Classifier && parent instanceof Classifier
-                ? SysmlFactory.eINSTANCE.createSubclassification() : SysmlFactory.eINSTANCE.createSpecialization();
+        Specialization specialization;
+        if (child instanceof Classifier && parent instanceof Classifier) {
+            specialization = SysmlFactory.eINSTANCE.createSubclassification();
+        } else {
+            specialization = SysmlFactory.eINSTANCE.createSpecialization();
+        }
         specialization.setSpecific(child);
         specialization.setGeneral(parent);
         child.getOwnedRelationship().add(specialization);

@@ -46,6 +46,7 @@ This menu provides functionalities based on the selected item:
 ** xref:hands-on/how-tos/explorer.adoc#collapse-all[Collapse all child elements].
 ** xref:hands-on/how-tos/model-management.adoc#rename-element[Rename the element].
 ** xref:hands-on/how-tos/model-management.adoc#delete-element[Delete the element].
+** xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete the element with impact analysis].
 * For Representations, users can:
 ** xref:hands-on/how-tos/representation-operations.adoc#rename-representation[Rename the representation].
 ** xref:hands-on/how-tos/representation-operations.adoc#delete-representation[Delete the representation].
