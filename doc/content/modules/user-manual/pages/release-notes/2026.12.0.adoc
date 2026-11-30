@@ -66,6 +66,8 @@ For example, after you move an attribute, the warning names it in its new locati
 Generic warnings also show the affected element's path, so violations on different elements in the same document remain distinguishable when no detailed message is available.
 See xref:features/validation.adoc[Validation] for how to read these locations.
 
+** Assigning a literal value to an _Attribute_ no longer produces unrelated parameter-redefinition warnings in the Validation view.
+
 * In import:
 
 ** Syntax errors are now reported as errors not warnings

@@ -26,13 +26,18 @@ import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IEditingContextSearchService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
+import org.eclipse.sirius.web.application.document.services.LoadingReport;
+import org.eclipse.sirius.web.application.document.services.api.ExternalResourceLoadingResult;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
 import org.eclipse.syson.application.services.SysMLv2EditService;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.LiteralInteger;
+import org.eclipse.syson.sysml.Multiplicity;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.Redefinition;
+import org.eclipse.syson.sysml.Step;
 import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
 import org.eclipse.syson.sysml.upload.SysMLExternalResourceLoaderService;
 import org.eclipse.syson.sysml.validation.SysONSysMLValidationService;
@@ -44,7 +49,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Checks the integrity diagnostics of redefinitions created by the Explorer's edit service.
+ * Checks redefinition diagnostics after textual import and Explorer edits.
  *
  * @author adaussy
  */
@@ -68,6 +73,76 @@ public class RedefinitionValidationIntegrationTests extends AbstractIntegrationT
 
     @Autowired
     private SysMLExternalResourceLoaderService resourceLoader;
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN an attribute initialized with an integer literal, WHEN importing and validating it, THEN no positional parameter redefinition diagnostic is reported")
+    public void validateImportedAttributeLiteral() {
+        // GIVEN the model from the attribute literal import reproducer.
+        String model = """
+                package Example {
+                    part def P {
+                        attribute value = 1;
+                    }
+                }
+                """;
+        IEMFEditingContext editingContext = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+
+        // WHEN importing through the application service and validating the editing context.
+        ExternalResourceLoadingResult imported = this.resourceLoader.getResource(new ByteArrayInputStream(model.getBytes(StandardCharsets.UTF_8)),
+                URI.createURI("upload:/attribute-literal.sysml"), editingContext.getDomain().getResourceSet(), false).orElseThrow();
+        assertThat(((LoadingReport) imported.loadingReport()).content()).isEmpty();
+        // Import must create the literal and multiplicity that previously received spurious warnings.
+        assertThat(EMFUtils.allContainedObjectOfType(imported.resource(), LiteralInteger.class)).isNotEmpty();
+        assertThat(EMFUtils.allContainedObjectOfType(imported.resource(), Multiplicity.class)).isNotEmpty();
+        List<Diagnostic> diagnostics = this.validationService.validate(editingContext).stream().map(Diagnostic.class::cast).toList();
+
+        // THEN neither generated element triggers the positional parameter rule; other rules are outside this regression.
+        assertThat(diagnostics).extracting(Diagnostic::getSource).doesNotContain("checkFeatureParameterRedefinition");
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN a Step parent with two inputs, WHEN the last child input redefines the first parent input, THEN a positional warning identifies that child input")
+    public void validateLastParameterOfStepParent() {
+        // GIVEN a direct Step parent whose last parameter q must correspond to s, not r.
+        String model = """
+                package Example {
+                    action parentStep {
+                        in p;
+                        in q;
+                    }
+                    action childStep :> parentStep {
+                        in r;
+                        in s :>> parentStep::p;
+                    }
+                }
+                """;
+        IEMFEditingContext editingContext = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        ExternalResourceLoadingResult imported = this.resourceLoader.getResource(new ByteArrayInputStream(model.getBytes(StandardCharsets.UTF_8)),
+                URI.createURI("upload:/step-last-parameter.sysml"), editingContext.getDomain().getResourceSet(), false).orElseThrow();
+        assertThat(((LoadingReport) imported.loadingReport()).content()).isEmpty();
+        Step parent = EMFUtils.allContainedObjectOfType(imported.resource(), Step.class)
+                .filter(step -> "parentStep".equals(step.getDeclaredName())).findFirst().orElseThrow();
+        assertThat(parent.getOwnedFeature()).extracting(Feature::getDeclaredName).containsExactly("p", "q");
+        Feature lastInput = EMFUtils.allContainedObjectOfType(imported.resource(), Feature.class)
+                .filter(feature -> "s".equals(feature.getDeclaredName())).findFirst().orElseThrow();
+        assertThat(lastInput.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(parent.getOwnedFeature().getFirst());
+
+        // WHEN validating the imported model, s is at the final parent position (2) but explicitly targets p (1).
+        List<Diagnostic> diagnostics = this.validationService.validate(editingContext).stream()
+                .map(Diagnostic.class::cast)
+                .filter(diagnostic -> "checkFeatureParameterRedefinition".equals(diagnostic.getSource()))
+                .toList();
+
+        // THEN only s receives a positional warning; r's implicit correspondence to p remains valid.
+        assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
+            assertThat(diagnostic.getSeverity()).isEqualTo(Diagnostic.WARNING);
+            assertThat(diagnostic.getData()).isEqualTo(List.of(lastInput));
+        });
+    }
 
     @Test
     @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })

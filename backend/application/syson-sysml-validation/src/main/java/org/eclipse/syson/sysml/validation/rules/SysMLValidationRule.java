@@ -419,10 +419,26 @@ public enum SysMLValidationRule implements IValidationRule {
             "checkFeatureOwnedCrossFeatureTypeFeaturing",
             "aql:self.isOwnedCrossFeature() implies let otherEnds : OrderedSet(sysml::Feature) = self.owner.oclAsType(sysml::Feature).owningType.endFeature->excluding(self) in if (otherEnds->size() = 1) then self.featuringType = otherEnds->first().type else self.featuringType->size() = 1 and self.featuringType->first().isCartesianProduct() and self.featuringType->first().asCartesianProduct() = otherEnds.type and self.featuringType->first().allSupertypes()->includesAll( self.owner.oclAsType(sysml::Feature).ownedRedefinition.redefinedFeature->select(crossFeature() <> null).crossFeature().featuringType) endif",
             "If this Feature is the ownedCrossFeature of an end Feature, then it must have featuringTypes consistent with the crossing from other end Features of the owningType of its end Feature."),
+    /**
+     * Positional parameter correspondence specified by KerML 1.0 (March 2026), 8.3.3.3.4,
+     * {@code checkFeatureParameterRedefinition}, pp. 167-168.
+     *
+     * <p>The expression follows the textual constraint and the corrected OCL in KerML 1.1 Beta 2
+     * (August 2026), 8.3.3.3.4, pp. 168-169. The published 1.0 OCL lacks parentheses and a membership
+     * guard before {@code indexOf}, as reported in KERML11-6. It also omits the textual requirement
+     * restricting the checked supertypes to Behavior or Step.</p>
+     *
+     * <p>Only owned directed parameters other than results participate in positional matching.
+     * Explicitly mapped invocation inputs are exempt; a parent without the corresponding position
+     * imposes no redefinition requirement.</p>
+     *
+     * @see <a href="https://www.omg.org/spec/KerML/1.0/PDF">KerML 1.0 specification</a>
+     * @see <a href="https://issues.omg.org/issues/KERML11-6">KERML11-6</a>
+     */
     checkFeatureParameterRedefinition(
             SysmlPackage.eINSTANCE.getFeature(),
             "checkFeatureParameterRedefinition",
-            "aql:self.owningType <> null and not self.owningFeatureMembership.oclIsKindOf(sysml::ReturnParameterMembership) and (self.owningType.oclIsKindOf(sysml::Behavior) or self.owningType.oclIsKindOf(sysml::Step) and (self.owningType.oclIsKindOf(sysml::InvocationExpression) implies not self.ownedRedefinition->exists(e | not e.isImplied)) implies let i : Integer = self.owningType.ownedFeature->select(f | f.direction <> null)->reject(i | i.owningFeatureMembership.oclIsKindOf(sysml::ReturnParameterMembership))->indexOf(self) in self.owningType.ownedSpecialization.general->forAll(supertype | let ownedParameters : Sequence(sysml::Feature) = supertype.ownedFeature->select(f | f.direction <> null)->reject(i | i.owningFeatureMembership.oclIsKindOf(sysml::ReturnParameterMembership)) in ownedParameters->size() >= i implies self.redefines(ownedParameters->at(i)))",
+            "aql:self.owningType <> null and (self.owningType.oclIsKindOf(sysml::Behavior) or self.owningType.oclIsKindOf(sysml::Step) and (self.owningType.oclIsKindOf(sysml::InvocationExpression) implies not self.ownedRedefinition->exists(e | not e.isImplied))) implies let ownerParameters : Sequence(sysml::Feature) = self.owningType.ownedFeature->select(f | f.direction <> null)->reject(f | f.owningFeatureMembership.oclIsKindOf(sysml::ReturnParameterMembership)) in ownerParameters->includes(self) implies let i : Integer = ownerParameters->indexOf(self) in self.owningType.ownedSpecialization.general->forAll(supertype | supertype.oclIsKindOf(sysml::Behavior) or supertype.oclIsKindOf(sysml::Step) implies let ownedParameters : Sequence(sysml::Feature) = supertype.ownedFeature->select(f | f.direction <> null)->reject(f | f.owningFeatureMembership.oclIsKindOf(sysml::ReturnParameterMembership)) in ownedParameters->size() >= i implies self.redefines(ownedParameters->at(i)))",
             "If a Feature is a parameter of an owningType that is a Behavior or Step, but not a result parameter or a parameter of an InvocationExpression, with at least one non-implied ownedRedefinition, then, for each direct supertype of its owningType that is also a Behavior or Step, it must redefine the parameter at the same position, if any."),
     checkFeaturePortionSpecialization(
             SysmlPackage.eINSTANCE.getFeature(),
