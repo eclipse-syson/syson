@@ -105,6 +105,11 @@ Provide `AbstractDynamicValidationRule` as an abstract base class whose subclass
 The validator reports a generic diagnostic including the element containment path when a rule returns an empty message result.
 - https://github.com/eclipse-syson/syson/issues/2675[#2675] [import] Integer overflow during value conversion
 
+- https://github.com/eclipse-syson/syson/issues/2700[#2700] [validation] Align `checkFeatureParameterRedefinition` with the KerML textual constraint to prevent false parameter-redefinition warnings on attribute values and multiplicities.
+Check membership in the owner's directed non-result parameter list before computing the position, and restrict the checked direct supertypes to `Behavior` or `Step`.
+Preserve the exemption for explicitly mapped invocation inputs and the absence of a requirement when a parent has no corresponding parameter position.
+Document the differences from the published KerML 1.0 OCL, including OMG issue KERML11-6, and the matching corrected formulation in the KerML 1.1 Beta 2 draft.
+
 === Improvements
 
 - https://github.com/eclipse-syson/syson/issues/2582[#2582] [details] Extract the Details view providers into the new `syson-details-view` module.
