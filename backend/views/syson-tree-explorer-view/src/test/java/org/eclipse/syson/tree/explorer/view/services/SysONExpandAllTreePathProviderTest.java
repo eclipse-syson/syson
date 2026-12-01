@@ -46,6 +46,8 @@ import org.junit.jupiter.api.Test;
  */
 public class SysONExpandAllTreePathProviderTest {
 
+    private static final String ROOT = "root";
+
     private final ISysONExplorerService explorerService = mock(ISysONExplorerService.class);
 
     private final ITreeNavigationService navigationService = mock(ITreeNavigationService.class);
@@ -84,19 +86,19 @@ public class SysONExpandAllTreePathProviderTest {
     public void traversesFilteredSubtree() {
         var representations = List.of(mock(RepresentationMetadata.class));
         when(this.metadataSearchService.findAllRepresentationMetadataBySemanticData(any())).thenReturn(representations);
-        when(this.navigationService.getAncestors(this.editingContext, this.tree, "root")).thenReturn(List.of("document", "parent"));
-        when(this.explorerService.getTreeItemObject("root", this.editingContext)).thenReturn("root");
+        when(this.navigationService.getAncestors(this.editingContext, this.tree, ROOT)).thenReturn(List.of("document", "parent"));
+        when(this.explorerService.getTreeItemObject(ROOT, this.editingContext)).thenReturn(ROOT);
         when(this.explorerService.getTreeItemId(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(this.explorerService.hasChildren(eq("root"), eq(this.editingContext), eq(representations), anyList(), eq(List.of("active")))).thenReturn(true);
+        when(this.explorerService.hasChildren(eq(ROOT), eq(this.editingContext), eq(representations), anyList(), eq(List.of("active")))).thenReturn(true);
         when(this.explorerService.hasChildren(eq("a"), eq(this.editingContext), eq(representations), anyList(), eq(List.of("active")))).thenReturn(true);
-        when(this.explorerService.getChildren(eq("root"), eq(this.editingContext), eq(representations), anyList(), eq(List.of("active")))).thenReturn(List.of("a", "b"));
+        when(this.explorerService.getChildren(eq(ROOT), eq(this.editingContext), eq(representations), anyList(), eq(List.of("active")))).thenReturn(List.of("a", "b"));
         when(this.explorerService.getChildren(eq("a"), eq(this.editingContext), eq(representations), anyList(), eq(List.of("active")))).thenReturn(List.of("c"));
 
-        var input = new ExpandAllTreePathInput(UUID.randomUUID(), this.editingContext.getId(), this.tree.getId(), "root");
+        var input = new ExpandAllTreePathInput(UUID.randomUUID(), this.editingContext.getId(), this.tree.getId(), ROOT);
         var result = this.provider.handle(this.editingContext, this.tree, input);
 
         assertThat(result.id()).isEqualTo(input.id());
-        assertThat(result.treePath().getTreeItemIdsToExpand()).containsExactly("root", "a", "c", "b");
+        assertThat(result.treePath().getTreeItemIdsToExpand()).containsExactly(ROOT, "a", "c", "b");
         assertThat(result.treePath().getMaxDepth()).isEqualTo(4);
         verify(this.explorerService, times(1)).getTreeItemObject(any(), any());
         verify(this.metadataSearchService, times(1)).findAllRepresentationMetadataBySemanticData(any());
@@ -108,15 +110,15 @@ public class SysONExpandAllTreePathProviderTest {
     @Test
     @DisplayName("When custom tree content is cyclic, traversal stops at the 100-level depth limit")
     public void boundsCyclicContent() {
-        when(this.explorerService.getTreeItemObject("root", this.editingContext)).thenReturn("root");
-        when(this.explorerService.getTreeItemId("root")).thenReturn("root");
+        when(this.explorerService.getTreeItemObject(ROOT, this.editingContext)).thenReturn(ROOT);
+        when(this.explorerService.getTreeItemId(ROOT)).thenReturn(ROOT);
         when(this.explorerService.hasChildren(any(), any(), anyList(), anyList(), anyList())).thenReturn(true);
-        when(this.explorerService.getChildren(any(), any(), anyList(), anyList(), anyList())).thenReturn(List.of("root"));
+        when(this.explorerService.getChildren(any(), any(), anyList(), anyList(), anyList())).thenReturn(List.of(ROOT));
 
-        var input = new ExpandAllTreePathInput(UUID.randomUUID(), this.editingContext.getId(), this.tree.getId(), "root");
+        var input = new ExpandAllTreePathInput(UUID.randomUUID(), this.editingContext.getId(), this.tree.getId(), ROOT);
         var path = this.provider.handle(this.editingContext, this.tree, input).treePath();
 
-        assertThat(path.getTreeItemIdsToExpand()).containsExactly("root");
+        assertThat(path.getTreeItemIdsToExpand()).containsExactly(ROOT);
         assertThat(path.getMaxDepth()).isEqualTo(100);
         verify(this.explorerService, times(100)).getChildren(any(), any(), anyList(), anyList(), anyList());
     }

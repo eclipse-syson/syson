@@ -1300,7 +1300,7 @@ binaryInterfacePart:
 ;
 
 naryInterfacePart:
-	'(' (interfaceEndMember {add(element_OwnedRelationship());}) ',' (interfaceEndMember {add(element_OwnedRelationship());}) (
+	'(' {attachNaryConnectorPart();} (interfaceEndMember {add(element_OwnedRelationship());}) ',' (interfaceEndMember {add(element_OwnedRelationship());}) (
 		',' (interfaceEndMember {add(element_OwnedRelationship());})
 	)*
 	 ')'

@@ -109,6 +109,7 @@ The validator reports a generic diagnostic including the element containment pat
 Check membership in the owner's directed non-result parameter list before computing the position, and restrict the checked direct supertypes to `Behavior` or `Step`.
 Preserve the exemption for explicitly mapped invocation inputs and the absence of a requirement when a parent has no corresponding parameter position.
 Document the differences from the published KerML 1.0 OCL, including OMG issue KERML11-6, and the matching corrected formulation in the KerML 1.1 Beta 2 draft.
+- https://github.com/eclipse-syson/syson/issues/2664[#2664] [import] Record parenthesized interface connector ends in the SysML parser, including connectors with exactly two ends.
 
 === Improvements
 

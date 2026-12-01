@@ -33,8 +33,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.omg.sysml.lang.sysml.Comment;
 import org.omg.sysml.lang.sysml.ConnectionUsage;
+import org.omg.sysml.lang.sysml.EndFeatureMembership;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.FeatureTyping;
+import org.omg.sysml.lang.sysml.InterfaceUsage;
 import org.omg.sysml.lang.sysml.Redefinition;
 import org.omg.sysml.lang.sysml.ReferenceUsage;
 import org.omg.sysml.lang.sysml.MetadataUsage;
@@ -161,6 +163,21 @@ public class SourceSyntaxPreservationTests {
         assertMarker(parser.parseBindingConnectorAsUsage(input("bind a = b;"), StandardCharsets.UTF_8), ITextAdapter.EXPLICIT_DECLARATION_KEYWORD, false);
         assertMarker(parser.parseInterfaceUsage(input("interface connect a to b;"), StandardCharsets.UTF_8), ITextAdapter.EXPLICIT_INTERFACE_CONNECT_KEYWORD, true);
         assertMarker(parser.parseInterfaceUsage(input("interface a to b;"), StandardCharsets.UTF_8), ITextAdapter.EXPLICIT_INTERFACE_CONNECT_KEYWORD, false);
+    }
+
+    /**
+     * Checks that two interface ends retain their source notation through the connector marker.
+     */
+    @Test
+    public void distinguishesParenthesizedAndBinaryInterfaceEnds() throws Exception {
+        SysMLModelParser parser = new SysMLModelParser();
+        ISysMLParseResult<InterfaceUsage> parenthesized = parser.parseInterfaceUsage(input("interface connect (a, b);"), StandardCharsets.UTF_8);
+        ISysMLParseResult<InterfaceUsage> binary = parser.parseInterfaceUsage(input("interface connect a to b;"), StandardCharsets.UTF_8);
+
+        assertMarker(parenthesized, ITextAdapter.NARY_CONNECTOR_PART, true);
+        assertMarker(binary, ITextAdapter.NARY_CONNECTOR_PART, false);
+        assertEquals(2L, parenthesized.model().getOwnedRelationship().stream().filter(EndFeatureMembership.class::isInstance).count());
+        assertEquals(2L, binary.model().getOwnedRelationship().stream().filter(EndFeatureMembership.class::isInstance).count());
     }
 
     @Test
