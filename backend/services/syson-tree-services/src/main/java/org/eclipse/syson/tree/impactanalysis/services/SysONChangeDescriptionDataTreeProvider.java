@@ -46,6 +46,7 @@ import org.eclipse.sirius.web.application.impactanalysis.services.FeatureDeletio
 import org.eclipse.sirius.web.application.impactanalysis.services.FeatureModification;
 import org.eclipse.sirius.web.application.impactanalysis.services.api.IChangeDescriptionDataTreeProviderDelegate;
 import org.eclipse.sirius.web.application.library.services.LibraryMetadataAdapter;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.tree.explorer.filters.SysONTreeFilterConstants;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerFilterService;
 import org.springframework.stereotype.Service;
@@ -72,11 +73,29 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
 
     private final ISysONExplorerFilterService filterService;
 
-    public SysONChangeDescriptionDataTreeProvider(IIdentityService identityService, ILabelService labelService, IContentService contentService, ISysONExplorerFilterService filterService) {
+    private final ImpactAnalysisTreeLabelService impactAnalysisTreeLabelService;
+
+    /**
+     * Creates a provider for SysON impact analysis trees.
+     *
+     * @param identityService
+     *            the service that identifies resources and model objects in the tree
+     * @param labelService
+     *            the service that supplies tree node icons and labels for non-SysML objects
+     * @param contentService
+     *            the service that retrieves the contents of resources and model objects
+     * @param filterService
+     *            the service that applies Explorer filters to the contents shown in the tree
+     * @param impactAnalysisTreeLabelService
+     *            the service that supplies Explorer labels for SysML elements
+     */
+    public SysONChangeDescriptionDataTreeProvider(IIdentityService identityService, ILabelService labelService, IContentService contentService, ISysONExplorerFilterService filterService,
+            ImpactAnalysisTreeLabelService impactAnalysisTreeLabelService) {
         this.identityService = Objects.requireNonNull(identityService);
         this.labelService = Objects.requireNonNull(labelService);
         this.contentService = Objects.requireNonNull(contentService);
         this.filterService = Objects.requireNonNull(filterService);
+        this.impactAnalysisTreeLabelService = Objects.requireNonNull(impactAnalysisTreeLabelService);
     }
 
     @Override
@@ -86,18 +105,26 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
 
     @Override
     public Optional<DataTree> getDataTree(IEditingContext editingContext, ChangeDescription changeDescription) {
+        return this.getDataTree(editingContext, changeDescription, Map.of());
+    }
+
+    /**
+     * Builds a report tree using original labels for captured elements, including unnamed elements.
+     * The snapshot can be supplied by either a tree or a diagram impact analysis report provider.
+     */
+    public Optional<DataTree> getDataTree(IEditingContext editingContext, ChangeDescription changeDescription, Map<Element, String> labelsBeforeSimulation) {
         Optional<DataTree> result = Optional.empty();
         if (editingContext instanceof IEMFEditingContext emfEditingContext) {
             List<String> allImpactedObjectIds = this.getAllImpactedObjectIds(changeDescription);
             List<DataTreeNode> dataTreeNodes = new ArrayList<>();
-            dataTreeNodes.addAll(this.createAllResourcesDataTreeNodes(emfEditingContext, emfEditingContext.getDomain().getResourceSet(), changeDescription.getResourceChanges()));
+            dataTreeNodes.addAll(this.createAllResourcesDataTreeNodes(emfEditingContext, emfEditingContext.getDomain().getResourceSet(), changeDescription.getResourceChanges(), labelsBeforeSimulation));
             for (Resource resource : emfEditingContext.getDomain().getResourceSet().getResources()) {
                 String resourceId = this.getId(resource);
                 if (allImpactedObjectIds.contains(resourceId)) {
-                    dataTreeNodes.add(new DataTreeNode(resourceId, null, this.getStyledLabel(resource), this.getIconURLs(resource), List.of()));
+                    dataTreeNodes.add(new DataTreeNode(resourceId, null, this.getStyledLabel(resource, labelsBeforeSimulation), this.getIconURLs(resource), List.of()));
                     List<Object> children = this.getChildren(editingContext, resource, changeDescription);
                     for (Object child : children) {
-                        dataTreeNodes.addAll(this.getObjectChangeDataTreeNode(editingContext, child, resource, changeDescription, allImpactedObjectIds));
+                        dataTreeNodes.addAll(this.getObjectChangeDataTreeNode(editingContext, child, resource, changeDescription, allImpactedObjectIds, labelsBeforeSimulation));
                     }
                 }
             }
@@ -107,14 +134,14 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         return result;
     }
 
-    private List<DataTreeNode> createAllResourcesDataTreeNodes(IEditingContext editingContext, ResourceSet resourceSet, List<ResourceChange> resourceChanges) {
+    private List<DataTreeNode> createAllResourcesDataTreeNodes(IEditingContext editingContext, ResourceSet resourceSet, List<ResourceChange> resourceChanges, Map<Element, String> labelsBeforeSimulation) {
         List<DataTreeNode> result = new ArrayList<>();
         for (ResourceChange resourceChange : resourceChanges) {
             for (ListChange listChange : resourceChange.getListChanges()) {
                 if (listChange.getKind() == ChangeKind.ADD_LITERAL) {
                     Resource changedResource = resourceChange.getResource();
                     List<?> resourceContent = resourceChange.getValue();
-                    result.addAll(this.createResourceDataTreeNodes(editingContext, changedResource, resourceContent, listChange.getKind()));
+                    result.addAll(this.createResourceDataTreeNodes(editingContext, changedResource, resourceContent, listChange.getKind(), labelsBeforeSimulation));
                     resourceSet.getResources().stream()
                             .filter(resource -> Objects.equals(resource.getURI(), changedResource.getURI()))
                             .findFirst()
@@ -123,12 +150,12 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
                                 // tracked by the change description.
                                 // This is for example the case when updating a library: the old version is removed, the
                                 // new one is added, but the change description will only contain the removal.
-                                result.addAll(this.createResourceDataTreeNodes(editingContext, resourceWithSameURI, resourceWithSameURI.getContents(), ChangeKind.REMOVE_LITERAL));
+                                result.addAll(this.createResourceDataTreeNodes(editingContext, resourceWithSameURI, resourceWithSameURI.getContents(), ChangeKind.REMOVE_LITERAL, labelsBeforeSimulation));
                             });
                 } else if (listChange.getKind() == ChangeKind.REMOVE_LITERAL) {
                     Resource changedResource = resourceChange.getResource();
                     List<?> resourceContent = resourceChange.getValue();
-                    result.addAll(this.createResourceDataTreeNodes(editingContext, changedResource, resourceContent, listChange.getKind()));
+                    result.addAll(this.createResourceDataTreeNodes(editingContext, changedResource, resourceContent, listChange.getKind(), labelsBeforeSimulation));
                 } else if (listChange.getKind() == ChangeKind.MOVE_LITERAL) {
                     // MOVE_LITERAL is not supported for now.
                 }
@@ -137,7 +164,7 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         return result;
     }
 
-    private List<DataTreeNode> createResourceDataTreeNodes(IEditingContext editingContext, Resource resource, List<?> resourceContent, ChangeKind changeKind) {
+    private List<DataTreeNode> createResourceDataTreeNodes(IEditingContext editingContext, Resource resource, List<?> resourceContent, ChangeKind changeKind, Map<Element, String> labelsBeforeSimulation) {
         List<DataTreeNode> result = new ArrayList<>();
         // We need to add a suffix to the ids to ensure they remain unique in case we display 2 resources with the same
         // ID. This is for example the case when updating a library, where both the old and new version have the
@@ -150,24 +177,24 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         if (optionalStyledString.isPresent() && optionalEndIconsURLs.isPresent()) {
             result.add(new DataTreeNode(resourceId, null, optionalStyledString.get(), this.labelService.getImagePaths(resource), optionalEndIconsURLs.get()));
             for (Object resourceObject : this.filterService.applyFilters(editingContext, resourceContent, this.getDefaultFilters())) {
-                result.addAll(this.createResourceChangeContentDataTreeNode(editingContext, resourceObject, resource, changeKind));
+                result.addAll(this.createResourceChangeContentDataTreeNode(editingContext, resourceObject, resource, changeKind, labelsBeforeSimulation));
             }
         }
         return result;
     }
 
-    private List<DataTreeNode> createResourceChangeContentDataTreeNode(IEditingContext editingContext, Object object, Object parent, ChangeKind changeKind) {
+    private List<DataTreeNode> createResourceChangeContentDataTreeNode(IEditingContext editingContext, Object object, Object parent, ChangeKind changeKind, Map<Element, String> labelsBeforeSimulation) {
         List<DataTreeNode> result = new ArrayList<>();
         String idSuffix = "#" + changeKind.getName();
         String objectId = this.identityService.getId(object) + idSuffix;
-        String objectLabel = this.labelService.getStyledLabel(object).toString();
+        String objectLabel = this.getObjectLabel(object, labelsBeforeSimulation);
         Optional<StyledString> optionalStyledString = this.getResourceNodeStyledString(objectLabel, changeKind);
         Optional<List<List<String>>> optionalEndIconsURLs = this.getResourceNodeEndIconsURLs(changeKind);
         if (optionalStyledString.isPresent() && optionalEndIconsURLs.isPresent()) {
             result.add(new DataTreeNode(objectId, this.identityService.getId(parent) + idSuffix, optionalStyledString.get(), this.labelService.getImagePaths(object), optionalEndIconsURLs.get()));
             List<Object> children = this.filterService.applyFilters(editingContext, this.contentService.getContents(object), this.getDefaultFilters());
             for (Object child : children) {
-                result.addAll(this.createResourceChangeContentDataTreeNode(editingContext, child, object, changeKind));
+                result.addAll(this.createResourceChangeContentDataTreeNode(editingContext, child, object, changeKind, labelsBeforeSimulation));
             }
         }
         return result;
@@ -201,15 +228,16 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
                 .findFirst();
     }
 
-    private List<DataTreeNode> getObjectChangeDataTreeNode(IEditingContext editingContext, Object object, Object parent, ChangeDescription changeDescription, List<String> allImpactObjectIds) {
+    private List<DataTreeNode> getObjectChangeDataTreeNode(IEditingContext editingContext, Object object, Object parent, ChangeDescription changeDescription, List<String> allImpactObjectIds,
+            Map<Element, String> labelsBeforeSimulation) {
         List<DataTreeNode> result = new ArrayList<>();
         String objectId = this.getId(object);
         if (this.isFeatureChange(object)
                 || allImpactObjectIds.contains(objectId)) {
-            result.add(new DataTreeNode(objectId, this.getId(parent), this.getStyledLabel(object), this.getIconURLs(object), this.getEndIconsURL(object, changeDescription)));
+            result.add(new DataTreeNode(objectId, this.getId(parent), this.getStyledLabel(object, labelsBeforeSimulation), this.getIconURLs(object), this.getEndIconsURL(object, changeDescription)));
             List<Object> children = this.getChildren(editingContext, object, changeDescription);
             for (Object child : children) {
-                result.addAll(this.getObjectChangeDataTreeNode(editingContext, child, object, changeDescription, allImpactObjectIds));
+                result.addAll(this.getObjectChangeDataTreeNode(editingContext, child, object, changeDescription, allImpactObjectIds, labelsBeforeSimulation));
             }
         }
         return result;
@@ -249,22 +277,25 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         return result;
     }
 
-    private StyledString getStyledLabel(Object object) {
+    private StyledString getStyledLabel(Object object, Map<Element, String> labelsBeforeSimulation) {
         final StyledString result;
         if (this.isFeatureChange(object)) {
             String label = "";
             if (object instanceof FeatureAddition featureAddition) {
-                label = featureAddition.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureAddition.newValue());
+                label = featureAddition.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureAddition.newValue(), labelsBeforeSimulation);
                 result = this.getAdditionStyledString(label);
             } else if (object instanceof FeatureDeletion featureDeletion) {
-                label = featureDeletion.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureDeletion.oldValue());
+                label = featureDeletion.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureDeletion.oldValue(), labelsBeforeSimulation);
                 result = this.getDeletionStyledString(label);
             } else if (object instanceof FeatureModification featureModification) {
-                label = featureModification.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureModification.oldValue()) + " -> " + this.getFeatureObjectLabel(featureModification.newValue());
+                label = featureModification.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureModification.oldValue(), labelsBeforeSimulation)
+                        + " -> " + this.getFeatureObjectLabel(featureModification.newValue(), labelsBeforeSimulation);
                 result = this.getModificationStyledString(label);
             } else {
                 result = this.getStyledString("", "#000000");
             }
+        } else if (object instanceof Element) {
+            result = StyledString.of(this.getObjectLabel(object, labelsBeforeSimulation));
         } else {
             result = this.labelService.getStyledLabel(object);
         }
@@ -292,12 +323,26 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         ));
     }
 
-    private String getFeatureObjectLabel(Object object) {
+    private String getFeatureObjectLabel(Object object, Map<Element, String> labelsBeforeSimulation) {
         String result;
         if (object instanceof EObject) {
-            result = this.labelService.getStyledLabel(object).toString();
+            result = this.getObjectLabel(object, labelsBeforeSimulation);
         } else {
             result = object.toString();
+        }
+        return result;
+    }
+
+    private String getObjectLabel(Object object, Map<Element, String> labelsBeforeSimulation) {
+        String result;
+        if (object instanceof Element element) {
+            if (labelsBeforeSimulation.containsKey(element)) {
+                result = labelsBeforeSimulation.get(element);
+            } else {
+                result = this.impactAnalysisTreeLabelService.getLabel(element);
+            }
+        } else {
+            result = this.labelService.getStyledLabel(object).toString();
         }
         return result;
     }
@@ -356,7 +401,7 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         if (featureChange.getListChanges().isEmpty()) {
             // No list change indicates that the feature was previously empty, in this case all the values present in
             // the feature are addition.
-            List<?> addedObjects = this.getFeatureAsList(changedEObject, featureChange.getFeature());
+            List<Object> addedObjects = this.filterService.hideMemberships(new ArrayList<>(this.getFeatureAsList(changedEObject, featureChange.getFeature())));
             for (Object addedObject : addedObjects) {
                 children.add(new FeatureAddition(changedEObject, featureChange.getFeatureName(), addedObject));
             }
@@ -364,8 +409,9 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         for (ListChange listChange : featureChange.getListChanges()) {
             if (listChange.getKind() == ChangeKind.ADD_LITERAL) {
                 // The element has been removed.
-                for (EObject referenceValue : listChange.getReferenceValues()) {
-                    children.add(new FeatureDeletion(changedEObject, featureChange.getFeatureName(), referenceValue));
+                List<Object> deletedElements = this.filterService.hideMemberships(new ArrayList<>(listChange.getReferenceValues()));
+                for (Object deletedElement : deletedElements) {
+                    children.add(new FeatureDeletion(changedEObject, featureChange.getFeatureName(), deletedElement));
                 }
             } else if (listChange.getKind() == ChangeKind.REMOVE_LITERAL) {
                 // We know it is a list, the feature is multi-valued.
@@ -377,7 +423,10 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
                 int previousRemoveCount = this.getPreviousRemoveCount(listChange, featureChange.getListChanges());
                 if (changedEObjectFeatureValue.size() > listChange.getIndex() + previousRemoveCount) {
                     Object addedObject = changedEObjectFeatureValue.get(listChange.getIndex() + previousRemoveCount);
-                    children.add(new FeatureAddition(changedEObject, featureChange.getFeatureName(), addedObject));
+                    List<Object> addedElements = this.filterService.hideMemberships(List.of(addedObject));
+                    for (Object addedElement : addedElements) {
+                        children.add(new FeatureAddition(changedEObject, featureChange.getFeatureName(), addedElement));
+                    }
                 }
             } else if (listChange.getKind() == ChangeKind.MOVE_LITERAL) {
                 // MOVE_LITERAL is not supported for now.

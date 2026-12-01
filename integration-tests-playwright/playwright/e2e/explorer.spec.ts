@@ -65,7 +65,12 @@ test.describe('explorer', () => {
     const dialog = page.getByTestId('impact-analysis-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('impact-analysis-report-nbElementModified')).toBeVisible();
-    await expect(dialog.getByTestId('datatree')).toBeVisible();
+    const impactTree = dialog.getByTestId('datatree');
+    await impactTree.locator('[data-datatreeitemlabel="SysMLv2.sysml"]').press('ArrowRight');
+    await impactTree.locator('[data-datatreeitemlabel="Package1"]').press('ArrowRight');
+    await expect(impactTree.locator('[data-datatreeitemlabel="ownedRelationship: target"]')).toBeVisible();
+    await impactTree.locator('[data-datatreeitemlabel="source"]').press('ArrowRight');
+    await expect(impactTree.locator('[data-datatreeitemlabel="ownedRelationship: Subsetting"]')).toBeVisible();
     await expect(explorer.explorerLocator.getByTestId('target')).toBeVisible();
     await expect(explorer.explorerLocator.getByTestId('source')).toBeVisible();
 

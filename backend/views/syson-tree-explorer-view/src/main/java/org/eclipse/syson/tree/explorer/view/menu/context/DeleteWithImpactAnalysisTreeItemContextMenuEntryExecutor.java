@@ -32,6 +32,7 @@ import org.eclipse.sirius.components.trees.description.TreeDescription;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerService;
 import org.eclipse.syson.tree.explorer.view.SysONTreeViewDescriptionProvider;
+import org.eclipse.syson.tree.impactanalysis.services.DeleteWithImpactAnalysisExecutorService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -50,12 +51,29 @@ public class DeleteWithImpactAnalysisTreeItemContextMenuEntryExecutor implements
 
     private final IReadOnlyObjectPredicate readOnlyObjectPredicate;
 
+    private final DeleteWithImpactAnalysisExecutorService deleteWithImpactAnalysisExecutorService;
+
+    /**
+     * Creates the executor for previewing and confirming a deletion from the Explorer.
+     *
+     * @param treeViewDescriptionProvider
+     *            the provider used to identify the SysON Explorer tree description
+     * @param objectSearchService
+     *            the service that resolves the selected tree item to its semantic element
+     * @param explorerService
+     *            the service that checks whether the selected element can be deleted
+     * @param readOnlyObjectPredicate
+     *            the predicate that identifies read-only elements
+     * @param deleteWithImpactAnalysisExecutorService
+     *            the service that captures the element labels before running the deletion preview
+     */
     public DeleteWithImpactAnalysisTreeItemContextMenuEntryExecutor(SysONTreeViewDescriptionProvider treeViewDescriptionProvider, IObjectSearchService objectSearchService,
-            ISysONExplorerService explorerService, IReadOnlyObjectPredicate readOnlyObjectPredicate) {
+            ISysONExplorerService explorerService, IReadOnlyObjectPredicate readOnlyObjectPredicate, DeleteWithImpactAnalysisExecutorService deleteWithImpactAnalysisExecutorService) {
         this.treeViewDescriptionProvider = Objects.requireNonNull(treeViewDescriptionProvider);
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.explorerService = Objects.requireNonNull(explorerService);
         this.readOnlyObjectPredicate = Objects.requireNonNull(readOnlyObjectPredicate);
+        this.deleteWithImpactAnalysisExecutorService = Objects.requireNonNull(deleteWithImpactAnalysisExecutorService);
     }
 
     @Override
@@ -78,6 +96,12 @@ public class DeleteWithImpactAnalysisTreeItemContextMenuEntryExecutor implements
         variableManager.put(CoreVariables.EDITING_CONTEXT.name(), editingContext);
         variableManager.put(TreeDescription.TREE, tree);
         variableManager.put(TreeItem.SELECTED_TREE_ITEM, treeItem);
-        return treeDescription.getDeleteHandler().apply(variableManager);
+        IStatus result;
+        if (treeInput instanceof InvokeTreeImpactAnalysisInput) {
+            result = this.deleteWithImpactAnalysisExecutorService.executeWithLabelSnapshot(editingContext, () -> treeDescription.getDeleteHandler().apply(variableManager));
+        } else {
+            result = treeDescription.getDeleteHandler().apply(variableManager);
+        }
+        return result;
     }
 }

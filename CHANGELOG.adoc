@@ -44,6 +44,9 @@ The default identifier combines the implementation class and rule name; override
 - https://github.com/eclipse-syson/syson/issues/2694[#2694] [metamodel] `Feature#canAccess(Feature)` now computes accessibility for ordinary feature domains instead of always returning `false`.
 Callers and tests relying on the previous unconditional result must account for accessible targets returning `true`.
 
+- https://github.com/eclipse-syson/syson/issues/2710[#2710] [explorer] The `SysONChangeDescriptionDataTreeProvider` constructor now requires an `ImpactAnalysisTreeLabelService` as its last argument.
+Downstream callers that construct the provider directly must append an `ImpactAnalysisTreeLabelService` instance. Spring dependency injection supplies it automatically.
+
 === Dependency update
 
 - [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.2].
@@ -102,6 +105,7 @@ Support remains limited to specialization-based domain compatibility; variable-s
 - https://github.com/eclipse-syson/syson/issues/2605[#2605] [metamodel] Reduce allocations in membership queries used during diagram refresh.
 - https://github.com/eclipse-syson/syson/issues/2606[#2606] [diagrams] Reuse inherited features across compartment and inherited border-node queries within each diagram render.
 - https://github.com/eclipse-syson/syson/issues/2607[#2607] [diagrams] Resolve each view's kind once per diagram render and share the result across exposed-element, actor, subject and stakeholder queries.
+- https://github.com/eclipse-syson/syson/issues/2710[#2710] [explorer] Use _Explorer_ view labels for affected elements in the deletion impact tree.
 
 === New features
 

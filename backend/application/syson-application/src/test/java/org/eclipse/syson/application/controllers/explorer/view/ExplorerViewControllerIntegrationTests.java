@@ -235,8 +235,10 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
             String reportPath = "$.data.viewer.editingContext.representation.description.treeImpactAnalysisReport";
             List<String> additionalReports = JsonPath.read(result.data(), reportPath + ".additionalReports");
             assertThat(additionalReports).isEmpty();
+            List<String> labels = JsonPath.read(result.data(), reportPath + ".impactTree.nodes[*].label.styledStringFragments[*].text");
+            assertThat(labels).contains("ownedRelationship: target", "ownedRelationship: Subsetting");
             List<String> changeIcons = JsonPath.read(result.data(), reportPath + ".impactTree.nodes[*].endIconsURLs[*][*]");
-            assertThat(changeIcons).anyMatch(icon -> icon.endsWith("FeatureDeletion.svg"));
+            assertThat(changeIcons).filteredOn(icon -> icon.endsWith("FeatureDeletion.svg")).hasSize(2);
         };
 
         Runnable checkPreviewPreservesModel = this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {

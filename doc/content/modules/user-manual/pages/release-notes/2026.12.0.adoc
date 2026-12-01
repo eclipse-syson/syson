@@ -69,6 +69,10 @@ If removing inheritance makes the target inaccessible, the warning appears; rest
 
 == Improvements
 
+* In the Explorer:
+
+** The `Delete with impact analysis` preview shows affected elements with the labels they had in the _Explorer_ view.
+
 * In diagrams:
 
 ** Creating elements in standard diagrams is faster, especially when inherited elements are displayed.
