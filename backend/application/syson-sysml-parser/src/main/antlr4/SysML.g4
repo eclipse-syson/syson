@@ -1441,7 +1441,7 @@ payloadFeature:
 ;
 
 payload:
-	id=identification? part=payloadFeatureSpecializationPart {if ($id.ctx == null) attachPayloadTypingClause($part.start);} valuePart?
+	id=identification? part=payloadFeatureSpecializationPart {if ($id.ctx == null) attachPayloadTypingClause($part.ctx);} valuePart?
 	| identification? valuePart
 	| (ownedFeatureTyping {add(element_OwnedRelationship());}) (ownedMultiplicity {add(element_OwnedRelationship());})?
 	| (ownedMultiplicity {add(element_OwnedRelationship());}) (ownedFeatureTyping {add(element_OwnedRelationship());})
@@ -1449,7 +1449,7 @@ payload:
 
 payloadFeatureSpecializationPart:
 	featureSpecialization+ multiplicityPart? {attachLateNonUnique();} featureSpecialization*
-	| multiplicityPart featureSpecialization+
+	| leadingMultiplicity=multiplicityPart featureSpecialization+
 ;
 
 flowEndMember:

@@ -350,23 +350,17 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     /**
-     * Marks an unnamed payload whose specialization part starts with a typing clause, possibly after its multiplicity.
+     * Marks an unnamed payload whose first feature specialization is a typing clause, skipping any leading multiplicity and its modifiers.
      *
      * @param specializationPart
-     *            the first token of the specialization part
+     *            the parsed payload specialization part
      */
-    protected void attachPayloadTypingClause(Token specializationPart) {
-        Token token = specializationPart;
-        int depth = 0;
-        while (token != null && ("[".equals(token.getText()) || depth > 0)) {
-            if ("[".equals(token.getText())) {
-                depth++;
-            } else if ("]".equals(token.getText())) {
-                depth--;
-            }
-            token = this.nextDefaultToken(token.getTokenIndex());
+    protected void attachPayloadTypingClause(SysMLParser.PayloadFeatureSpecializationPartContext specializationPart) {
+        Token firstSpecialization = specializationPart.getStart();
+        if (specializationPart.leadingMultiplicity != null) {
+            firstSpecialization = this.nextDefaultToken(specializationPart.leadingMultiplicity.getStop().getTokenIndex());
         }
-        if (token != null && (":".equals(token.getText()) || "defined".equals(token.getText()))) {
+        if (firstSpecialization != null && (":".equals(firstSpecialization.getText()) || "defined".equals(firstSpecialization.getText()))) {
             this.attach(ITextAdapter.PAYLOAD_TYPING_CLAUSE);
         }
     }

@@ -29,12 +29,10 @@ Consumers needing only local parameters should filter `getOwnedFeature()` with `
 Consumers needing only stored redefinitions should filter `getOwnedRelationship()` for `Redefinition` instances.
 - https://github.com/eclipse-syson/syson/issues/2590[#2590] [services] `TreeMutationAQLService` now requires a `TreeMutationSelectionDialogService` constructor argument instead of providing a public no-argument constructor.
 Downstream code constructing this service directly must supply a `TreeMutationSelectionDialogService`, which requires an `IFeedbackMessageService` to receive feature chain redefinition errors; dependency injection must provide these services as well.
-
 - https://github.com/eclipse-syson/syson/issues/2685[#2685] [validation] `SysONSysMLValidator#validate(...)` no longer returns `false` solely because a rule evaluation fails or produces a non-Boolean result.
 These checks are logged on the server and produce no model diagnostic.
 Custom `IValidationRule` expressions must return a Boolean with AQL status `OK`; update expressions relying on implicit Boolean conversion.
 Callers must treat a `true` return value as the absence of detected violations, rather than confirmation that every check completed, and use server logs to investigate unsuccessful checks.
-
 - https://github.com/eclipse-syson/syson/issues/2690[#2690] [validation] `SysONValidationRulesProvider` now supplies `SysONValidationRule` prerequisites before the specification rules: a missing `Redefinition` endpoint produces an `ERROR` diagnostic.
 Clients creating relationships in multiple steps must assign both endpoints before expecting integrity validation to succeed.
 Custom providers declaring rule exclusions must return prerequisites before the rules they can exclude.
@@ -77,16 +75,15 @@ The derived stakeholder list on a requirement usage now identifies its owning EM
 - https://github.com/eclipse-syson/syson/issues/2632[#2632] [import] Unparsable top-level input is silently dropped (rootNamespace does not consume EOF)
 - https://github.com/eclipse-syson/syson/issues/2697[#2697] [metamodel] Prevent stack overflow when computing featuring types through cyclic feature chains.
 Preserve explicit and implicit contexts, duplicates and traversal order without modifying the model.
-
 - https://github.com/eclipse-syson/syson/issues/2685[#2685] [validation] Prevent unsuccessful AQL constraint evaluations from producing misleading model diagnostics while continuing to evaluate the remaining rules.
 Log the rule, element, evaluation status, result and expression for unsuccessful or non-Boolean evaluations.
 Handle elements without a containing resource when building model diagnostics.
-
 - https://github.com/eclipse-syson/syson/issues/2690[#2690] [validation] Introduce a separate `SysONValidationRule` registry for application constraints, provided through `SysONValidationRulesProvider`.
 Report missing `Redefinition` endpoints with one `validateRedefinitionRequiredFeatures` error and skip the seven dependent specification rules until both endpoints are present, while keeping independent checks active.
 Add `IValidationRule#getRulesToIgnoreOnFailure()` with an empty default implementation to preserve existing implementations.
 Target exclusions by qualified rule identifiers so independent custom rules sharing a specification rule's display name remain active.
 Providers must return prerequisite rules before the rules they can exclude; exclusions apply only to subsequent rules on the same element after a successful Boolean-false evaluation.
+- https://github.com/eclipse-syson/syson/issues/2663[#2663] [import] Record explicit typing clauses on unnamed payloads when `ordered` or `nonunique` precedes the type.
 
 === Improvements
 
@@ -117,7 +114,6 @@ Imported reference spellings remain available while the model is loaded. After a
 Downstream callers can migrate from the deprecated `SysMLElementSerializer` to `SysONTextSerializer` for SysON model elements.
 - https://github.com/eclipse-syson/syson/issues/2590[#2590] [diagrams] Add `Redefine a nested feature` tool in diagrams.
 Confirming a selected feature path materializes the required local redefinition chain and selects its last feature, revealing it in the Model Explorer and displaying it in Details.
-
 - https://github.com/eclipse-syson/syson/issues/2654[#2654] [services] Add `redefineFeatureChain` to materialize and reuse local SysML usages along a selected path.
 Support positional parameter redefinitions in feature chains, including multiple inheritance and separate return positions.
 

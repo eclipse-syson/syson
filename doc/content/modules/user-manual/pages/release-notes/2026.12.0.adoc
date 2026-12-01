@@ -23,12 +23,10 @@ Applications can filter branches and results, and consume paths lazily through a
 Collecting paths into a list requires an explicit maximum number of results.
 A reusable traversal predicate excludes features declared in standard libraries while retaining model and business library features.
 Chain selection filters receive the root context and complete paths, with a reusable predicate to exclude paths that need no further local redefinition.
-
 ** The standalone `syson-sysml-serializer` module is included in `syson-starter`.
 It writes OMG SysML models as normalized text, round-trip text that preserves parser-recorded syntax, or standalone HTML with syntax highlighting.
 Use `SysONTextSerializer` for SysON model elements in place of the deprecated `SysMLElementSerializer`.
 See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
-
 ** Applications can now create local redefinitions along a selected feature path before configuring its usages.
 
 == Bug fixes
@@ -36,12 +34,10 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 * In SysML models:
 
 ** Redefined features now replace their originals in the features available on a `Definition` or `Usage`, including when a redefinition changes the feature name or is inherited through multiple specialization paths.
-
 ** Actions and other behaviors now correctly include inherited parameters.
 Unnamed parameter redefinitions inherit the original parameter's name, and replaced parameters are no longer listed alongside their replacements.
 When an action parameter explicitly redefines one parent's input, SysON also recognizes the corresponding input from another parent.
 Return parameters match independently of input order.
-
 ** Computing the featuring types of a _Feature_ now terminates even when its feature chain contains a cycle, preventing a stack overflow while inspecting an inconsistent model.
 
 * In diagrams:
@@ -54,7 +50,6 @@ Return parameters match independently of input order.
 
 ** Internal errors while checking a constraint no longer appear as model violations in the Validation view.
 Other checks continue to run so independently detected model problems remain visible.
-
 ** When a _Redefinition_ relationship is missing either required feature, the Validation view now reports one error asking users to complete the relationship.
 Checks that depend on these features are deferred to avoid secondary diagnostics, while independent checks continue.
 The error disappears and dependent checks resume once both features are set.

@@ -175,6 +175,22 @@ public class SourceSyntaxPreservationTests {
         assertFalse(nonuniqueFirst.model().isUnique());
     }
 
+    /**
+     * Checks that explicit typing is recorded for unnamed payloads even when multiplicity modifiers come first.
+     */
+    @Test
+    public void retainsExplicitTypingOnUnnamedPayloads() throws Exception {
+        SysMLModelParser parser = new SysMLModelParser();
+        assertMarker(parser.parsePayloadFeature(input("[1] ordered : T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, true);
+        assertMarker(parser.parsePayloadFeature(input("[1] nonunique defined by T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, true);
+        assertMarker(parser.parsePayloadFeature(input("[1] ordered nonunique : T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, true);
+        assertMarker(parser.parsePayloadFeature(input("nonunique ordered : T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, true);
+        assertMarker(parser.parsePayloadFeature(input("[1] : T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, true);
+        assertMarker(parser.parsePayloadFeature(input("[1] T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, false);
+        assertMarker(parser.parsePayloadFeature(input("T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, false);
+        assertMarker(parser.parsePayloadFeature(input("value [1] ordered : T"), StandardCharsets.UTF_8), ITextAdapter.PAYLOAD_TYPING_CLAUSE, false);
+    }
+
     @Test
     public void distinguishesEmptyParenthesesFromTheNullKeyword() throws Exception {
         SysMLModelParser parser = new SysMLModelParser();

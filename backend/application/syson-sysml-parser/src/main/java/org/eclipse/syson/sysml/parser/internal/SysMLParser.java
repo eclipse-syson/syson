@@ -13629,7 +13629,7 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 
 				setState(3152);
 				((PayloadContext)_localctx).part = payloadFeatureSpecializationPart();
-				if (((PayloadContext)_localctx).id == null) attachPayloadTypingClause((((PayloadContext)_localctx).part!=null?(((PayloadContext)_localctx).part.start):null));
+				if (((PayloadContext)_localctx).id == null) attachPayloadTypingClause(((PayloadContext)_localctx).part);
 				setState(3155);
 				_errHandler.sync(this);
 				_la = _input.LA(1);
@@ -13710,6 +13710,7 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 
 	@SuppressWarnings("CheckReturnValue")
 	public static class PayloadFeatureSpecializationPartContext extends ParserRuleContext {
+		public MultiplicityPartContext leadingMultiplicity;
 		public List<FeatureSpecializationContext> featureSpecialization() {
 			return getRuleContexts(FeatureSpecializationContext.class);
 		}
@@ -13799,7 +13800,7 @@ public class SysMLParser extends AbstractSysMLEMFParser {
 				enterOuterAlt(_localctx, 2);
 				{
 				setState(3192);
-				multiplicityPart();
+				((PayloadFeatureSpecializationPartContext)_localctx).leadingMultiplicity = multiplicityPart();
 				setState(3194); 
 				_errHandler.sync(this);
 				_la = _input.LA(1);
