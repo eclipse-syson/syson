@@ -58,7 +58,7 @@ var moduleCoverageData = List.of(
   new ModuleCoverage("syson-table-requirements-view", 79.0),
   new ModuleCoverage("syson-table-services", 100.0),
   new ModuleCoverage("syson-tree-explorer-view", 93.0),
-  new ModuleCoverage("syson-tree-services", 76.0)
+  new ModuleCoverage("syson-tree-services", 77.0)
 );
 
 void display(String module, double coverage, double expected) {
