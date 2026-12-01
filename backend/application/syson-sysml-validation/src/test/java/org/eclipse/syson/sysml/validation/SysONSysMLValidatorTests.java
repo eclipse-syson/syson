@@ -19,16 +19,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
-
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
+import java.util.Optional;
+import java.util.function.Function;
 
 import org.eclipse.emf.common.command.BasicCommandStack;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EValidator;
 import org.eclipse.emf.ecore.impl.EValidatorRegistryImpl;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -45,13 +43,17 @@ import org.eclipse.sirius.components.interpreter.Result;
 import org.eclipse.sirius.components.interpreter.Status;
 import org.eclipse.syson.services.api.ISysONResourceService;
 import org.eclipse.syson.sysml.AttributeUsage;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.PartDefinition;
+import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.Subclassification;
+import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.validation.rules.AbstractDynamicValidationRule;
 import org.eclipse.syson.sysml.validation.rules.SysMLValidationRule;
 import org.eclipse.syson.sysml.validation.rules.SysONValidationRule;
 import org.eclipse.syson.sysml.validation.rules.SysONValidationRulesProvider;
@@ -67,6 +69,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
 /**
  * Checks that only successfully evaluated, false constraints produce model diagnostics.
  *
@@ -74,6 +81,9 @@ import org.slf4j.LoggerFactory;
  */
 @SuppressWarnings("checkstyle:MultipleStringLiterals")
 public class SysONSysMLValidatorTests {
+
+    private static final String REQUIRED_FEATURES_MESSAGE = "A redefinition requires both a redefining feature and a redefined feature. "
+            + "Select both features, or remove this incomplete relationship.";
 
     private final Logger logger = (Logger) LoggerFactory.getLogger(SysONSysMLValidator.class);
 
@@ -394,7 +404,215 @@ public class SysONSysMLValidatorTests {
     }
 
     @Test
-    @DisplayName("GIVEN an anonymous local feature with an incomplete redefinition, WHEN validating it, THEN the relationship ID identifies the incomplete relation")
+    @DisplayName("GIVEN a stored redefinition, WHEN its target moves to an unrelated type, THEN the diagnostic names both features")
+    public void validateRedefinitionAccessibilityAfterMovingTarget() {
+        // GIVEN a redefinition of Base::speed and an unrelated type Other.
+        // part def Base {
+        //     attribute speed;
+        // }
+        // part def Derived :> Base {
+        //     attribute speed :>> Base::speed;
+        // }
+        // part def Other;
+        RedefinitionModel model = this.createRedefinitionModel();
+        Redefinition redefinition = model.redefinition();
+        PartDefinition other = SysmlFactory.eINSTANCE.createPartDefinition();
+        other.setDeclaredName("Other");
+        model.resource().getContents().add(other);
+        SysONSysMLValidator validator = new SysONSysMLValidator(new SysONValidationRulesProvider());
+
+        // WHEN moving the target's membership to Other while preserving the redefinition link.
+        other.getOwnedRelationship().add(model.source().getOwningRelationship());
+        BasicDiagnostic diagnostics = new BasicDiagnostic();
+        boolean valid = validator.validate(redefinition, diagnostics, Map.of());
+
+        // THEN the warning reports the target at its new location and still points to the stored relationship.
+        assertThat(valid).isFalse();
+        assertThat(diagnostics.getChildren())
+                .singleElement()
+                .satisfies(diagnostic -> {
+                    assertThat(diagnostic.getSource()).isEqualTo(SysMLValidationRule.validateSubsettingFeaturingTypes.ruleName());
+                    assertThat(diagnostic.getSeverity()).isEqualTo(Diagnostic.WARNING);
+                    assertThat(diagnostic.getData()).singleElement().isSameAs(redefinition);
+                    assertThat(diagnostic.getMessage()).isEqualTo(
+                            "'Derived::speed' cannot redefine 'Other::speed' because the target feature is inaccessible from the source feature's context. "
+                                    + "[memory:/redefinitions.sysml/Derived::speed::<Redefinition#1>]");
+                });
+
+        // WHEN a second stored relationship between the same features is added and validated independently.
+        Redefinition secondRedefinition = SysmlFactory.eINSTANCE.createRedefinition();
+        secondRedefinition.setRedefiningFeature(model.local());
+        secondRedefinition.setRedefinedFeature(model.source());
+        model.local().getOwnedRelationship().add(secondRedefinition);
+        BasicDiagnostic secondDiagnostic = new BasicDiagnostic();
+        boolean validSecondRedefinition = validator.validate(secondRedefinition, secondDiagnostic, Map.of());
+
+        // THEN the same feature names are displayed with a distinct relationship index.
+        assertThat(validSecondRedefinition).isFalse();
+        assertThat(secondDiagnostic.getChildren()).singleElement().satisfies(diagnostic ->
+                assertThat(diagnostic.getMessage()).endsWith("[memory:/redefinitions.sysml/Derived::speed::<Redefinition#2>]"));
+    }
+
+    @Test
+    @DisplayName("GIVEN a feature under a parent that loses its inherited name, WHEN validating its redefinition, THEN the diagnostic retains the enclosing path")
+    public void validateRedefinitionUnderAnAnonymousPart() {
+        // GIVEN this model with a sibling part before the container of the local redefinition.
+        // part def Base {
+        //     part parent {
+        //         attribute speed;
+        //     }
+        // }
+        // part def Derived :> Base {
+        //     part;
+        //     :>> parent {
+        //         :>> speed;
+        //     }
+        // }
+        RedefinitionModel model = this.createRedefinitionModel();
+        Type base = model.source().getOwningType();
+        Type derived = model.local().getOwningType();
+        PartUsage inheritedParent = SysmlFactory.eINSTANCE.createPartUsage();
+        inheritedParent.setDeclaredName("parent");
+        FeatureMembership inheritedMembership = SysmlFactory.eINSTANCE.createFeatureMembership();
+        inheritedMembership.getOwnedRelatedElement().add(inheritedParent);
+        base.getOwnedRelationship().add(inheritedMembership);
+        inheritedParent.getOwnedRelationship().add(model.source().getOwningRelationship());
+        PartUsage localParent = SysmlFactory.eINSTANCE.createPartUsage();
+        for (PartUsage part : List.of(SysmlFactory.eINSTANCE.createPartUsage(), localParent)) {
+            FeatureMembership membership = SysmlFactory.eINSTANCE.createFeatureMembership();
+            membership.getOwnedRelatedElement().add(part);
+            derived.getOwnedRelationship().add(membership);
+        }
+        localParent.getOwnedRelationship().add(model.local().getOwningRelationship());
+        model.local().setDeclaredName(null);
+        Redefinition parentRedefinition = SysmlFactory.eINSTANCE.createRedefinition();
+        parentRedefinition.setRedefiningFeature(localParent);
+        parentRedefinition.setRedefinedFeature(inheritedParent);
+        localParent.getOwnedRelationship().add(parentRedefinition);
+        SysONSysMLValidator validator = new SysONSysMLValidator(new SysONValidationRulesProvider());
+        BasicDiagnostic diagnostics = new BasicDiagnostic();
+
+        // WHEN removing the parent's redefinition, which supplied its name and gave access to Base::parent::speed.
+        localParent.getOwnedRelationship().remove(parentRedefinition);
+        boolean valid = validator.validate(model.redefinition(), diagnostics, Map.of());
+
+        // THEN the path keeps Derived and distinguishes the anonymous parent from the preceding PartUsage.
+        assertThat(valid).isFalse();
+        assertThat(diagnostics.getChildren()).singleElement().satisfies(diagnostic ->
+                assertThat(diagnostic.getMessage()).isEqualTo(
+                        "'Derived::<PartUsage#2>::speed' cannot redefine 'Base::parent::speed' because the target feature is inaccessible from the source feature's context. "
+                                + "[memory:/redefinitions.sysml/Derived::<PartUsage#2>::speed::<Redefinition#1>]"));
+    }
+
+    @ParameterizedTest(name = "{0} ({2})")
+    @CsvSource({
+        "Subsetting, subsettedFeature, subsets, subset",
+        "CrossSubsetting, crossedFeature, crosses, cross",
+        "ReferenceSubsetting, referencedFeature, references, reference"
+    })
+    @DisplayName("GIVEN an inaccessible subsetting target, WHEN validating the relationship, THEN the diagnostic uses the verb for that relationship")
+    public void validateSubsettingAccessibility(String relationshipType, String targetReference, String keyword, String verb) {
+        // GIVEN two features in unrelated types with a relationship of the given type.
+        // part def Base {
+        //     attribute speed;
+        // }
+        // part def Derived {
+        //     attribute speed <keyword> Base::speed;
+        // }
+        // <keyword> is the SysML token for relationshipType. targetReference stores Base::speed in the metamodel.
+        RedefinitionModel model = this.createRedefinitionModel();
+        model.local().getOwningType().getOwnedRelationship().removeIf(Subclassification.class::isInstance);
+        model.local().getOwnedRelationship().remove(model.redefinition());
+        EClass metaclass = (EClass) SysmlPackage.eINSTANCE.getEClassifier(relationshipType);
+        Subsetting subsetting = (Subsetting) SysmlFactory.eINSTANCE.create(metaclass);
+        subsetting.eSet(metaclass.getEStructuralFeature(targetReference), model.source());
+        model.local().getOwnedRelationship().add(subsetting);
+        if (metaclass == SysmlPackage.eINSTANCE.getSubsetting()) {
+            subsetting.setSubsettingFeature(model.local());
+        }
+        SysONSysMLValidator validator = new SysONSysMLValidator(new SysONValidationRulesProvider());
+        BasicDiagnostic diagnostics = new BasicDiagnostic();
+
+        // WHEN the subsetting is validated without inheritance between the owning types.
+        boolean valid = validator.validate(subsetting, diagnostics, Map.of());
+
+        // THEN the accessibility diagnostic names both features with the verb associated with keyword.
+        // CrossSubsetting has separate rules for connection ends, so only check the accessibility diagnostic.
+        assertThat(valid).isFalse();
+        assertThat(diagnostics.getChildren())
+                .filteredOn(diagnostic -> diagnostic.getSource().equals(SysMLValidationRule.validateSubsettingFeaturingTypes.ruleName()))
+                .singleElement()
+                .satisfies(diagnostic -> assertThat(diagnostic.getMessage()).isEqualTo(
+                        "'Derived::speed' cannot %s 'Base::speed' because the target feature is inaccessible from the source feature's context. "
+                                .formatted(verb) + "[memory:/redefinitions.sysml/Derived::speed::<%s#1>]".formatted(relationshipType)));
+    }
+
+    @Test
+    @DisplayName("GIVEN both features of a redefinition share a featuring type, WHEN validating it, THEN the static warning includes the relationship path")
+    public void validateRedefinitionWithTheSameFeaturingType() {
+        // GIVEN an invalid redefinition between two attributes in the same part definition.
+        // part def Base {
+        //     attribute speed;
+        //     attribute localSpeed :>> speed;
+        // }
+        RedefinitionModel model = this.createRedefinitionModel();
+        model.local().setDeclaredName("localSpeed");
+        model.source().getOwningType().getOwnedRelationship().add(model.local().getOwningRelationship());
+        SysONSysMLValidator validator = new SysONSysMLValidator(new SysONValidationRulesProvider());
+        BasicDiagnostic diagnostics = new BasicDiagnostic();
+
+        // WHEN the rule checks the featuring types of the two attributes.
+        boolean valid = validator.validate(model.redefinition(), diagnostics, Map.of());
+
+        // THEN the static warning locates the anonymous relationship under Base::localSpeed.
+        assertThat(valid).isFalse();
+        assertThat(diagnostics.getChildren())
+                .filteredOn(diagnostic -> diagnostic.getSource().equals(SysMLValidationRule.validateRedefinitionFeaturingTypes.ruleName()))
+                .singleElement()
+                .satisfies(diagnostic -> {
+                    assertThat(diagnostic.getMessage()).contains("[memory:/redefinitions.sysml/Base::localSpeed::<Redefinition#1>]");
+                    assertThat(diagnostic.getData()).singleElement().isSameAs(model.redefinition());
+                });
+    }
+
+    @Test
+    @DisplayName("GIVEN two attributes and a rule with no custom message, WHEN validating them, THEN generic diagnostics identify each attribute and later checks run")
+    public void validateAbsentDiagnosticMessage() {
+        // GIVEN two attributes in one document, a rule without a contextual message, and an independent rule.
+        // attribute speed;
+        // attribute mass;
+        AttributeUsage feature = this.createFeature();
+        AttributeUsage mass = SysmlFactory.eINSTANCE.createAttributeUsage();
+        mass.setDeclaredName("mass");
+        feature.eResource().getContents().add(mass);
+        IValidationRule rule = new AbstractDynamicValidationRule(SysmlPackage.eINSTANCE.getAttributeUsage(), "violatedRule", "aql:false", Diagnostic.WARNING) {
+            @Override
+            public Optional<String> getMessage(String location, Element element, Function<Element, String> elementLabel) {
+                return Optional.empty();
+            }
+        };
+        SysONSysMLValidator validator = this.createValidator(rule, this.createRule("laterRule", "aql:false"));
+        BasicDiagnostic diagnostics = new BasicDiagnostic();
+
+        // WHEN the validator reports both violated rules for each attribute.
+        boolean valid = validator.validate(feature, diagnostics, Map.of());
+        boolean massValid = validator.validate(mass, diagnostics, Map.of());
+
+        // THEN generic messages distinguish the attributes by path, retain their identities, and later checks run.
+        assertThat(valid).isFalse();
+        assertThat(massValid).isFalse();
+        assertThat(diagnostics.getChildren()).extracting(Diagnostic::getSource).containsExactly("violatedRule", "laterRule", "violatedRule", "laterRule");
+        Diagnostic fallback = diagnostics.getChildren().getFirst();
+        assertThat(fallback.getData()).singleElement().isSameAs(feature);
+        assertThat(fallback.getMessage()).isEqualTo("#violatedRule [memory:/validation.sysml/speed] Constraint on type 'sysml:AttributeUsage' is not respected.");
+        Diagnostic massFallback = diagnostics.getChildren().get(2);
+        assertThat(massFallback.getData()).singleElement().isSameAs(mass);
+        assertThat(massFallback.getMessage()).isEqualTo("#violatedRule [memory:/validation.sysml/mass] Constraint on type 'sysml:AttributeUsage' is not respected.");
+        assertThat(this.appender.list).isEmpty();
+    }
+
+    @Test
+    @DisplayName("GIVEN an anonymous local feature with an incomplete redefinition, WHEN validating it, THEN the path identifies the relationship")
     public void validateAnonymousRedefinitionOwner() {
         // GIVEN part def Derived { attribute :>> Base::speed; }, with the target cleared after creation.
         RedefinitionModel model = this.createRedefinitionModel();
@@ -435,8 +653,7 @@ public class SysONSysMLValidatorTests {
                         .isEqualTo(List.of(model.redefinition()));
                     assertThat(diagnostic.getMessage())
                         .isEqualTo(
-                            "#validateRedefinitionRequiredFeatures·····[<no document>/<ID: local-redefinition>]‎·····Constraint on type 'sysml:Redefinition' is not respected: "
-                            + SysONValidationRule.validateRedefinitionRequiredFeatures.message());
+                                "#validateRedefinitionRequiredFeatures·····[<no document>/<Redefinition#1>]‎·····Constraint on type 'sysml:Redefinition' is not respected: A redefinition requires both a redefining feature and a redefined feature. Select both features, or remove this incomplete relationship.");
                 });
     }
 
@@ -452,7 +669,7 @@ public class SysONSysMLValidatorTests {
                         .isEqualTo(List.of(relation));
                     assertThat(diagnostic.getMessage())
                         .isEqualTo(
-                            "#validateRedefinitionRequiredFeatures·····[memory:/redefinitions.sysml/<ID: local-redefinition>]‎·····Constraint on type 'sysml:Redefinition' is not respected: " + SysONValidationRule.validateRedefinitionRequiredFeatures.message());
+                                "#validateRedefinitionRequiredFeatures·····[memory:/redefinitions.sysml/Derived::<AttributeUsage#1>::<Redefinition#1>]‎·····Constraint on type 'sysml:Redefinition' is not respected: A redefinition requires both a redefining feature and a redefined feature. Select both features, or remove this incomplete relationship.");
                 });
     }
 

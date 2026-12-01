@@ -13,6 +13,7 @@
 package org.eclipse.syson.sysml.validation;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -33,6 +34,8 @@ import org.eclipse.sirius.components.interpreter.Status;
 import org.eclipse.sirius.components.representations.RepresentationVariables;
 import org.eclipse.syson.services.UtilService;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Membership;
+import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRule;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRulesProvider;
@@ -92,7 +95,6 @@ public class SysONSysMLValidator implements EValidator {
      *            the {@link Element} on which the diagnostic has to be added.
      * @param validationRule
      *            the {@link IValidationRule} associated to the diagnostic.
-     * @return
      */
     private void addDiagnostic(DiagnosticChain diagnostics, Element element, IValidationRule validationRule) {
         // For now the Validation view in SysON is rather limited so our diagnostic message needs to contain as much
@@ -111,33 +113,63 @@ public class SysONSysMLValidator implements EValidator {
                     .orElseGet(() -> Objects.toString(resource.getURI(), "<no document>"));
         }
 
-        // Inside a document, the SysML qualified name is usually enough to uniquely identify an element.
-        final String elementQualifiedName = element.getQualifiedName();
-        final String elementLabel;
-        if (elementQualifiedName != null) {
-            elementLabel = elementQualifiedName;
-        } else {
-            // Fallback in case the qualified name computation leads to null.
-            elementLabel = "<ID: %s>".formatted(EcoreUtil.getID(element));
-        }
-
-        final String diagnosticMessage = "#%s·····[%s/%s]‎·····Constraint on type '%s:%s' is not respected: %s".formatted(
-                validationRule.ruleName(),
-                elementDocumentLabel,
-                elementLabel,
-                validationRule.eClass().getEPackage().getNsPrefix(),
-                validationRule.eClass().getName(),
-                validationRule.message());
-
         final BasicDiagnostic basicDiagnostic = new BasicDiagnostic(
                 validationRule.severity(),
                 validationRule.ruleName(),
                 0,
-                diagnosticMessage,
+                this.getDiagnosticMessage(element, validationRule, elementDocumentLabel),
                 new Object[] {
                     element,
                 });
         diagnostics.add(basicDiagnostic);
+    }
+
+    private String getDiagnosticMessage(Element element, IValidationRule validationRule, String documentLabel) {
+        String location = "%s/%s".formatted(documentLabel, this.getElementLabel(element));
+        EClass elementType = element.eClass();
+        return validationRule.getMessage(location, element, this::getElementLabel)
+                .orElse("#%s [%s] Constraint on type '%s:%s' is not respected."
+                        .formatted(validationRule.ruleName(), location, elementType.getEPackage().getNsPrefix(), elementType.getName()));
+    }
+
+    private String getElementLabel(Element element) {
+        EObject container = element.eContainer();
+        if (container instanceof Membership && container.eContainer() instanceof Namespace namespace) {
+            container = namespace;
+        }
+
+        String label = element.escapedName();
+        if (label == null || label.isBlank()) {
+            label = this.getAnonymousElementLabel(element, container);
+        }
+        // Keep walking the containment chain even if an intermediate element has no effective name.
+        if (container instanceof Element parent && !this.utilService.isRootNamespace(parent)) {
+            label = this.getElementLabel(parent) + "::" + label;
+        }
+        return label;
+    }
+
+    private String getAnonymousElementLabel(Element element, EObject container) {
+        Resource resource = element.eResource();
+        List<? extends EObject> siblings = List.of();
+        if (container instanceof Namespace namespace && container != element.eContainer()) {
+            // Members share the same namespace in the path even when each has its own membership.
+            siblings = namespace.getOwnedMember();
+        } else if (container != null) {
+            siblings = container.eContents();
+        } else if (resource != null) {
+            siblings = resource.getContents();
+        }
+        int index = 1;
+        for (EObject sibling : siblings) {
+            if (sibling == element) {
+                break;
+            }
+            if (sibling.eClass() == element.eClass()) {
+                index++;
+            }
+        }
+        return "<%s#%d>".formatted(element.eClass().getName(), index);
     }
 
     /**

@@ -13,12 +13,14 @@
 package org.eclipse.syson.sysml.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
@@ -130,7 +132,7 @@ public class ValidationRuleExclusionTests {
         when(prerequisite.ruleName()).thenReturn("prerequisite");
         when(prerequisite.getRuleId()).thenReturn("test:prerequisite");
         when(prerequisite.expression()).thenReturn(expression);
-        when(prerequisite.message()).thenReturn("Prerequisite violation.");
+        when(prerequisite.getMessage(any(), any(), any())).thenReturn(Optional.of("Prerequisite violation."));
         when(prerequisite.severity()).thenReturn(Diagnostic.ERROR);
         when(prerequisite.getRulesToIgnoreOnFailure()).thenReturn(List.of(ValidationRule.class.getName() + "#dependent"));
         return prerequisite;

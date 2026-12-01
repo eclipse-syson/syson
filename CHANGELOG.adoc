@@ -44,6 +44,14 @@ The default identifier combines the implementation class and rule name; override
 - https://github.com/eclipse-syson/syson/issues/2694[#2694] [metamodel] `Feature#canAccess(Feature)` now computes accessibility for ordinary feature domains instead of always returning `false`.
 Callers and tests relying on the previous unconditional result must account for accessible targets returning `true`.
 
+- https://github.com/eclipse-syson/syson/issues/2712[#2712] [validation] Contextual diagnostics display the message first and append a readable location.
+Consumers that parse the output of `Diagnostic#getMessage()` should use `Diagnostic#getSource()` for the rule name and the first entry of `Diagnostic#getData()` for the validated element.
+Custom implementations of `IValidationRule` must replace `message()` with `getMessage(String location, Element element, Function<Element, String> elementLabel)` and return a non-null `Optional<String>` containing the complete diagnostic message.
+The validator displays this string verbatim; include `location` in custom messages to identify the affected element.
+The supplied location combines the document label and the element containment path; `elementLabel` formats other elements referenced by the message.
+Return `Optional.empty()` to use the generic diagnostic, which retains the element location.
+For fixed messages, keep using the existing `ValidationRule` constructor, which preserves the standard diagnostic format.
+
 === Dependency update
 
 - [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.2].
@@ -96,6 +104,11 @@ Providers must return prerequisite rules before the rules they can exclude; excl
 Traverse direct and indirect featuring types with cycle detection and account for implicit and explicit `Base::Anything` domains.
 Use the existing library namespace provider in `Feature#isFeaturedWithin(null)` and handle an unavailable library without dereferencing a missing resolution result.
 Support remains limited to specialization-based domain compatibility; variable-specific domains, additional feature compatibility, visibility and import-resolution checks are outside this change.
+- https://github.com/eclipse-syson/syson/issues/2712[#2712] [validation] Show the qualified names of both features and use relationship-specific wording in `validateSubsettingFeaturingTypes` diagnostics.
+Identify anonymous elements in the containment path using segments such as `<Redefinition#1>`, separated by `::`.
+Allow individual rules to supply a complete contextual diagnostic through `IValidationRule#getMessage(String, Element, Function)`.
+Provide `AbstractDynamicValidationRule` as an abstract base class whose subclasses implement this method while reusing the rule metadata.
+The validator reports a generic diagnostic including the element containment path when a rule returns an empty message result.
 
 === Improvements
 

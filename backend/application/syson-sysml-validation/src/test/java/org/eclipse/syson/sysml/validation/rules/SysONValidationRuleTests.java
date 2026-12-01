@@ -61,7 +61,7 @@ public class SysONValidationRuleTests {
         assertThat(valid).isFalse();
         assertThat(diagnostics.getChildren()).extracting(Diagnostic::getSource)
                 .containsExactly("validateRedefinitionRequiredFeatures", custom.ruleName());
-        assertThat(diagnostics.getChildren().getLast().getMessage()).contains(custom.message());
+        assertThat(diagnostics.getChildren().getLast().getMessage()).contains("Independent custom violation.");
     }
 
     @Test

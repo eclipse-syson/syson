@@ -12,8 +12,12 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.validation.rules;
 
+import java.util.Optional;
+import java.util.function.Function;
+
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EValidator;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRule;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRulesProvider;
@@ -32,4 +36,15 @@ import jakarta.validation.constraints.NotNull;
  */
 public record ValidationRule(@NotNull EClass eClass, @NotNull String ruleName, @NotNull String expression, @NotNull String message, @NotNull int severity) implements IValidationRule {
 
+    public static final String DEFAULT_PATTERN = "#%s·····[%s]‎·····Constraint on type '%s:%s' is not respected: %s";
+
+    @Override
+    public Optional<String> getMessage(String location, Element element, Function<Element, String> elementLabel) {
+        String text = DEFAULT_PATTERN.formatted(ruleName(),
+                location,
+                eClass().getEPackage().getNsPrefix(),
+                eClass().getName(),
+                message());
+        return Optional.of(text);
+    }
 }
