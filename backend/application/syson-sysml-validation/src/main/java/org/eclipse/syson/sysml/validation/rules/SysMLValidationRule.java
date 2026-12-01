@@ -13,9 +13,12 @@
 package org.eclipse.syson.sysml.validation.rules;
 
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRule;
 
@@ -1796,11 +1799,7 @@ public enum SysMLValidationRule implements IValidationRule {
             "validateSubsettingConstantConformance",
             "aql:self.subsettedFeature.isConstant and self.subsettingFeature.isVariable implies self.subsettingFeature.isConstant",
             "If the subsettedFeature of a Subsetting has isConstant = true and the subsettingFeature has isVariable = true, then the subsettingFeature must have isConstant = true."),
-    validateSubsettingFeaturingTypes(
-            SysmlPackage.eINSTANCE.getSubsetting(),
-            "validateSubsettingFeaturingTypes",
-            "aql:self.subsettingFeature.canAccess(self.subsettedFeature)",
-            "The subsettedFeature must be accessible by the subsettingFeature."),
+    validateSubsettingFeaturingTypes(new ValidateSubsettingFeaturingTypesRule()),
     validateSubsettingUniquenessConformance(
             SysmlPackage.eINSTANCE.getSubsetting(),
             "validateSubsettingUniquenessConformance",
@@ -1942,47 +1941,40 @@ public enum SysMLValidationRule implements IValidationRule {
             "aql:self.inputParameters()->size() >= 2",
             "A WhileLoopActionUsage must have at least two owned input parameters.");
 
-    private final EClass eClass;
-
-    private final String name;
-
-    private final String expression;
-
-    private final String message;
-
-    private final int severity;
+    private final IValidationRule rule;
 
     SysMLValidationRule(final EClass eClass, final String name, final String expression, final String message) {
-        this.eClass = Objects.requireNonNull(eClass);
-        this.name = Objects.requireNonNull(name);
-        this.expression = Objects.requireNonNull(expression);
-        this.message = Objects.requireNonNull(message);
         // For now all validation rules from the specification are arbitrarily treated as WARNING.
-        this.severity = Diagnostic.WARNING;
+        this(new ValidationRule(Objects.requireNonNull(eClass), Objects.requireNonNull(name),
+                Objects.requireNonNull(expression), Objects.requireNonNull(message), Diagnostic.WARNING));
+    }
+
+    SysMLValidationRule(IValidationRule rule) {
+        this.rule = Objects.requireNonNull(rule);
     }
 
     @Override
     public EClass eClass() {
-        return this.eClass;
+        return this.rule.eClass();
     }
 
     @Override
     public String ruleName() {
-        return this.name;
+        return this.rule.ruleName();
     }
 
     @Override
     public String expression() {
-        return this.expression;
+        return this.rule.expression();
     }
 
     @Override
-    public String message() {
-        return this.message;
+    public Optional<String> getMessage(String location, Element element, Function<Element, String> elementLabel) {
+        return this.rule.getMessage(location, element, elementLabel);
     }
 
     @Override
     public int severity() {
-        return this.severity;
+        return this.rule.severity();
     }
 }

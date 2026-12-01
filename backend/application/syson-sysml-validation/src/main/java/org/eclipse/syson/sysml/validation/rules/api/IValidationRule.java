@@ -13,9 +13,12 @@
 package org.eclipse.syson.sysml.validation.rules.api;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
 
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.validation.SysONSysMLValidator;
 
@@ -62,11 +65,22 @@ public interface IValidationRule {
     String expression();
 
     /**
-     * Provides the message, in English natural language, to display when this rule does not succeed.
+     * Provides the complete English diagnostic message after this rule reports a violation.
+     * The validator displays the returned text without adding a rule name, type, or location. Implementations should
+     * include the supplied location so users can identify the affected element. An empty optional requests a generic
+     * diagnostic containing the rule name, element location, and metaclass when a custom message cannot be built.
      *
-     * @return a (non-{@code null}) {@link String}
+     * @param location
+     *            the non-null display location combining the document label and element containment path, separated
+     *            by a slash; detached elements use {@code <no document>} as the document label
+     * @param element
+     *            the non-null element for which this rule failed
+     * @param elementLabel
+     *            the non-null function that formats non-null model elements as containment paths, including synthetic
+     *            labels for anonymous elements, for use in the message
+     * @return a non-null optional containing the complete message, or an empty optional to use a generic diagnostic
      */
-    String message();
+    Optional<String> getMessage(String location, Element element, Function<Element, String> elementLabel);
 
     /**
      * Provides the severity associated to this rule.
@@ -86,4 +100,5 @@ public interface IValidationRule {
     default List<String> getRulesToIgnoreOnFailure() {
         return List.of();
     }
+
 }

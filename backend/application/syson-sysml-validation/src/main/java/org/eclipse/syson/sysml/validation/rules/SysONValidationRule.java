@@ -14,9 +14,12 @@ package org.eclipse.syson.sysml.validation.rules;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.validation.rules.api.IValidationRule;
 
@@ -39,11 +42,11 @@ public enum SysONValidationRule implements IValidationRule {
                     SysMLValidationRule.validateSubsettingFeaturingTypes.getRuleId(),
                     SysMLValidationRule.validateSubsettingUniquenessConformance.getRuleId()));
 
-    private final ValidationRule rule;
+    private final IValidationRule rule;
 
     private final List<String> rulesToIgnoreOnFailure;
 
-    SysONValidationRule(ValidationRule rule, List<String> rulesToIgnoreOnFailure) {
+    SysONValidationRule(IValidationRule rule, List<String> rulesToIgnoreOnFailure) {
         this.rule = Objects.requireNonNull(rule);
         this.rulesToIgnoreOnFailure = List.copyOf(rulesToIgnoreOnFailure);
     }
@@ -59,13 +62,13 @@ public enum SysONValidationRule implements IValidationRule {
     }
 
     @Override
-    public List<String> getRulesToIgnoreOnFailure() {
-        return this.rulesToIgnoreOnFailure;
+    public Optional<String> getMessage(String location, Element element, Function<Element, String> elementLabel) {
+        return this.rule.getMessage(location, element, elementLabel);
     }
 
     @Override
-    public String message() {
-        return this.rule.message();
+    public List<String> getRulesToIgnoreOnFailure() {
+        return this.rulesToIgnoreOnFailure;
     }
 
     @Override

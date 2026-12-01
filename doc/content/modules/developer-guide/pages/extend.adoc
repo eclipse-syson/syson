@@ -5,5 +5,30 @@ The platform enables the contribution of new specific views and the specific met
 With {sw}, users can seamlessly extend {product}'s capability to meet their specific requirements, such as creating dedicated libraries or contributing specific metadata by adding new representations.
 Extensibility is a key strength of {product}, offering organizations the potential to enhance their System Engineering `SE` processes within the tool, ensuring consistency in modeling practices throughout their SE practitioners.
 
+== Customize validation messages
+
+Contribute validation rules through an `IValidationRulesProvider`.
+Use the existing `ValidationRule(EClass, String, String, String, int)` constructor for a fixed English message with the standard diagnostic format.
+For a message that depends on the current model, implement `IValidationRule#getMessage(String location, Element element, Function<Element, String> elementLabel)` or subclass `AbstractDynamicValidationRule` and implement this method.
+The `DynamicValidationRule(EClass, String, String, int)` constructor supplies the metaclass, rule name, AQL expression, and severity.
+
+The method is called when the rule detects a violation and must return a non-null `Optional<String>`.
+A present value is the complete message displayed verbatim: include the supplied `location` to identify the affected element.
+For example, a message implementation can use the supplied label function to name the validated element:
+
+[source,java]
+----
+@Override
+public Optional<String> getMessage(String location, Element element, Function<Element, String> elementLabel) {
+    return Optional.of("Feature '%s' violates this constraint. [%s]".formatted(elementLabel.apply(element), location));
+}
+----
+
+The location combines the document label and the element containment path, including synthetic segments for anonymous elements.
+Detached elements use `<no document>` as the document label.
+Use `elementLabel` to format other model elements referenced by the message.
+Return `Optional.empty()` when the information needed for a custom message is unavailable; the validator then produces a generic diagnostic containing the rule name, location, and element metaclass.
+See xref:user-manual:features/validation.adoc[Validation] for the location notation.
+
 Interested in extending {product}?
 Feel free to xref:ROOT:help.adoc[contact us] for more details.

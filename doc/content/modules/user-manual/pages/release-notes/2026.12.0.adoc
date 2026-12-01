@@ -64,6 +64,10 @@ Checks that depend on these features are deferred to avoid secondary diagnostics
 The error disappears and dependent checks resume once both features are set.
 ** For ordinary, non-variable feature domains, redefining an accessible inherited feature no longer produces a false accessibility warning.
 If removing inheritance makes the target inaccessible, the warning appears; restoring inheritance clears it.
+** When a feature cannot redefine, subset, cross, or reference another feature because the target is inaccessible, the _Validation_ view shows both features by their current qualified names.
+For example, after you move an attribute, the warning names it in its new location and identifies the anonymous relationship with a path such as `Derived::speed::<Redefinition#1>`.
+Generic warnings also show the affected element's path, so violations on different elements in the same document remain distinguishable when no detailed message is available.
+See xref:features/validation.adoc[Validation] for how to read these locations.
 
 * In import:
 

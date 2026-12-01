@@ -11,4 +11,13 @@ The {validation} view displays the result of the execution of the constraints (a
 
 image::validation-view-expanded.png[Validation View expanded, width=85%,height=85%]
 
+== Read a diagnostic location
+
+When a diagnostic includes a location, the text before the slash identifies the document and the text after it identifies the affected element.
+For example, in `Model.sysml/Derived::speed::<Redefinition#1>`, `Model.sysml` is the document and `::` separates the elements in the containment path.
+Segments in angle brackets identify anonymous elements.
+Here, `<Redefinition#1>` identifies the first _Redefinition_ under `Derived::speed`.
+When a rule cannot provide a detailed message, the generic diagnostic still includes the affected element's location.
+If the element is detached from a document, the document label is `<no document>`.
+
 Feel free to xref:ROOT:help.adoc[contact us] for more details.
