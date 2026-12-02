@@ -57,9 +57,14 @@ public class SysMLEditingContextProcessor implements IEditingContextProcessor {
 
             Instant start = Instant.now();
             ResourceSet targetResourceSet = siriusWebEditingContext.getDomain().getResourceSet();
-            targetResourceSet.eAdapters().add(new SysONEContentAdapter());
+            if (targetResourceSet.eAdapters().stream().noneMatch(SysONEContentAdapter.class::isInstance)) {
+                targetResourceSet.eAdapters().add(new SysONEContentAdapter());
+            }
 
-            // Register an adapter to ease the access to Namespaces using their full qualified name stored in Libraries
+            // The previous provider can still reference library elements from before the restoration.
+            targetResourceSet.eAdapters().removeIf(LibraryNamespaceProvider.class::isInstance);
+
+            // Register an adapter to access library namespaces by their fully qualified names.
             LibraryNamespaceProvider libraryNamespaceProvider = new LibraryNamespaceProvider(targetResourceSet);
             targetResourceSet.eAdapters().add(libraryNamespaceProvider);
 
