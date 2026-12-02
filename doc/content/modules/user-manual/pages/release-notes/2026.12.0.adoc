@@ -92,6 +92,10 @@ See xref:features/validation.adoc[Validation] for help interpreting these locati
 ** You can now upload SysML text with long sequence literals that previously produced an empty document.
 If the model still exceeds the nesting limit, SysON reports an upload error.
 
+* In impact analysis:
+
+** Repeated previews now resolve standard library elements from the current editing context and avoid retaining old copies of the libraries.
+
 == Improvements
 
 * In diagrams:

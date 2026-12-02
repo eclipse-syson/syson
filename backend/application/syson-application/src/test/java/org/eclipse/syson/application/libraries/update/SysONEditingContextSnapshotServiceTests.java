@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IEditingContextSearchService;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
@@ -26,7 +27,11 @@ import org.eclipse.sirius.web.application.editingcontext.services.api.IEditingCo
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
+import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.metamodel.util.ElementUtil;
+import org.eclipse.syson.sysml.util.LibraryNamespaceProvider;
+import org.eclipse.syson.sysml.util.NonResolvingReads;
+import org.eclipse.syson.util.SysONEContentAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,29 +64,56 @@ public class SysONEditingContextSnapshotServiceTests extends AbstractIntegration
         this.givenInitialServerState.initialize();
     }
 
+    /**
+     * Restores snapshots of the same SysON project twice and checks that the resource counts are preserved, each SysON
+     * adapter type has one instance, and namespaces resolve to the current standard libraries.
+     */
     @Test
-    @DisplayName("GIVEN an editing context, WHEN a snapshot is created and restored, THEN the resources in the editing context are unchanged")
+    @DisplayName("GIVEN a SysON editing context with standard libraries, WHEN snapshots are restored twice, THEN adapters stay unique and namespaces resolve to the restored libraries")
     @Sql(scripts = { SimpleProjectElementsTestProjectData.SCRIPT_PATH }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD,
             config = @SqlConfig(transactionMode = SqlConfig.TransactionMode.ISOLATED))
     @Sql(scripts = { "/scripts/cleanup.sql" }, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD, config = @SqlConfig(transactionMode = SqlConfig.TransactionMode.ISOLATED))
-    public void givenEditingContextWhenSnapshotIsCreatedAndRestoredThenTheResourcesInTheEditingContextAreUnchanged() {
+    public void restoresSnapshotsTwiceWithoutAccumulatingAdapters() {
+        // GIVEN a project with its documents, standard libraries and SysON adapters loaded
         Optional<IEditingContext> optionalEditingContext = this.editingContextSearchService.findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID);
         assertThat(optionalEditingContext).isPresent()
                 .get()
                 .isInstanceOf(IEMFEditingContext.class);
         IEMFEditingContext siriusWebEditingContext = (IEMFEditingContext) optionalEditingContext.get();
-        List<Resource> resources = siriusWebEditingContext.getDomain().getResourceSet().getResources();
+        ResourceSet resourceSet = siriusWebEditingContext.getDomain().getResourceSet();
+        List<Resource> resources = resourceSet.getResources();
         int initialNumberOfResources = resources.size();
         long initialNumberOfStandardLibraryResources = resources.stream().filter(ElementUtil::isStandardLibraryResource).count();
 
-        Optional<IEditingContextSnapshot> optionalSnapshot = this.editingContextSnapshotService.createSnapshot(siriusWebEditingContext);
-        assertThat(optionalSnapshot).isPresent();
-        this.editingContextSnapshotService.restoreSnapshot(siriusWebEditingContext, optionalSnapshot.get());
+        // WHEN the first snapshot is created and restored
+        IEditingContextSnapshot firstSnapshot = this.editingContextSnapshotService.createSnapshot(siriusWebEditingContext).orElseThrow();
+        this.editingContextSnapshotService.restoreSnapshot(siriusWebEditingContext, firstSnapshot);
 
-        resources = siriusWebEditingContext.getDomain().getResourceSet().getResources();
+        // THEN exactly one adapter of each SysON type is registered and namespace resolution uses the restored libraries
+        assertRestoredAdapters(resourceSet);
+
+        // WHEN a new snapshot of that same context is created and restored
+        IEditingContextSnapshot secondSnapshot = this.editingContextSnapshotService.createSnapshot(siriusWebEditingContext).orElseThrow();
+        this.editingContextSnapshotService.restoreSnapshot(siriusWebEditingContext, secondSnapshot);
+
+        // THEN adapters are still unique, namespaces resolve to the latest libraries, and resource counts are preserved
+        assertRestoredAdapters(resourceSet);
         assertThat(resources.size()).isEqualTo(initialNumberOfResources);
         long updatedNumberOfStandardLibraryResources = resources.stream().filter(ElementUtil::isStandardLibraryResource).count();
         assertThat(updatedNumberOfStandardLibraryResources).isEqualTo(initialNumberOfStandardLibraryResources);
+    }
+
+    private static void assertRestoredAdapters(ResourceSet resourceSet) {
+        assertThat(resourceSet.eAdapters()).filteredOn(SysONEContentAdapter.class::isInstance).hasSize(1);
+        assertThat(resourceSet.eAdapters()).filteredOn(LibraryNamespaceProvider.class::isInstance).hasSize(1);
+
+        LibraryNamespaceProvider provider = LibraryNamespaceProvider.get(resourceSet);
+        Namespace stringType = NonResolvingReads.compute(() -> provider.getNamespaceFromLibrary("ScalarValues::String"));
+        assertThat(stringType).isNotNull();
+        Resource libraryResource = stringType.eResource();
+        assertThat(libraryResource).isNotNull();
+        assertThat(libraryResource.getResourceSet()).isSameAs(resourceSet);
+        assertThat(ElementUtil.isStandardLibraryResource(libraryResource)).isTrue();
     }
 
 }
