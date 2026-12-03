@@ -12,6 +12,7 @@
 Each row shows a dot-separated path from the selected element to the configurable feature.
 For example, `pump.^speed` identifies the `speed` attribute of the nested `pump` part.
 The `^` indicates that `speed` is inherited from the part definition used as the type of `pump`.
+The position in the table of an attribute is preserved even if it is redefined locally.
 +
 --
 Create the table from the _Explorer_ view.

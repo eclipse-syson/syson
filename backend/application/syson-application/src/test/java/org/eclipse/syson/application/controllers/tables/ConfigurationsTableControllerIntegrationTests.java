@@ -69,7 +69,8 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
     }
 
     /**
-     * Creates a configuration table on the fixture's part occurrence and checks its paths and read-only value cells.
+     * Creates a configuration table on the fixture's part occurrence and checks its paths in declaration order and
+     * read-only value cells. The inherited common attribute precedes the attribute declared by the selected variant.
      */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
@@ -94,13 +95,13 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                 ModelConfigurationTestProjectData.PART_1_ID, "Part1 configurations");
         Flux<Object> flux = this.givenCreatedTableSubscription.createAndSubscribe(input).flux();
 
-        // THEN all configurable paths are displayed with read-only value cells
+        // THEN all configurable paths are displayed in declaration order with read-only value cells
         StepVerifier.create(flux)
                 .consumeNextWith(assertRefreshedTableThat(table -> {
                     assertThat(table.getColumns()).extracting(Column::getHeaderLabel).containsExactly("Value", "Inherited Value");
                     assertThat(table.getLines()).extracting(Line::getHeaderLabel).containsExactly(
                             "^attr1_1", "^partPD2.^attr2_1", "partPD3.^attr3_1", "partPD3.variantPart",
-                            "partPD3.variantPart.attrVar1", "partPD3.variantPart.^commonAttr");
+                            "partPD3.variantPart.^commonAttr", "partPD3.variantPart.attrVar1");
                     assertThat(table.getLines()).allSatisfy(line -> {
                         assertThat(line.getCells()).hasSize(2).allSatisfy(cell -> assertThat(cell).isInstanceOf(IconLabelCell.class));
                     });
