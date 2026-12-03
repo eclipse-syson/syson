@@ -105,7 +105,7 @@ public class DiagramMutationDndService {
         this.diagramMutationExposeService = Objects.requireNonNull(diagramMutationExposeService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
         this.modelQueryElementService = Objects.requireNonNull(modelQueryElementService);
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(this.siriusWebCoreServices.feedbackMessageService());
         this.utilService = new UtilService();
     }
 

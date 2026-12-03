@@ -102,7 +102,7 @@ public class SysMLv2EditService implements IEditServiceDelegate {
         this.representationMetadataPersistenceService = extraServices.representationMetadataPersistenceService();
         this.representationPersistenceService = extraServices.representationPersistenceService();
 
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(extraServices.feedbackMessageService());
         this.utilService = new UtilService();
     }
 

@@ -48,6 +48,15 @@ The validator displays this string verbatim; include `location` in custom messag
 The supplied location combines the document label and the element containment path; `elementLabel` formats other elements referenced by the message.
 Return `Optional.empty()` to use the generic diagnostic, which retains the element location.
 For fixed messages, keep using the existing `ValidationRule` constructor, which preserves the standard diagnostic format.
+- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary
+ root feature and redirects incoming explicit relationships through a deleted feature with one explicit target.
+Callers must account for deletions beyond the selected subtree and retargeted surviving relationships.
+Move and replacement code should continue deleting the emptied old membership rather than the moved feature.
+`DeleteService` now requires an `IFeedbackMessageService` constructor argument to report cancelled deletions.
+Pass the same feedback service to the updated constructors of `DefaultSysMLMoveElementService`, `DeleteExpressionEventHandler`, `RTVMutationServices`, and `RTVTableCreateRequirementToolExecutor` when constructing them directly.
+Deletion is cancelled without model changes when a cycle in the affected incoming redefinition graph contains a feature outside the final deletion scope; callers must allow the selected element to remain and surface the feedback message.
+Cycles fully contained in the final scope, including features added by a cascade, do not prevent deletion.
+`DeletionPlan#execute()` now returns the detected cycle on cancellation, or an empty list after successful deletion.
 
 === Dependency update
 
@@ -113,6 +122,17 @@ Document the differences from the published KerML 1.0 OCL, including OMG issue K
 - https://github.com/eclipse-syson/syson/issues/2664[#2664] [import] Record parenthesized interface connector ends in the SysML parser, including connectors with exactly two ends.
 - https://github.com/eclipse-syson/syson/issues/2673[#2673] [import] Fix uploads that produced empty documents for SysML models containing long sequence literals.
 Raise the JSON nesting limit from 255 to 500 and report an upload error if the model exceeds it.
+- https://github.com/eclipse-syson/syson/issues/2726[#2726] [services] Preserve ordinary feature redefinition chains during semantic deletion.
+Cascade deletion of root features through their dependent redefinitions, including features declared directly in packages and links across documents.
+Redirect incoming explicit relationships through a deleted intermediate feature with one explicit target.
+Keep surviving features' local configuration and relationship identities.
+Follow the chain to the first surviving target and leave cycles outside the affected incoming dependency graph unchanged.
+Use normal reference cleanup when no replacement target can be selected.
+Collect related objects and feature deletion candidates in one containment traversal, including subtrees removed through owner deletion or cascades.
+Compute the complete deletion scope before retargeting relationships; features inside that scope are always removed, while only relationships outside it may be redirected.
+Check affected redefinition dependencies after the deletion scope stabilizes, using iterative strongly connected component analysis instead of caching overlapping transitive closures.
+Cancel the complete deletion before modifying the model when a cyclic component contains a surviving feature, and report an actual closed path through that survivor using document labels and qualified containment names, including indexed anonymous elements.
+Parameter-specific deletion remains outside this change.
 
 === Improvements
 

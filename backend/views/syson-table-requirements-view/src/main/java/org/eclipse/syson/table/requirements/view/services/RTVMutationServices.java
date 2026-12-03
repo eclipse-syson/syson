@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.tables.Table;
 import org.eclipse.syson.services.DeleteService;
@@ -43,9 +44,9 @@ public class RTVMutationServices {
 
     private final DeleteService deleteService;
 
-    public RTVMutationServices(IObjectSearchService objectSearchService) {
+    public RTVMutationServices(IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(feedbackMessageService);
     }
 
     public boolean removeFromExposedElements(RequirementUsage requirementUsage, IEditingContext editingContext, Table siriusTable) {

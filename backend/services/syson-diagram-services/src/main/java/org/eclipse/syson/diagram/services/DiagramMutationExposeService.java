@@ -101,7 +101,7 @@ public class DiagramMutationExposeService {
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
         this.diagramQueryExposeService = Objects.requireNonNull(diagramQueryExposeService);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(this.siriusWebCoreServices.feedbackMessageService());
         this.utilService = new UtilService();
         this.nodeDescriptionService = new NodeDescriptionService(siriusWebCoreServices.objectSearchService(), Collections.singletonMap(DiagramQueryCache.VARIABLE_NAME, null));
     }

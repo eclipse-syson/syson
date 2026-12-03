@@ -21,6 +21,7 @@ import org.eclipse.sirius.components.collaborative.api.IEditingContextEventHandl
 import org.eclipse.sirius.components.collaborative.messages.ICollaborativeMessageService;
 import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
@@ -50,11 +51,22 @@ public class DeleteExpressionEventHandler implements IEditingContextEventHandler
 
     private final DeleteService deleteService;
 
-    public DeleteExpressionEventHandler(IObjectSearchService objectSearchService, ICollaborativeMessageService messageService) {
+
+    /**
+     * Creates the expression deletion handler.
+     *
+     * @param objectSearchService
+     *            the non-null service finding expression owners
+     * @param messageService
+     *            the non-null service providing request error messages
+     * @param feedbackMessageService
+     *            the non-null service reporting cancelled deletions
+     */
+    public DeleteExpressionEventHandler(IObjectSearchService objectSearchService, ICollaborativeMessageService messageService, IFeedbackMessageService feedbackMessageService) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
         this.messageService = Objects.requireNonNull(messageService);
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(Objects.requireNonNull(feedbackMessageService));
     }
 
     @Override

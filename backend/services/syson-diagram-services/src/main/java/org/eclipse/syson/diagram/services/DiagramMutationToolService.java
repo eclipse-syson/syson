@@ -118,7 +118,7 @@ public class DiagramMutationToolService {
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.moveService = Objects.requireNonNull(moveService);
         this.labelService = Objects.requireNonNull(labelService);
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(this.feedbackMessageService);
         this.utilService = new UtilService();
         this.metamodelMutationElementService = new MetamodelMutationElementService();
     }
