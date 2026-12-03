@@ -10,7 +10,7 @@
  * Contributors:
  *     Obeo - initial API and implementation
  *******************************************************************************/
-package org.eclipse.syson.details.view;
+package org.eclipse.syson.form.details.view;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -22,7 +22,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
  * @author arichard
  */
 public final class ArchitectureConstants {
-    public static final String SYSON_DETAILS_VIEW_ROOT_PACKAGE = "org.eclipse.syson.details.view..";
+    public static final String SYSON_DETAILS_VIEW_ROOT_PACKAGE = "org.eclipse.syson.form.details.view..";
 
     public static final JavaClasses CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_JARS)

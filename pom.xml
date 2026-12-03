@@ -237,7 +237,7 @@
 			</dependency>
 			<dependency>
 				<groupId>org.eclipse.syson</groupId>
-				<artifactId>syson-details-view</artifactId>
+				<artifactId>syson-form-details-view</artifactId>
 				<version>${syson.version}</version>
 			</dependency>
 			<dependency>

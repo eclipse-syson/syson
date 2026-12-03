@@ -21,8 +21,8 @@
 		<version>2026.11.2</version>
 		<relativePath>../../../pom.xml</relativePath>
 	</parent>
-	<artifactId>syson-details-view</artifactId>
-	<name>syson-details-view</name>
+	<artifactId>syson-form-details-view</artifactId>
+	<name>syson-form-details-view</name>
 	<description>SysON Sirius Web details view</description>
 
 	<dependencies>
