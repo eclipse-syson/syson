@@ -1,0 +1,459 @@
+/*******************************************************************************
+ * Copyright (c) 2026 Obeo.
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License v2.0
+ * which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Obeo - initial API and implementation
+ *******************************************************************************/
+package org.eclipse.syson.application.services;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.util.ECrossReferenceAdapter;
+import org.eclipse.sirius.components.core.api.IEditingContextSearchService;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
+import org.eclipse.sirius.components.emf.ResourceMetadataAdapter;
+import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
+import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.sirius.web.application.document.services.LoadingReport;
+import org.eclipse.sirius.web.application.document.services.api.ExternalResourceLoadingResult;
+import org.eclipse.syson.AbstractIntegrationTests;
+import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.Package;
+import org.eclipse.syson.sysml.PartDefinition;
+import org.eclipse.syson.sysml.Redefinition;
+import org.eclipse.syson.sysml.SysmlFactory;
+import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
+import org.eclipse.syson.sysml.upload.SysMLExternalResourceLoaderService;
+import org.eclipse.syson.tests.api.GivenSysONServer;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+/**
+ * Checks semantic feature deletion through the application's Explorer edit service and a loaded editing context.
+ *
+ * @author adaussy
+ */
+@Transactional
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+public class FeatureDeletionIntegrationTests extends AbstractIntegrationTests {
+
+    private static final String A_FEATURE_NAME = "a";
+
+    private static final String B_FEATURE_NAME = "b";
+
+    private static final String C_NAME = "C";
+
+    private static final String B_NAME = "B";
+
+    @Autowired
+    private IEditingContextSearchService editingContextSearchService;
+
+    @Autowired
+    private SysMLv2EditService editService;
+
+    @Autowired
+    private SysMLExternalResourceLoaderService resourceLoader;
+
+    @Autowired
+    private IFeedbackMessageService feedbackMessageService;
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN a cycle crossing the deletion scope, WHEN the Explorer edit service deletes one participant, THEN the entire model is preserved and feedback identifies every cycle participant")
+    public void cancelPartialCycleDeletionAndReportQualifiedCycle() {
+        // GIVEN this parsed SysML model; a programmatic a -> c redefinition closes the invalid cycle afterwards.
+        String model = """
+                package Model {
+                    part unaffected;
+                    part def Base {
+                        part a;
+                    }
+                    part def Middle :> Base {
+                        part b redefines a;
+                    }
+                    part def Leaf :> Middle {
+                        part c redefines b;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        resource.eAdapters().add(new ResourceMetadataAdapter("cycle-deletion", false));
+        Feature a = this.findFeature(resource, A_FEATURE_NAME);
+        Feature b = this.findFeature(resource, B_FEATURE_NAME);
+        Feature c = this.findFeature(resource, "c");
+        Redefinition aToC = this.addRedefinition(a, c);
+        Redefinition bToA = b.getOwnedRedefinition().getFirst();
+        Redefinition cToB = c.getOwnedRedefinition().getFirst();
+        List<Element> before = EMFUtils.allContainedObjectOfType(resource, Element.class).toList();
+
+        // The application's feedback service is request-scoped; complete this request even if an assertion fails.
+        ServletRequestAttributes request = new ServletRequestAttributes(new MockHttpServletRequest());
+        RequestContextHolder.setRequestAttributes(request);
+        try {
+            // WHEN only b is selected, a and c survive, so deleting part of the cycle cancels the whole plan.
+            this.editService.delete(b);
+
+            // THEN all original objects and relationship instances remain, with no deletion or redirection applied.
+            assertThat(EMFUtils.allContainedObjectOfType(resource, Element.class).toList()).containsExactlyElementsOf(before);
+            assertThat(a.getOwnedRedefinition()).containsExactly(aToC);
+            assertThat(b.getOwnedRedefinition()).containsExactly(bToA);
+            assertThat(c.getOwnedRedefinition()).containsExactly(cToB);
+            assertThat(aToC.getRedefinedFeature()).isSameAs(c);
+            assertThat(bToA.getRedefinedFeature()).isSameAs(a);
+            assertThat(cToB.getRedefinedFeature()).isSameAs(b);
+            assertThat(this.feedbackMessageService.getFeedbackMessages()).anySatisfy(message -> {
+                assertThat(message.level()).isEqualTo(MessageLevel.WARNING);
+                assertThat(message.body()).contains("Deletion of 'cycle-deletion/Model::Middle::b' was cancelled",
+                        "cycle-deletion/Model::Base::a -> cycle-deletion/Model::Leaf::c -> cycle-deletion/Model::Middle::b -> cycle-deletion/Model::Base::a",
+                        "No model elements were deleted");
+            });
+        } finally {
+            request.requestCompleted();
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN a container owning an entire redefinition cycle, WHEN the Explorer edit service deletes it, THEN the container and every cycle participant are removed")
+    public void deleteContainerWithEntireRedefinitionCycle() {
+        // GIVEN this parsed SysML model; adding a -> c programmatically closes the invalid redefinition cycle.
+        String model = """
+                package Model {
+                    part def Base {
+                        part a;
+                    }
+                    part def Middle :> Base {
+                        part b redefines a;
+                    }
+                    part def Leaf :> Middle {
+                        part c redefines b;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Package owner = EMFUtils.allContainedObjectOfType(resource, Package.class).findFirst().orElseThrow();
+        Feature a = this.findFeature(resource, A_FEATURE_NAME);
+        Feature b = this.findFeature(resource, B_FEATURE_NAME);
+        Feature c = this.findFeature(resource, "c");
+        this.addRedefinition(a, c);
+
+        // WHEN removing Model, all participants of a -> c -> b -> a belong to the deletion scope.
+        this.editService.delete(owner);
+
+        // THEN the entire cycle is removed rather than blocking a deletion that leaves no cyclic feature behind.
+        assertThat(owner.eResource()).isNull();
+        assertThat(a.eResource()).isNull();
+        assertThat(b.eResource()).isNull();
+        assertThat(c.eResource()).isNull();
+        assertThat(EMFUtils.allContainedObjectOfType(resource, Feature.class)).isEmpty();
+        assertThat(EMFUtils.allContainedObjectOfType(resource, Package.class)).isEmpty();
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN several intermediate features in a shared acyclic chain, WHEN their package is deleted, THEN every surviving relationship is redirected to its surviving ancestor")
+    public void redirectSeveralIntermediatesInAcyclicChain() {
+        // GIVEN the review's SysML model, with the two intermediate features inside Discard.
+        String model = """
+                package CycleCheckDemo {
+                    part def Keep0 {
+                        part k0;
+                    }
+
+                    package Discard {
+                        part def Drop1 :> Keep0 {
+                            part d1 redefines Keep0::k0;
+                        }
+                        part def Drop2 :> Keep1 {
+                            part d2 redefines Keep1::k1;
+                        }
+                    }
+
+                    part def Keep1 :> Discard::Drop1, Keep0 {
+                        part k1 redefines Discard::Drop1::d1;
+                    }
+                    part def Keep2 :> Discard::Drop2, Keep1 {
+                        part k2 redefines Discard::Drop2::d2;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Package discard = EMFUtils.allContainedObjectOfType(resource, Package.class)
+                .filter(pkg -> "Discard".equals(pkg.getDeclaredName())).findFirst().orElseThrow();
+        Feature k0 = this.findFeature(resource, "k0");
+        Feature k1 = this.findFeature(resource, "k1");
+        Feature k2 = this.findFeature(resource, "k2");
+        Redefinition first = k1.getOwnedRedefinition().getFirst();
+        Redefinition second = k2.getOwnedRedefinition().getFirst();
+
+        // WHEN removing both intermediates at once, the overlapping dependency paths are checked in one analysis.
+        this.editService.delete(discard);
+
+        // THEN the same surviving relationships reconnect k1 to k0 and k2 to k1.
+        assertThat(discard.eResource()).isNull();
+        assertThat(k1.getOwnedRedefinition()).containsExactly(first);
+        assertThat(k2.getOwnedRedefinition()).containsExactly(second);
+        assertThat(first.getRedefinedFeature()).isSameAs(k0);
+        assertThat(second.getRedefinedFeature()).isSameAs(k1);
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN imported inherited features in a loaded editing context, WHEN the Explorer edit service deletes the root, THEN its transitive redefinitions are deleted")
+    public void deleteRootFeatureThroughEditService() {
+        // GIVEN this SysML model, parsed and linked inside the real application editing context.
+        String model = """
+                package Deletion {
+                    part def A {
+                        part a;
+                    }
+                    part def B :> A {
+                        part b redefines a;
+                    }
+                    part def C :> B {
+                        part c redefines b;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Feature a = this.findFeature(resource, A_FEATURE_NAME);
+        Feature b = this.findFeature(resource, B_FEATURE_NAME);
+        Feature c = this.findFeature(resource, "c");
+        assertThat(ECrossReferenceAdapter.getCrossReferenceAdapter(a)).isNotNull();
+        assertThat(b.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(a);
+        assertThat(c.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(b);
+
+        // WHEN the application edit service deletes the base feature, using Sirius Web's inverse-reference adapter.
+        this.editService.delete(a);
+
+        // THEN all three feature memberships are removed while their definitions remain in the document.
+        assertThat(this.findDefinition(resource, "A").getOwnedFeature()).isEmpty();
+        assertThat(this.findDefinition(resource, B_NAME).getOwnedFeature()).isEmpty();
+        assertThat(this.findDefinition(resource, C_NAME).getOwnedFeature()).isEmpty();
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN imported inherited redefinitions, WHEN the Explorer edit service deletes the intermediate feature, THEN the leaf's existing relationship targets the base")
+    public void redirectIntermediateFeatureThroughEditService() {
+        // GIVEN this SysML model, whose leaf has local nested content to preserve.
+        String model = """
+                package Deletion {
+                    part def A {
+                        part a;
+                    }
+                    part def B :> A {
+                        part b redefines a;
+                    }
+                    part def C :> B {
+                        part c redefines b {
+                            part nested;
+                        }
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Feature a = this.findFeature(resource, A_FEATURE_NAME);
+        Feature b = this.findFeature(resource, B_FEATURE_NAME);
+        Feature c = this.findFeature(resource, "c");
+        Feature nested = this.findFeature(resource, "nested");
+        Redefinition original = c.getOwnedRedefinition().getFirst();
+        assertThat(original.getRedefinedFeature()).isSameAs(b);
+
+        // WHEN deleting the intermediate feature through the application's actual edit service.
+        this.editService.delete(b);
+
+        // THEN the same relationship and local content survive; inherited feature computation exposes a again.
+        assertThat(c.getOwnedRedefinition()).containsExactly(original);
+        assertThat(original.getRedefinedFeature()).isSameAs(a);
+        assertThat(c.getOwnedFeature()).containsExactly(nested);
+        assertThat(this.findDefinition(resource, B_NAME).getOwnedFeature()).isEmpty();
+        assertThat(this.findDefinition(resource, B_NAME).getFeature()).contains(a);
+        assertThat(c.eResource()).isSameAs(resource);
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN inherited overrides and package-level redefinitions, WHEN the Explorer edit service deletes the base package, THEN both redefinition chains are deleted")
+    public void deleteOwnerOfRootFeatureThroughEditService() {
+        // GIVEN this SysML model, with both roots inside a separately deletable package.
+        String model = """
+                package Removed {
+                    part def A {
+                        part a;
+                    }
+                    part original;
+                }
+                package Kept {
+                    part def B :> Removed::A {
+                        part b redefines a;
+                    }
+                    part def C :> B {
+                        part c redefines b;
+                    }
+                    part separate;
+                    part later;
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Package removed = EMFUtils.allContainedObjectOfType(resource, Package.class)
+                .filter(pkg -> "Removed".equals(pkg.getDeclaredName())).findFirst().orElseThrow();
+        PartDefinition b = this.findDefinition(resource, B_NAME);
+        PartDefinition c = this.findDefinition(resource, C_NAME);
+        Feature source = this.findFeature(resource, A_FEATURE_NAME);
+        Feature dependent = this.findFeature(resource, B_FEATURE_NAME);
+        Feature original = this.findFeature(resource, "original");
+        Feature separate = this.findFeature(resource, "separate");
+        Feature later = this.findFeature(resource, "later");
+        // EMF adds separate -> original and later -> separate. The linker rejects these package-level redefinitions.
+        this.addRedefinition(separate, original);
+        this.addRedefinition(later, separate);
+        assertThat(dependent.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(source);
+        assertThat(separate.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(original);
+
+        // WHEN the application deletes the package containing both roots.
+        this.editService.delete(removed);
+
+        // THEN both chains are deleted, and their owners in Kept remain in the model.
+        assertThat(removed.eResource()).isNull();
+        assertThat(b.eResource()).isSameAs(resource);
+        assertThat(c.eResource()).isSameAs(resource);
+        assertThat(b.getOwnedFeature()).isEmpty();
+        assertThat(c.getOwnedFeature()).isEmpty();
+        assertThat(separate.eResource()).isNull();
+        assertThat(later.eResource()).isNull();
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN features inherited through typing and subsetting, WHEN the original feature is deleted, THEN the specialized usages lose all dependent redefinitions")
+    public void deleteInheritedOverridesThroughTypingAndSubsetting() {
+        // GIVEN this SysML model with two nested features inherited through different kinds of specialization.
+        String model = """
+                package Model {
+                    part def Base {
+                        part a;
+                    }
+                    part typed : Base {
+                        part b redefines a;
+                        part local;
+                    }
+                    part specialized :> typed {
+                        part c redefines b;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Feature source = this.findFeature(resource, A_FEATURE_NAME);
+        Feature typed = this.findFeature(resource, "typed");
+        Feature specialized = this.findFeature(resource, "specialized");
+        Feature b = this.findFeature(resource, B_FEATURE_NAME);
+        Feature c = this.findFeature(resource, "c");
+        Feature local = this.findFeature(resource, "local");
+        // EMF also adds local -> b within typed to exercise the cascade through an existing same-context link.
+        this.addRedefinition(local, b);
+        assertThat(b.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(source);
+        assertThat(c.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(b);
+        assertThat(local.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(b);
+
+        // WHEN deleting the member inherited through both kinds of specialization.
+        this.editService.delete(source);
+
+        // THEN b, c and local disappear, and their owning usages survive.
+        assertThat(b.eResource()).isNull();
+        assertThat(c.eResource()).isNull();
+        assertThat(typed.getOwnedFeature()).isEmpty();
+        assertThat(specialized.getOwnedFeature()).isEmpty();
+        assertThat(local.eResource()).isNull();
+    }
+
+    /**
+     * Adds the abstract-syntax link represented by the following clause on an existing feature:
+     * <pre>
+     * part $redefining redefines $target;
+     * </pre>
+     * The fixture inserts only the link, leaving the two declarations and their owners in place.
+     * The linked pair may be semantically invalid so the deletion service can be tested on existing malformed models.
+     *
+     * @param redefining
+     *            the existing feature represented by $redefining
+     * @param target
+     *            the existing feature represented by $target
+     * @return the new explicit redefinition
+     */
+    private Redefinition addRedefinition(Feature redefining, Feature target) {
+        Redefinition relationship = SysmlFactory.eINSTANCE.createRedefinition();
+        redefining.getOwnedRelationship().add(relationship);
+        relationship.setRedefiningFeature(redefining);
+        relationship.setRedefinedFeature(target);
+        return relationship;
+    }
+
+    /**
+     * Imports the complete SysML file supplied by the test into the loaded editing context:
+     * <pre>
+     * $model
+     * </pre>
+     * Parsing and linking create the declarations and relationships; no additional fixture elements are added.
+     *
+     * @param context
+     *            the application's loaded editing context, including its library resources and inverse adapter
+     * @param model
+     *            the complete textual content represented by $model
+     * @return the attached resource containing the parsed and linked model
+     */
+    private Resource importModel(IEMFEditingContext context, String model) {
+        ExternalResourceLoadingResult imported = this.resourceLoader.getResource(
+                new ByteArrayInputStream(model.getBytes(StandardCharsets.UTF_8)), URI.createURI("upload:/feature-deletion.sysml"),
+                context.getDomain().getResourceSet(), false).orElseThrow();
+        assertThat(((LoadingReport) imported.loadingReport()).content()).isEmpty();
+        return imported.resource();
+    }
+
+    private Feature findFeature(Resource resource, String name) {
+        return EMFUtils.allContainedObjectOfType(resource, Feature.class)
+                .filter(feature -> name.equals(feature.getDeclaredName()))
+                .findFirst().orElseThrow();
+    }
+
+    private PartDefinition findDefinition(Resource resource, String name) {
+        return EMFUtils.allContainedObjectOfType(resource, PartDefinition.class)
+                .filter(definition -> name.equals(definition.getDeclaredName()))
+                .findFirst().orElseThrow();
+    }
+}

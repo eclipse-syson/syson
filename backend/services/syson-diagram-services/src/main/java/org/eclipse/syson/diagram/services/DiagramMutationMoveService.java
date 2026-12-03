@@ -64,7 +64,7 @@ public class DiagramMutationMoveService {
         this.moveService = Objects.requireNonNull(moveService);
         this.diagramMutationElementService = Objects.requireNonNull(diagramMutationElementService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(this.feedbackMessageService);
     }
 
     public void moveElement(Element droppedElement, Node droppedNode, Element targetElement, Node targetNode, IEditingContext editingContext, DiagramContext diagramContext,

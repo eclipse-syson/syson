@@ -24,6 +24,7 @@ import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.ECrossReferenceAdapter;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.emfjson.resource.JsonResourceFactoryImpl;
 import org.eclipse.syson.services.api.IDefaultSysMLMoveElementService;
 import org.eclipse.syson.services.api.ISysMLMoveElementCheckerService;
@@ -256,7 +257,7 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
         this.addInPackage(p1, pack);
         Package p2 = SysmlFactory.eINSTANCE.createPackage();
         this.addInPackage(p2, pack);
-        DefaultSysMLMoveElementService defaultMoveElementService = new DefaultSysMLMoveElementService(new CapturingMoveElementCheckerService(MoveStatus.buildFailure("Forbidden")));
+        DefaultSysMLMoveElementService defaultMoveElementService = new DefaultSysMLMoveElementService(new CapturingMoveElementCheckerService(MoveStatus.buildFailure("Forbidden")), new IFeedbackMessageService.NoOp());
 
         MoveStatus moveStatus = defaultMoveElementService.moveSemanticElement(p1, p2);
 
@@ -272,7 +273,7 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
     }
 
     private DefaultSysMLMoveElementService createDefaultMoveElementService() {
-        return new DefaultSysMLMoveElementService(new SysMLMoveElementCheckerService(e -> this.readOnlyElements.contains(e)));
+        return new DefaultSysMLMoveElementService(new SysMLMoveElementCheckerService(e -> this.readOnlyElements.contains(e)), new IFeedbackMessageService.NoOp());
     }
 
     /**

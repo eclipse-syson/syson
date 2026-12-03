@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Obeo.
+ * Copyright (c) 2025, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -17,6 +17,7 @@ import java.util.Objects;
 import org.eclipse.sirius.components.collaborative.api.IRepresentationMetadataPersistenceService;
 import org.eclipse.sirius.components.collaborative.api.IRepresentationPersistenceService;
 import org.eclipse.sirius.components.collaborative.diagrams.api.IDiagramCreationService;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IRepresentationDescriptionSearchService;
 import org.springframework.stereotype.Service;
 
@@ -27,12 +28,14 @@ import org.springframework.stereotype.Service;
  */
 @Service
 record SysMLv2EditServiceExtraServices(IDiagramCreationService diagramCreationService, IRepresentationDescriptionSearchService representationDescriptionSearchService,
-        IRepresentationMetadataPersistenceService representationMetadataPersistenceService, IRepresentationPersistenceService representationPersistenceService) {
+        IRepresentationMetadataPersistenceService representationMetadataPersistenceService, IRepresentationPersistenceService representationPersistenceService,
+        IFeedbackMessageService feedbackMessageService) {
 
     public SysMLv2EditServiceExtraServices {
         Objects.requireNonNull(diagramCreationService);
         Objects.requireNonNull(representationDescriptionSearchService);
         Objects.requireNonNull(representationMetadataPersistenceService);
         Objects.requireNonNull(representationPersistenceService);
+        Objects.requireNonNull(feedbackMessageService);
     }
 }
