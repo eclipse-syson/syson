@@ -35,6 +35,7 @@ import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.Usage;
+import org.eclipse.syson.sysml.metamodel.services.AccessibleFeatureChainsComputer;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
 import org.eclipse.syson.sysml.metamodel.services.NonStandardLibraryFeaturePredicate;
 import org.eclipse.syson.sysml.metamodel.services.RequiresRedefinitionFeatureChainPredicate;
@@ -58,11 +59,11 @@ public class CTVQueryServices {
      *
      * @param type
      *            the context from which feature chains are accessed
-     * @return the feature chains sorted by escaped segment names, without inheritance markers
+     * @return the feature chains in declaration order, keeping the positions of redefined features
      */
     public List<ContextualFeatureChain> getConfigurableFeatureChains(Type type) {
         RequiresRedefinitionFeatureChainPredicate requiresRedefinition = new RequiresRedefinitionFeatureChainPredicate();
-        return this.metamodelQueryElementService.streamFeatureChains(type, new NonStandardLibraryFeaturePredicate(),
+        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate(),
                 (context, chain) -> {
                     Feature feature = chain.getLast();
                     if (this.isConfigurableFeature(feature)) {
@@ -71,10 +72,8 @@ public class CTVQueryServices {
                     return this.isAttribute(feature) && !feature.getOwnedRedefinition().isEmpty()
                             && this.metamodelQueryElementService.getValueExpression(feature).isPresent()
                             && !requiresRedefinition.test(context, chain);
-                })
-                .map(features -> Map.entry(features.stream().map(this::getFeatureName).collect(Collectors.joining(".")), features))
-                .sorted(Map.Entry.comparingByKey())
-                .map(entry -> new ContextualFeatureChain(type, entry.getValue()))
+                }, new CTVFeatureMembershipOrder()::order).compute()
+                .map(features -> new ContextualFeatureChain(type, features))
                 .toList();
     }
 
@@ -150,8 +149,10 @@ public class CTVQueryServices {
     }
 
     /**
-     * Returns configurable feature chains according to filter content. If the cursor row is absent from the
-     * results, returns the first page.
+     * Pages through the configurable feature chains in declaration order, keeping the positions of redefined
+     * features, after filtering their labels. If the cursor row is absent from the filtered results, returns the first page.
+     * Local attribute redefinitions that assign their own fixed value remain visible. Excluding a row does not prune
+     * its descendants.
      *
      * @param type
      *            the context from which feature chains are accessed

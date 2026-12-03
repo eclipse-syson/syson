@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationInput;
+import org.eclipse.sirius.components.core.api.IObjectSearchService;
+import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionSuccessPayload;
 import org.eclipse.sirius.components.graphql.tests.RepresentationDescriptionsQueryRunner;
 import org.eclipse.sirius.components.graphql.tests.api.GraphQLResult;
 import org.eclipse.sirius.components.tables.Column;
@@ -32,6 +34,13 @@ import org.eclipse.sirius.web.tests.services.api.IGivenCreatedTableSubscription;
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.ModelConfigurationTestProjectData;
+import org.eclipse.syson.services.SemanticRunnableFactory;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
+import org.eclipse.syson.sysml.metamodel.services.data.SysMLTestModel;
+import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinitionResult;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -63,18 +72,26 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
     @Autowired
     private IGivenCreatedTableSubscription givenCreatedTableSubscription;
 
+    @Autowired
+    private IObjectSearchService objectSearchService;
+
+    @Autowired
+    private SemanticRunnableFactory semanticRunnableFactory;
+
     @BeforeEach
     public void setUp() {
         this.givenInitialServerState.initialize();
     }
 
     /**
-     * Creates a configuration table on the fixture's part occurrence and checks its paths and read-only value cells.
+     * Creates a configuration table on the fixture's part occurrence and checks its paths in declaration order and
+     * read-only value cells. Then redefines an inherited nested attribute through the semantic mutation handler and
+     * checks that the subscribed table replaces its row at the same index on the next refresh.
      */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
-    @DisplayName("GIVEN part1, WHEN creating a configuration table, THEN its configurable paths are displayed with read-only value columns")
-    public void createConfigurationTable() {
+    @DisplayName("GIVEN a configuration table on part1, WHEN redefining an inherited nested attribute, THEN the refreshed row keeps its position and read-only value columns")
+    public void refreshConfigurationTableAfterRedefinition() {
         // GIVEN a part and its dynamically retrieved configurations table description
         String editingContextId = ModelConfigurationTestProjectData.EDITING_CONTEXT_ID;
         GraphQLResult descriptions = this.representationDescriptionsQueryRunner.run(Map.of(
@@ -94,13 +111,25 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                 ModelConfigurationTestProjectData.PART_1_ID, "Part1 configurations");
         Flux<Object> flux = this.givenCreatedTableSubscription.createAndSubscribe(input).flux();
 
-        // THEN all configurable paths are displayed with read-only value cells
+        Runnable redefineFeatureChain = this.semanticRunnableFactory.createMutationRunnable(editingContextId, (editingContext, eventInput) -> {
+            // WHEN materializing ^partPD2.^attr2_1 locally after the table's initial render
+            Element root = (Element) this.objectSearchService.getObject(editingContext, ModelConfigurationTestProjectData.PACKAGE_ID).orElseThrow();
+            SysMLTestModel model = new SysMLTestModel(root.eResource());
+            Type context = model.get(Type.class, "Example::part1");
+            Feature child = model.get(Feature.class, "Example::PD1::partPD2");
+            Feature attribute = model.get(Feature.class, "Example::PD2::attr2_1");
+            FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(context, List.of(child, attribute));
+            assertThat(result.isSuccess()).as("Unexpected failure: %s", result.messages()).isTrue();
+            return new ExecuteEditingContextFunctionSuccessPayload(eventInput.id(), true);
+        });
+
+        // THEN all configurable paths are displayed in declaration order with read-only value cells
         StepVerifier.create(flux)
                 .consumeNextWith(assertRefreshedTableThat(table -> {
                     assertThat(table.getColumns()).extracting(Column::getHeaderLabel).containsExactly("Value", "Inherited Value");
                     assertThat(table.getLines()).extracting(Line::getHeaderLabel).containsExactly(
                             "^attr1_1", "^partPD2.^attr2_1", "partPD3.^attr3_1", "partPD3.variantPart",
-                            "partPD3.variantPart.attrVar1", "partPD3.variantPart.^commonAttr");
+                            "partPD3.variantPart.^commonAttr", "partPD3.variantPart.attrVar1");
                     assertThat(table.getLines()).allSatisfy(line -> {
                         assertThat(line.getCells()).hasSize(2).allSatisfy(cell -> assertThat(cell).isInstanceOf(IconLabelCell.class));
                     });
@@ -112,6 +141,17 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                         assertThat(((IconLabelCell) line.getCells().getFirst()).getValue()).isEqualTo("var1");
                         assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEmpty();
                     });
+                }))
+                .then(redefineFeatureChain)
+                .consumeNextWith(assertRefreshedTableThat(table -> {
+                    // THEN the replacement remains at index 1 and every other row keeps its relative position
+                    assertThat(table.getLines()).extracting(Line::getHeaderLabel).containsExactly(
+                            "^attr1_1", "partPD2.attr2_1", "partPD3.^attr3_1", "partPD3.variantPart",
+                            "partPD3.variantPart.^commonAttr", "partPD3.variantPart.attrVar1");
+                    Line replacement = table.getLines().get(1);
+                    assertThat(replacement.getCells()).hasSize(2).allSatisfy(cell -> assertThat(cell).isInstanceOf(IconLabelCell.class));
+                    assertThat(((IconLabelCell) replacement.getCells().getFirst()).getValue()).isEmpty();
+                    assertThat(((IconLabelCell) replacement.getCells().get(1)).getValue()).isEqualTo("\"value21\"");
                 }))
                 .thenCancel()
                 .verify(Duration.ofSeconds(20));
