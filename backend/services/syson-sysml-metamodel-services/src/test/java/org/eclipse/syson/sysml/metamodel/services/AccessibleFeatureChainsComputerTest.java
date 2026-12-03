@@ -21,20 +21,29 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Spliterator;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.StreamSupport;
 
+import org.eclipse.emf.common.util.BasicEList;
+import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.Subsetting;
+import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.impl.PartDefinitionImpl;
 import org.eclipse.syson.sysml.metamodel.services.data.SysMLTestModel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests the observable feature-chain query contract.
@@ -94,6 +103,35 @@ public class AccessibleFeatureChainsComputerTest {
                 List.of(model.left()),
                 List.of(model.left(), model.x()));
         assertThat(visited).containsExactly(model.left(), model.x());
+    }
+
+    /**
+     * Requests one chain from a context with three direct attributes and an instrumented membership stream.
+     * The default traversal consumes only the first membership, without materializing its remaining siblings.
+     */
+    @Test
+    @DisplayName("GIVEN direct attributes and default ordering, WHEN collecting one chain, THEN only the first membership is consumed")
+    public void consumesMembershipsLazilyWithinContext() {
+        // GIVEN three direct attributes with membership stream consumption counted independently of query predicates
+        // part def Context { attribute a; attribute b; attribute c; }
+        // Context identifies the otherwise unnamed instrumented Java definition.
+        CountingPartDefinition context = new CountingPartDefinition();
+        List<AttributeUsage> attributes = new ArrayList<>();
+        for (String name : List.of("a", "b", "c")) {
+            AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
+            attribute.setDeclaredName(name);
+            FeatureMembership membership = SysmlFactory.eINSTANCE.createFeatureMembership();
+            context.getOwnedRelationship().add(membership);
+            membership.getOwnedRelatedElement().add(attribute);
+            attributes.add(attribute);
+        }
+
+        // WHEN collecting a single chain with the default ordering
+        List<List<Feature>> chains = this.service.getAllFeatureChains(context, null, null, 1);
+
+        // THEN the remaining memberships have not been consumed by the traversal
+        assertThat(chains).containsExactly(List.of(attributes.getFirst()));
+        assertThat(context.consumedMemberships).isEqualTo(1);
     }
 
     /**
@@ -766,6 +804,62 @@ public class AccessibleFeatureChainsComputerTest {
     }
 
     /**
+     * Traverses a recursive type through a local branch to a new occurrence of the active type, with or without an
+     * owned attribute. The ordering function receives only owned memberships at that boundary, while the traversal
+     * retains local content and excludes inherited expansion.
+     *
+     * @param hasOwnedAttribute
+     *            whether the occurrence at the recursion boundary owns an attribute
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisplayName("GIVEN a recursive occurrence with optional owned content, WHEN ordering memberships at the recursion boundary, THEN inherited memberships are excluded before ordering")
+    public void filtersInheritedMembershipsBeforeOrdering(boolean hasOwnedAttribute) throws IOException {
+        // GIVEN the WithReentry fixture from cyclic-features.xmi, optionally extended with local content:
+        // part def WithReentry {
+        //     part back : WithReentry {
+        //         part local { attribute value; part reentry : WithReentry { attribute ownedValue; } }
+        //     }
+        // }
+        // The ownedValue declaration is omitted when hasOwnedAttribute is false.
+        SysMLTestModel model = this.loadCyclicFeaturesModel();
+        Type context = model.get(Type.class, "CyclicFeatures::WithReentry");
+        Feature back = model.get(Feature.class, "CyclicFeatures::WithReentry::back");
+        Feature local = model.get(Feature.class, "CyclicFeatures::WithReentry::back::local");
+        Feature value = model.get(Feature.class, "CyclicFeatures::WithReentry::back::local::value");
+        Feature reentry = model.get(Feature.class, "CyclicFeatures::WithReentry::back::local::reentry");
+        AttributeUsage ownedValue = SysmlFactory.eINSTANCE.createAttributeUsage();
+        FeatureMembership ownedMembership = SysmlFactory.eINSTANCE.createFeatureMembership();
+        if (hasOwnedAttribute) {
+            ownedValue.setDeclaredName("ownedValue");
+            reentry.getOwnedRelationship().add(ownedMembership);
+            ownedMembership.getOwnedRelatedElement().add(ownedValue);
+        }
+        List<List<FeatureMembership>> boundaryMemberships = new ArrayList<>();
+        AccessibleFeatureChainsComputer computer = new AccessibleFeatureChainsComputer(context, null, null, (accessingContext, memberships) -> {
+            if (accessingContext == reentry) {
+                boundaryMemberships.add(List.copyOf(memberships));
+            }
+            return memberships;
+        });
+
+        // WHEN traversing through the local branch back to the active type
+        List<List<Feature>> chains = computer.compute().toList();
+
+        // THEN ordering sees no inherited membership at the boundary, and owned content remains traversable
+        List<List<Feature>> expectedChains = new ArrayList<>(List.of(List.of(back), List.of(back, local),
+                List.of(back, local, value), List.of(back, local, reentry)));
+        if (hasOwnedAttribute) {
+            assertThat(boundaryMemberships).containsExactly(List.of(ownedMembership));
+            expectedChains.add(List.of(back, local, reentry, ownedValue));
+        } else {
+            assertThat(boundaryMemberships).containsExactly(List.of());
+        }
+        expectedChains.add(List.of(back, back));
+        assertThat(chains).containsExactlyElementsOf(expectedChains);
+    }
+
+    /**
      * A usage typed by two independent definitions exposes both sets of features once, in membership order.
      */
     @Test
@@ -999,6 +1093,28 @@ public class AccessibleFeatureChainsComputerTest {
      * @author Arthur Daussy
      */
     private record RepeatedTypingModel(Type root, Feature child, Feature grandchild, Feature value) {
+    }
+
+    /**
+     * Counts membership stream consumption after the metamodel has computed effective memberships.
+     *
+     * @author Jerome Gout
+     */
+    private static final class CountingPartDefinition extends PartDefinitionImpl {
+
+        private int consumedMemberships;
+
+        @Override
+        public EList<FeatureMembership> getFeatureMembership() {
+            return new BasicEList<>(super.getFeatureMembership()) {
+                @Override
+                public Spliterator<FeatureMembership> spliterator() {
+                    return StreamSupport.stream(super.spliterator(), false)
+                            .peek(membership -> CountingPartDefinition.this.consumedMemberships++)
+                            .spliterator();
+                }
+            };
+        }
     }
 
     /**

@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators.AbstractSpliterator;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -40,16 +41,58 @@ import org.eclipse.syson.sysml.Type;
  */
 public class AccessibleFeatureChainsComputer {
 
+    /**
+     * Identifies the default order so traversal can retain an iterator without materializing memberships.
+     */
+    private static final BiFunction<Type, List<FeatureMembership>, List<FeatureMembership>> DEFAULT_MEMBERSHIP_ORDER = (type, memberships) -> memberships;
+
     private final Type context;
 
     private final BiPredicate<Type, Feature> shouldTraverseFeature;
 
     private final BiPredicate<Type, List<Feature>> shouldIncludeFeatureChain;
+    private final BiFunction<Type, List<FeatureMembership>, List<FeatureMembership>> membershipOrder;
 
+    /**
+     * Creates a feature-chain computation preserving the effective membership order of each visited context.
+     *
+     * @param context
+     *            the non-null root accessing context from which feature chains are discovered
+     * @param shouldTraverseFeature
+     *            a predicate receiving the current accessing context and a candidate feature; returning {@code false}
+     *            skips the feature and its descendants; {@code null} accepts every candidate
+     * @param shouldIncludeFeatureChain
+     *            a predicate receiving the root context and an immutable candidate chain; returning {@code false}
+     *            omits the chain from the results but still allows traversal of its descendants; {@code null} includes
+     *            every chain
+     */
     public AccessibleFeatureChainsComputer(Type context, BiPredicate<Type, Feature> shouldTraverseFeature, BiPredicate<Type, List<Feature>> shouldIncludeFeatureChain) {
+        this(context, shouldTraverseFeature, shouldIncludeFeatureChain, DEFAULT_MEMBERSHIP_ORDER);
+    }
+
+    /**
+     * Creates a feature-chain computation with a custom order for the effective memberships of each visited context.
+     *
+     * @param context
+     *            the non-null root accessing context from which feature chains are discovered
+     * @param shouldTraverseFeature
+     *            a predicate receiving the current accessing context and a candidate feature; returning {@code false}
+     *            skips the feature and its descendants; {@code null} accepts every candidate
+     * @param shouldIncludeFeatureChain
+     *            a predicate receiving the root context and an immutable candidate chain; returning {@code false}
+     *            omits the chain from the results but still allows traversal of its descendants; {@code null} includes
+     *            every chain
+     * @param membershipOrder
+     *            a non-null function receiving each current accessing context and its effective memberships as traversal
+     *            reaches it, after excluding inherited memberships when inherited expansion is blocked; it must return
+     *            a non-null list containing the same memberships in the desired traversal order
+     */
+    public AccessibleFeatureChainsComputer(Type context, BiPredicate<Type, Feature> shouldTraverseFeature, BiPredicate<Type, List<Feature>> shouldIncludeFeatureChain,
+            BiFunction<Type, List<FeatureMembership>, List<FeatureMembership>> membershipOrder) {
         this.context = Objects.requireNonNull(context);
         this.shouldTraverseFeature = Objects.requireNonNullElse(shouldTraverseFeature, (parent, feature) -> true);
         this.shouldIncludeFeatureChain = Objects.requireNonNullElse(shouldIncludeFeatureChain, (root, chain) -> true);
+        this.membershipOrder = Objects.requireNonNull(membershipOrder);
     }
 
     /**
@@ -58,7 +101,7 @@ public class AccessibleFeatureChainsComputer {
      * @return a sequential stream of selected feature chains
      */
     public Stream<List<Feature>> compute() {
-        return StreamSupport.stream(new Traversal(this.context, this.shouldTraverseFeature, this.shouldIncludeFeatureChain), false);
+        return StreamSupport.stream(new Traversal(this.context, this.shouldTraverseFeature, this.shouldIncludeFeatureChain, this.membershipOrder), false);
     }
 
     /**
@@ -82,6 +125,8 @@ public class AccessibleFeatureChainsComputer {
          * Selects whether the current path is emitted, without pruning descendants.
          */
         private final BiPredicate<Type, List<Feature>> shouldIncludeFeatureChain;
+
+        private final BiFunction<Type, List<FeatureMembership>, List<FeatureMembership>> membershipOrder;
 
         /**
          * Active contexts, with the deepest context on top and each ancestor's remaining memberships below it.
@@ -108,12 +153,14 @@ public class AccessibleFeatureChainsComputer {
          */
         private boolean expandLastFeature;
 
-        private Traversal(Type context, BiPredicate<Type, Feature> shouldTraverseFeature, BiPredicate<Type, List<Feature>> shouldIncludeFeatureChain) {
+        private Traversal(Type context, BiPredicate<Type, Feature> shouldTraverseFeature, BiPredicate<Type, List<Feature>> shouldIncludeFeatureChain,
+                BiFunction<Type, List<FeatureMembership>, List<FeatureMembership>> membershipOrder) {
             // The number of selected chains is unknown without traversing the model; emitted chains are ordered and non-null.
             super(Long.MAX_VALUE, Spliterator.ORDERED | Spliterator.NONNULL);
             this.context = Objects.requireNonNull(context);
             this.shouldTraverseFeature = Objects.requireNonNull(shouldTraverseFeature);
             this.shouldIncludeFeatureChain = Objects.requireNonNull(shouldIncludeFeatureChain);
+            this.membershipOrder = Objects.requireNonNull(membershipOrder);
         }
 
         @Override
@@ -173,9 +220,14 @@ public class AccessibleFeatureChainsComputer {
                 return false;
             }
             // A new usage can own finite content even when its type has already reached the recursion boundary.
-            Iterator<FeatureMembership> memberships = accessingContext.getFeatureMembership().stream()
-                    .filter(membership -> !inheritedExpansionBlocked || membership.getOwningType() == accessingContext)
-                    .iterator();
+            Stream<FeatureMembership> filteredMemberships = accessingContext.getFeatureMembership().stream()
+                    .filter(membership -> !inheritedExpansionBlocked || membership.getOwningType() == accessingContext);
+            Iterator<FeatureMembership> memberships;
+            if (this.membershipOrder == DEFAULT_MEMBERSHIP_ORDER) {
+                memberships = filteredMemberships.iterator();
+            } else {
+                memberships = this.membershipOrder.apply(accessingContext, filteredMemberships.toList()).iterator();
+            }
             types.forEach(type -> this.activeTypes.merge(type, 1, Integer::sum));
             // Propagate the cycle state through new contexts so a local detour cannot restart recursion.
             this.frames.push(new Frame(accessingContext, memberships, types, repeated || cycleEncountered));

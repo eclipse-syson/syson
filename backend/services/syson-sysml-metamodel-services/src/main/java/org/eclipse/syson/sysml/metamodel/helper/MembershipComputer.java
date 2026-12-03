@@ -53,6 +53,15 @@ public class MembershipComputer<T extends Element> {
 
     private final T sourceElement;
 
+    /**
+     * Creates a membership computation with its own set of visited namespaces.
+     *
+     * @param sourceElement
+     *            the element whose visible, inherited or imported memberships are computed, depending on the operation
+     * @param excluded
+     *            the non-null list of namespaces initially marked as visited when following imports and inheritance;
+     *            its contents are copied and the supplied list is not modified
+     */
     public MembershipComputer(T sourceElement, EList<? extends Namespace> excluded) {
         this.visited = excluded.stream().collect(toSet());
         this.sourceElement = sourceElement;
