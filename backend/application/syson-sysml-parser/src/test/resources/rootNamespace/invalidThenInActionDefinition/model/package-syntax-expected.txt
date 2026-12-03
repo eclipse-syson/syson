@@ -1,1 +1,1 @@
-5:4 - mismatched input 'action' expecting {';', '{'}
+5:4 - ERROR - mismatched input 'action' expecting {';', '{'}

@@ -1,1 +1,1 @@
-1:8 - mismatched input 'p1' expecting {'#', 'package'}
+1:8 - ERROR - mismatched input 'p1' expecting {'#', 'package'}

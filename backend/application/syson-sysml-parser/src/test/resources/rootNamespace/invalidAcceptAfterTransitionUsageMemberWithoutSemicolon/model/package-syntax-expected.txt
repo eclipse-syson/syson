@@ -1,1 +1,1 @@
-7:8 - Unexpected 'accept' in state body, skipped text "accept x then s2 state s3 ;"
+7:8 - ERROR - Unexpected 'accept' in state body, skipped text "accept x then s2 state s3 ;"

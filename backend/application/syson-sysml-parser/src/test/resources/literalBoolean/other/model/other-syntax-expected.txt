@@ -1,1 +1,1 @@
-1:0 - mismatched input 'other' expecting {'true', 'false'}
+1:0 - ERROR - mismatched input 'other' expecting {'true', 'false'}

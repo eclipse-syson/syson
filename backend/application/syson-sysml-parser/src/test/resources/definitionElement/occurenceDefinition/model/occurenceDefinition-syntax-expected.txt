@@ -1,1 +1,1 @@
-1:3 - no viable alternative at input '#coccurence'
+1:3 - ERROR - no viable alternative at input '#coccurence'

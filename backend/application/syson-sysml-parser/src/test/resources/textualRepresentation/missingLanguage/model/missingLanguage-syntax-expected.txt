@@ -1,1 +1,1 @@
-2:0 - missing STRING_VALUE at '/*\n * Representation.\n */'
+2:0 - ERROR - missing STRING_VALUE at '/*\n * Representation.\n */'

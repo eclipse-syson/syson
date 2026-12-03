@@ -1,1 +1,1 @@
-1:18 - mismatched input '<EOF>' expecting {';', '{'}
+1:18 - ERROR - mismatched input '<EOF>' expecting {';', '{'}

@@ -1,1 +1,1 @@
-1:0 - missing 'transition' at 't1'
+1:0 - ERROR - missing 'transition' at 't1'

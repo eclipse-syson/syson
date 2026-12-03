@@ -1,1 +1,1 @@
-1:0 - no viable alternative at input 'c1'
+1:0 - ERROR - no viable alternative at input 'c1'

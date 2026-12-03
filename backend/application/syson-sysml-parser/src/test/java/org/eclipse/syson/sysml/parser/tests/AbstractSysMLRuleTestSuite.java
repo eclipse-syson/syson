@@ -396,7 +396,7 @@ public abstract class AbstractSysMLRuleTestSuite {
 
     private void assertDiagnostic(URI uri, ISysMLParseResult<?> result) throws IOException {
         URI expectedSyntaxErrorsURI = this.getExpectedSyntaxErrorsURI(uri);
-        String actualSynthaxErrorsString = this.getSyntaxErrorsString(result.diagnostic());
+        String actualSynthaxErrorsString = getSyntaxErrorsString(result.diagnostic());
         if (URIConverter.INSTANCE.exists(expectedSyntaxErrorsURI, null)) {
             String expectedSyntaxtErrorsString = TestUtils.getContent(URIConverter.INSTANCE, expectedSyntaxErrorsURI, StandardCharsets.UTF_8.name());
             assertEquals(expectedSyntaxtErrorsString, actualSynthaxErrorsString);
@@ -413,7 +413,7 @@ public abstract class AbstractSysMLRuleTestSuite {
      * @param diagnostic the parser diagnostic
      * @return its golden-file representation
      */
-    private String getSyntaxErrorsString(Diagnostic diagnostic) {
+    public static String getSyntaxErrorsString(Diagnostic diagnostic) {
         StringBuilder res = new StringBuilder();
 
         for (Diagnostic child : diagnostic.getChildren()) {
@@ -421,10 +421,51 @@ public abstract class AbstractSysMLRuleTestSuite {
             if (data.size() >= 2) {
                 res.append(String.format("%s:%s - ", data.get(0), data.get(1)));
             }
+            res.append(getDiagnosticLevel(child.getSeverity()));
+            res.append(" - ");
             res.append(child.getMessage()).append('\n');
         }
 
         return res.toString();
+    }
+
+    /**
+     * Gets the {@link String} representation of the given {@link Diagnostic#getSeverity() severity}.
+     *
+     * @param severity
+     *            the {@link Diagnostic#getSeverity() severity}
+     * @return the {@link String} representation of the given {@link Diagnostic#getSeverity() severity}
+     */
+    private static Object getDiagnosticLevel(int severity) {
+        String result;
+
+        switch (severity) {
+            case Diagnostic.OK:
+                result = "OK";
+                break;
+
+            case Diagnostic.INFO:
+                result = "INFO";
+                break;
+
+            case Diagnostic.WARNING:
+                result = "WARNING";
+                break;
+
+            case Diagnostic.ERROR:
+                result = "ERROR";
+                break;
+
+            case Diagnostic.CANCEL:
+                result = "CANCEL";
+                break;
+
+            default:
+                result = "ERROR";
+                break;
+        }
+
+        return result;
     }
 
     @Test

@@ -1,1 +1,1 @@
-1:0 - mismatched input 'if' expecting {'at', 'after', 'when'}
+1:0 - ERROR - mismatched input 'if' expecting {'at', 'after', 'when'}

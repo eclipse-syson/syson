@@ -1,1 +1,1 @@
-1:0 - mismatched input 'namespace1' expecting 'expose'
+1:0 - ERROR - mismatched input 'namespace1' expecting 'expose'

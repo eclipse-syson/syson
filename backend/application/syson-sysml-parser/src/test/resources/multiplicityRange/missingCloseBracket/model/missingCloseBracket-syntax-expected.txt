@@ -1,1 +1,1 @@
-1:10 - missing ']' at '<EOF>'
+1:10 - ERROR - missing ']' at '<EOF>'

@@ -1,1 +1,1 @@
-1:0 - mismatched input 'import' expecting {'public', 'private', 'protected'}
+1:0 - ERROR - mismatched input 'import' expecting {'public', 'private', 'protected'}

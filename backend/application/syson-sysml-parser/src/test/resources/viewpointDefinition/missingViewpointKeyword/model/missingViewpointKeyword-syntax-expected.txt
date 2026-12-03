@@ -1,1 +1,1 @@
-1:0 - missing 'viewpoint' at 'def'
+1:0 - ERROR - missing 'viewpoint' at 'def'

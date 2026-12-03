@@ -1,1 +1,1 @@
-1:0 - missing 'verification' at 'def'
+1:0 - ERROR - missing 'verification' at 'def'

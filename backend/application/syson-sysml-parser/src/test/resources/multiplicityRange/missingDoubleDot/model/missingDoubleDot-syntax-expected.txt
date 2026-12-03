@@ -1,1 +1,1 @@
-1:4 - mismatched input 'a' expecting {']', '..'}
+1:4 - ERROR - mismatched input 'a' expecting {']', '..'}

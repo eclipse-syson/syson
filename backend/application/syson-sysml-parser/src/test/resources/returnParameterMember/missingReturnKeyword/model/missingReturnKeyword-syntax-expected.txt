@@ -1,1 +1,1 @@
-1:0 - missing 'return' at 'calc'
+1:0 - ERROR - missing 'return' at 'calc'
