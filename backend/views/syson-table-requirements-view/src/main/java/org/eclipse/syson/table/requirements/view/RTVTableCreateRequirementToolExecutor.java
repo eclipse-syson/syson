@@ -18,6 +18,7 @@ import java.util.Objects;
 import org.eclipse.sirius.components.collaborative.api.ChangeKind;
 import org.eclipse.sirius.components.collaborative.tables.api.IToolMenuEntryExecutor;
 import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.representations.Failure;
 import org.eclipse.sirius.components.representations.IStatus;
@@ -40,9 +41,9 @@ public class RTVTableCreateRequirementToolExecutor implements IToolMenuEntryExec
 
     private final RTVMutationServices mutationServices;
 
-    public RTVTableCreateRequirementToolExecutor(IObjectSearchService objectSearchService) {
+    public RTVTableCreateRequirementToolExecutor(IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
-        this.mutationServices = new RTVMutationServices(this.objectSearchService);
+        this.mutationServices = new RTVMutationServices(this.objectSearchService, feedbackMessageService);
     }
 
     @Override

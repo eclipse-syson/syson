@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2023, 2025 Obeo.
+ * Copyright (c) 2023, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -52,7 +52,7 @@ public class ToolService {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.moveService = Objects.requireNonNull(moveService);
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(this.feedbackMessageService);
         this.utilService = new UtilService();
     }
 

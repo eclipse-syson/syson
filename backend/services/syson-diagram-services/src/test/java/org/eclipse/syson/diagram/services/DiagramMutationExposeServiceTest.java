@@ -33,6 +33,7 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.sirius.components.collaborative.diagrams.DiagramContext;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.diagrams.Diagram;
 import org.eclipse.sirius.components.diagrams.Node;
@@ -99,6 +100,7 @@ public class DiagramMutationExposeServiceTest {
         var editingContext = mock(IEMFEditingContext.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         when(editingContext.getDomain().getResourceSet()).thenReturn(resourceSet);
         var coreServices = mock(SiriusWebCoreServices.class);
+        when(coreServices.feedbackMessageService()).thenReturn(mock(IFeedbackMessageService.class));
         when(coreServices.objectSearchService()).thenReturn(mock(IObjectSearchService.class));
         var service = spy(new DiagramMutationExposeService(coreServices, mock(DiagramMutationElementService.class), mock(DiagramQueryElementService.class), mock(DiagramQueryExposeService.class)));
         doAnswer(invocation -> invocation.getArgument(0)).when(service).expose(any(), same(editingContext), isNull(), isNull(), anyMap());
@@ -133,6 +135,7 @@ public class DiagramMutationExposeServiceTest {
         var editingContext = mock(IEMFEditingContext.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         when(editingContext.getDomain().getResourceSet()).thenReturn(resourceSet);
         var coreServices = mock(SiriusWebCoreServices.class);
+        when(coreServices.feedbackMessageService()).thenReturn(mock(IFeedbackMessageService.class));
         when(coreServices.objectSearchService()).thenReturn(mock(IObjectSearchService.class));
         var service = spy(new DiagramMutationExposeService(coreServices, mock(DiagramMutationElementService.class), mock(DiagramQueryElementService.class), mock(DiagramQueryExposeService.class)));
         var dependency = SysmlFactory.eINSTANCE.createDependency();

@@ -87,7 +87,7 @@ public class FormMutationElementService {
         this.metamodelQueryElementService = new MetamodelQueryElementService();
         this.metamodelMutationImportService = new MetamodelMutationImportService();
         this.elementInitializerSwitch = new ElementInitializerSwitch();
-        this.deleteService = new DeleteService();
+        this.deleteService = new DeleteService(this.feedbackMessageService);
     }
 
     /**

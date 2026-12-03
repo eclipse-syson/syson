@@ -35,6 +35,7 @@ import org.eclipse.sirius.components.collaborative.api.IRepresentationPersistenc
 import org.eclipse.sirius.components.collaborative.diagrams.api.IDiagramCreationService;
 import org.eclipse.sirius.components.core.api.IDefaultEditService;
 import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IRepresentationDescriptionSearchService;
@@ -190,7 +191,8 @@ public class SysMLv2EditServiceTests {
                         new IDiagramCreationService.NoOp(),
                         new IRepresentationDescriptionSearchService.NoOp(),
                         new IRepresentationMetadataPersistenceService.NoOp(),
-                        new IRepresentationPersistenceService.NoOp()));
+                        new IRepresentationPersistenceService.NoOp(),
+                        new IFeedbackMessageService.NoOp()));
         this.editingContext = createEditingContext(createSysMLResource(this.documentIdForSysMLResource), createNonSysMLResource(this.documentIdForNonSysMLResource));
     }
 
