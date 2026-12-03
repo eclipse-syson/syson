@@ -1,2 +1,2 @@
-3:10 - no viable alternative at input '[('
-3:12 - mismatched input ')' expecting {';', '{', '=', ':=', 'default'}
+3:10 - ERROR - no viable alternative at input '[('
+3:12 - ERROR - mismatched input ')' expecting {';', '{', '=', ':=', 'default'}

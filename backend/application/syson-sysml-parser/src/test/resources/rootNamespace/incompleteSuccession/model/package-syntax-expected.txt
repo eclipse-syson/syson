@@ -1,1 +1,1 @@
-2:15 - mismatched input 'then' expecting {':>>', 'redefines', '[', ':>', 'ordered', 'nonunique', ':', 'defined', 'subsets', '::>', 'references', '=>', 'crosses', 'first'}
+2:15 - ERROR - mismatched input 'then' expecting {':>>', 'redefines', '[', ':>', 'ordered', 'nonunique', ':', 'defined', 'subsets', '::>', 'references', '=>', 'crosses', 'first'}

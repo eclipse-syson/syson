@@ -1,1 +1,1 @@
-1:0 - missing 'state' at 'def'
+1:0 - ERROR - missing 'state' at 'def'

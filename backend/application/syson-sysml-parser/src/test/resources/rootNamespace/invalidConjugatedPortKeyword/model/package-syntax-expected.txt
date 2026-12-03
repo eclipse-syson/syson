@@ -1,1 +1,1 @@
-2:17 - mismatched input 'def' expecting {';', '{', '=', ':=', 'default'}
+2:17 - ERROR - mismatched input 'def' expecting {';', '{', '=', ':=', 'default'}

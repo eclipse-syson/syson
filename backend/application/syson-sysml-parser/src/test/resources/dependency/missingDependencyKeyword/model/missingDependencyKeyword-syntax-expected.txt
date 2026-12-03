@@ -1,1 +1,1 @@
-1:0 - mismatched input 'from' expecting {'dependency', '#'}
+1:0 - ERROR - mismatched input 'from' expecting {'dependency', '#'}

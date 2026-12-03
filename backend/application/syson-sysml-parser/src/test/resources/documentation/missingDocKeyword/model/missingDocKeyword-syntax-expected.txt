@@ -1,1 +1,1 @@
-1:0 - missing 'doc' at '/*\n * My documentation.\n */'
+1:0 - ERROR - missing 'doc' at '/*\n * My documentation.\n */'

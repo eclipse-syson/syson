@@ -1,1 +1,1 @@
-2:17 - missing {DECIMAL_VALUE, EXP_VALUE} at ';'
+2:17 - ERROR - missing {DECIMAL_VALUE, EXP_VALUE} at ';'

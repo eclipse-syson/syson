@@ -1,2 +1,2 @@
-1:0 - token recognition error at: '"'
-1:1 - missing STRING_VALUE at '<EOF>'
+1:0 - ERROR - token recognition error at: '"'
+1:1 - ERROR - missing STRING_VALUE at '<EOF>'

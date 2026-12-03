@@ -1,1 +1,1 @@
-2:0 - mismatched input '<EOF>' expecting STRING_VALUE
+2:0 - ERROR - mismatched input '<EOF>' expecting STRING_VALUE

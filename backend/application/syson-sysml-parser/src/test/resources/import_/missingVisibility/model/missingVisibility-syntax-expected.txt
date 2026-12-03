@@ -1,1 +1,1 @@
-1:7 - no viable alternative at input 'publicnamespace'
+1:7 - ERROR - no viable alternative at input 'publicnamespace'

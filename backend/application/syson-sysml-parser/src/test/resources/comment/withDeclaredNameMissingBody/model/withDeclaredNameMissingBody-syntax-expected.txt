@@ -1,1 +1,1 @@
-1:16 - mismatched input '<EOF>' expecting {'about', 'locale', REGULAR_COMMENT}
+1:16 - ERROR - mismatched input '<EOF>' expecting {'about', 'locale', REGULAR_COMMENT}

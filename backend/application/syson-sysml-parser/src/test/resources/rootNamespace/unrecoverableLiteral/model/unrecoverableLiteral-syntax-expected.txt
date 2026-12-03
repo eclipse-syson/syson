@@ -1,1 +1,1 @@
-6:22 - Unable to set LiteralInteger.value to 2147483648
+6:22 - ERROR - Unable to set LiteralInteger.value to 2147483648
