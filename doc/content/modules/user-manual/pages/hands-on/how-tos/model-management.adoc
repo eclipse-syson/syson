@@ -277,6 +277,35 @@ This preference is stored in the local storage of the browser.
 You can reset it by deleting the {product} data in cache of your browser.
 ====
 
+[#delete-feature-redefinitions]
+=== What happens to redefined features?
+
+Deleting an ordinary _Feature_ that has no explicit redefinition also deletes the features that redefine it, directly or indirectly.
+The cascade follows existing redefinition links across contexts, packages, and documents.
+The owners of the redefining features remain in the model unless they are themselves being deleted.
+
+In the following model, deleting `Parent::a` also deletes `Child::b` and `Grandchild::c`, while the three part definitions remain.
+
+[source,sysml]
+----
+package Model {
+    part def Parent {
+        part a;
+    }
+
+    part def Child :> Parent {
+        part b redefines a;
+    }
+
+    part def Grandchild :> Child {
+        part c redefines b;
+    }
+}
+----
+
+If you delete the intermediate feature `Child::b` instead, `Grandchild::c` survives and its redefinition points to `Parent::a`.
+When no replacement target can be selected, {product} removes the relationship to the deleted feature.
+
 [#delete-element-with-impact-analysis]
 == Delete an element with impact analysis
 
@@ -298,6 +327,8 @@ Expand the tree to inspect the elements and relationships affected by the deleti
 
 For example, if a part named `source` subsets a part named `target`, deleting `target` also removes the subsetting relationship.
 The report shows these impacts, while `source` remains in the model.
+For redefinitions, review which declarations are deleted and which relationships are removed or reconnected.
+See xref:delete-feature-redefinitions[What happens to redefined features?] for the rules behind these changes.
 
 The model remains unchanged while you review the report.
 To proceed, click `Execute` to perform the deletion and the changes listed in the report.

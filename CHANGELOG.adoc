@@ -49,6 +49,10 @@ The supplied location combines the document label and the element containment pa
 Return `Optional.empty()` to use the generic diagnostic, which retains the element location.
 For fixed messages, keep using the existing `ValidationRule` constructor, which preserves the standard diagnostic format.
 
+- https://github.com/eclipse-syson/syson/issues/2726[#2726] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary root feature and redirects incoming explicit relationships through a deleted feature with one explicit target.
+Callers must account for deletions beyond the selected subtree and retargeted surviving relationships.
+Move and replacement code should continue deleting the emptied old membership rather than the moved feature.
+
 === Dependency update
 
 - [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.3].
@@ -113,6 +117,18 @@ Document the differences from the published KerML 1.0 OCL, including OMG issue K
 - https://github.com/eclipse-syson/syson/issues/2664[#2664] [import] Record parenthesized interface connector ends in the SysML parser, including connectors with exactly two ends.
 - https://github.com/eclipse-syson/syson/issues/2673[#2673] [import] Fix uploads that produced empty documents for SysML models containing long sequence literals.
 Raise the JSON nesting limit from 255 to 500 and report an upload error if the model exceeds it.
+
+- https://github.com/eclipse-syson/syson/issues/2726[#2726] [services] Preserve ordinary feature redefinition chains during semantic deletion.
+Introduce `FeatureDependencyAnalysis#findDirectDependents(Feature)` to query direct explicit and implicit redefining features.
+Reuse an analysis instance for multiple queries on the same model state and create a new instance after model changes.
+Cascade deletion of root features through their dependent redefinitions, including features declared directly in packages and links across documents.
+Redirect incoming explicit relationships through a deleted intermediate feature with one explicit target.
+Keep surviving features' local configuration and relationship identities.
+Follow the chain to the first surviving target, preserving existing cycles among surviving features and rejecting redirections that would create a cycle.
+Use normal reference cleanup when no replacement target can be selected.
+Collect related objects and feature deletion candidates in one containment traversal, including subtrees removed through owner deletion or cascades.
+Compute the complete deletion scope before retargeting relationships; features inside that scope are always removed, while only relationships outside it may be redirected.
+Parameter-specific deletion remains outside this change.
 
 === Improvements
 
