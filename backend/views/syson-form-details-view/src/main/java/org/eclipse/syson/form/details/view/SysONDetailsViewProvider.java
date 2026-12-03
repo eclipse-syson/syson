@@ -10,7 +10,7 @@
  * Contributors:
  *     Obeo - initial API and implementation
  *******************************************************************************/
-package org.eclipse.syson.details.view;
+package org.eclipse.syson.form.details.view;
 
 import java.util.List;
 import java.util.Objects;
