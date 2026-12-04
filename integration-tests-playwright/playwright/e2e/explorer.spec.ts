@@ -38,15 +38,22 @@ test.describe('explorer', () => {
   test('Open and reopen the same textual editor from the document menu', async ({ page }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
+    const iconPath = /TextualEditor\.svg$/;
     const openEditor = async () => {
       await explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]').getByTestId('SysMLv2.sysml-more').click();
-      await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+      const action = page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' });
+      await expect(action.locator('img')).toHaveAttribute('src', iconPath);
+      await expect(action.locator('img')).toHaveJSProperty('naturalWidth', 16);
+      await action.click();
     };
     await openEditor();
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
     const editorUrl = page.url();
     const document = explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]');
+    const tabIcon = page.getByTestId('representation-tab-SysMLv2.sysml').locator('img');
+    await expect(tabIcon).toHaveAttribute('src', iconPath);
     await page.reload();
+    await expect(tabIcon).toHaveJSProperty('naturalWidth', 16);
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
     await page.getByTestId('explorer-reveal-selection-button').click();
     await expect(document).toHaveAttribute('data-testid', 'selected');

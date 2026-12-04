@@ -12,13 +12,14 @@
  *******************************************************************************/
 
 import { gql, useMutation, useQuery } from '@apollo/client';
-import { useMultiToast, useSelection } from '@eclipse-sirius/sirius-components-core';
+import { IconOverlay, useMultiToast, useSelection } from '@eclipse-sirius/sirius-components-core';
 import {
   fuzzyMatch,
   PaletteToolContributionComponentProps,
   PaletteToolOverriddenContributionComponentProps,
 } from '@eclipse-sirius/sirius-components-palette';
 import { TreeItemContextMenuComponentProps, TreePaletteContext } from '@eclipse-sirius/sirius-components-trees';
+import ListItemIcon from '@mui/material/ListItemIcon';
 import MenuItem from '@mui/material/MenuItem';
 import { forwardRef, useCallback, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -77,6 +78,9 @@ export const OpenTextualEditorMenuItem = forwardRef<
     });
   return (
     <MenuItem ref={ref} onClick={onClick} disabled={loading}>
+      <ListItemIcon>
+        <IconOverlay iconURLs={['/api/images/icons/TextualEditor.svg']} alt="" />
+      </ListItemIcon>
       {reveal ? 'Textual Editor' : 'Open in Textual Editor'}
     </MenuItem>
   );

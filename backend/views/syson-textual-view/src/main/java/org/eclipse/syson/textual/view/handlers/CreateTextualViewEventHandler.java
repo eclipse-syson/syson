@@ -31,7 +31,6 @@ import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
-import org.eclipse.sirius.components.representations.IRepresentation;
 import org.eclipse.sirius.components.representations.VariableManager;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.syson.sysml.Element;
@@ -103,7 +102,7 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
                     .findFirst();
             String id = existing.map(candidate -> candidate.getRepresentationMetadataId().toString()).orElseGet(() -> UUID.randomUUID().toString());
             var metadata = RepresentationMetadata.newRepresentationMetadata(id)
-                    .kind(IRepresentation.KIND_PREFIX + "?type=TextualView")
+                    .kind(TextualViewDescription.KIND)
                     .label(this.labelService.getStyledLabel(target).toString())
                     .descriptionId(description.getId())
                     .iconURLs(List.of())

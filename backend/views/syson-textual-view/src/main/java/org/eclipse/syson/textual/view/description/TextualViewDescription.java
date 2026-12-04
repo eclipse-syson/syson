@@ -15,6 +15,7 @@ package org.eclipse.syson.textual.view.description;
 import java.util.function.Predicate;
 
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.sirius.components.representations.IRepresentation;
 import org.eclipse.sirius.components.representations.IRepresentationDescription;
 import org.eclipse.sirius.components.representations.VariableManager;
 import org.eclipse.syson.sysml.Element;
@@ -27,6 +28,8 @@ import org.eclipse.syson.sysml.Element;
 public class TextualViewDescription implements IRepresentationDescription {
 
     public static final String ID = "syson-textual-view";
+
+    public static final String KIND = IRepresentation.KIND_PREFIX + "?type=TextualView";
 
     @Override
     public String getId() {
