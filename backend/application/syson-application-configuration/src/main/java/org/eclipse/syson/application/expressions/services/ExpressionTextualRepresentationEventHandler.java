@@ -12,6 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.application.expressions.services;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -24,6 +25,7 @@ import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.syson.application.expressions.dto.ExpressionTextualRepresentationInput;
 import org.eclipse.syson.application.expressions.dto.ExpressionTextualRepresentationPayload;
 import org.eclipse.syson.application.expressions.dto.FeatureValueExpressionPropertiesPayload;
+import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
@@ -63,30 +65,55 @@ public class ExpressionTextualRepresentationEventHandler implements IEditingCont
         String textualRepresentation = "";
         FeatureValueExpressionPropertiesPayload featureValueProperties = null;
         if (input instanceof ExpressionTextualRepresentationInput expressionTextualRepresentationInput) {
-            String elementId = expressionTextualRepresentationInput.elementId();
-            Optional<Element> optionalElement = this.getElement(editingContext, elementId);
+            var target = this.objectSearchService.getObject(editingContext, expressionTextualRepresentationInput.elementId()).orElse(null);
+            Optional<Element> optionalElement = this.getElement(target);
             Optional<Expression> optionalExpression = optionalElement.flatMap(this::getExpression);
+            featureValueProperties = this.getFeatureValueProperties(optionalElement, optionalExpression);
+            if (target instanceof ContextualFeatureChain path) {
+                if (!this.hasLocalFeatureValue(optionalElement)) {
+                    featureValueProperties = new FeatureValueExpressionPropertiesPayload(true, false);
+                }
+                if (optionalExpression.isEmpty()) {
+                    optionalExpression = this.getInheritedExpression(path);
+                }
+            }
             if (optionalExpression.isPresent()) {
                 textualRepresentation = this.metamodelQueryElementService.getExpressionTextualRepresentation(optionalExpression.get());
             }
-            featureValueProperties = this.getFeatureValueProperties(optionalElement, optionalExpression);
         }
         payloadSink.tryEmitValue(new ExpressionTextualRepresentationPayload(input.id(), textualRepresentation, featureValueProperties));
     }
 
+    private boolean hasLocalFeatureValue(Optional<Element> optionalElement) {
+        return optionalElement.flatMap(element -> this.getOwnedFeatureValue(element, Optional.empty())).isPresent();
+    }
+
     /**
-     * Gets the target {@link Element} designated by the provided identifier.
+     * Returns the inherited default if there is exactly one most specific expression.
+     */
+    private Optional<Expression> getInheritedExpression(ContextualFeatureChain path) {
+        List<Expression> defaults = this.metamodelQueryElementService.getMostSpecificInheritedDefaultExpressions(path.context(), path.features());
+        if (defaults.size() == 1) {
+            return Optional.of(defaults.getFirst());
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Gets the model element to edit, resolving a contextual path to its last local feature.
      *
-     * @param editingContext
-     *            the editing context.
-     * @param elementId
-     *            the identifier of the target element.
+     * @param target
+     *            the resolved target, either a model element or a contextual feature path.
      * @return the target {@link Element}, if it exists.
      */
-    private Optional<Element> getElement(IEditingContext editingContext, String elementId) {
-        return this.objectSearchService.getObject(editingContext, elementId)
-                .filter(Element.class::isInstance)
-                .map(Element.class::cast);
+    private Optional<Element> getElement(Object target) {
+        Optional<Element> result = Optional.empty();
+        if (target instanceof ContextualFeatureChain path) {
+            result = path.getLocalLastFeature().map(Element.class::cast);
+        } else if (target instanceof Element element) {
+            result = Optional.of(element);
+        }
+        return result;
     }
 
     /**

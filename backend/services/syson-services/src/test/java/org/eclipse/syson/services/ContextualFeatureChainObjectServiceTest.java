@@ -29,7 +29,11 @@ import org.eclipse.sirius.components.core.api.IDefaultLabelService;
 import org.eclipse.sirius.components.core.api.IDefaultObjectSearchService;
 import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.labels.StyledString;
+import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.PartDefinition;
+import org.eclipse.syson.sysml.PartUsage;
+import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.Type;
 import org.junit.jupiter.api.DisplayName;
@@ -310,6 +314,53 @@ public class ContextualFeatureChainObjectServiceTest {
 
         assertThat(this.contextualFeatureChainObjectService.getObject(this.editingContext, id)).isEmpty();
         assertThat(this.searchService.searchedIds).containsExactly(CONTEXT_ID, FIRST_FEATURE_ID, SECOND_FEATURE_ID);
+    }
+
+    /**
+     * Resolves the identifier of an inherited attribute after adding a local redefinition. The old identifier
+     * follows the replacement when it is unique and becomes unresolvable when two local attributes replace it.
+     */
+    @Test
+    @DisplayName("GIVEN an inherited attribute identifier, WHEN resolving it after redefinition, THEN only a unique local replacement is accepted")
+    public void resolvesSavedIdentifierThroughUniqueRedefinition() {
+        // GIVEN a saved identifier of an inherited attribute
+        // part def Base { attribute distance; }
+        // part occurrence : Base;
+        // Base, occurrence and distance name otherwise anonymous elements in the snippet.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage source = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(base, source);
+        PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addType(occurrence, base);
+        this.registerObject(CONTEXT_ID, occurrence);
+        this.registerObject(FIRST_FEATURE_ID, source);
+        ContextualFeatureChain inherited = new ContextualFeatureChain(occurrence, List.of(source));
+        String oldId = this.contextualFeatureChainObjectService.getId(inherited);
+        assertThat(this.contextualFeatureChainObjectService.getObject(this.editingContext, oldId)).contains(inherited);
+
+        // WHEN introducing a single local redefinition and resolving the old identifier
+        AttributeUsage replacement = this.addRedefiningAttribute(occurrence, source);
+        Optional<Object> resolved = this.contextualFeatureChainObjectService.getObject(this.editingContext, oldId);
+
+        // THEN the identifier points to the effective replacement
+        assertThat(resolved).contains(new ContextualFeatureChain(occurrence, List.of(replacement)));
+
+        // WHEN introducing a competing local redefinition and resolving the same identifier
+        this.addRedefiningAttribute(occurrence, source);
+        Optional<Object> ambiguous = this.contextualFeatureChainObjectService.getObject(this.editingContext, oldId);
+
+        // THEN neither candidate is selected arbitrarily
+        assertThat(ambiguous).isEmpty();
+    }
+
+    private AttributeUsage addRedefiningAttribute(PartUsage occurrence, AttributeUsage source) {
+        AttributeUsage replacement = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(occurrence, replacement);
+        Redefinition redefinition = SysmlFactory.eINSTANCE.createRedefinition();
+        replacement.getOwnedRelationship().add(redefinition);
+        redefinition.setRedefiningFeature(replacement);
+        redefinition.setRedefinedFeature(source);
+        return replacement;
     }
 
     private void addFeature(Type owner, Feature feature) {

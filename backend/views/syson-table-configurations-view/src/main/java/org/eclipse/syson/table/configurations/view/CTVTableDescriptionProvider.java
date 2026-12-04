@@ -12,11 +12,15 @@
  *******************************************************************************/
 package org.eclipse.syson.table.configurations.view;
 
+import java.util.List;
+
 import org.eclipse.sirius.components.view.RepresentationDescription;
 import org.eclipse.sirius.components.view.builder.generated.table.TableBuilders;
 import org.eclipse.sirius.components.view.builder.providers.IColorProvider;
 import org.eclipse.sirius.components.view.builder.providers.IRepresentationDescriptionProvider;
 import org.eclipse.sirius.components.view.table.RowDescription;
+import org.eclipse.sirius.components.view.table.CellDescription;
+import org.eclipse.sirius.components.view.table.ColumnDescription;
 import org.eclipse.syson.services.ContextualFeatureChainObjectService;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.table.configurations.view.services.CTVQueryServices;
@@ -33,10 +37,12 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
 
     public static final String DESCRIPTION_NAME = "Configurations Table View";
 
+    public static final String NEW_VALUE_CELL_DESCRIPTION_NAME = "CTV-CellDescription-NewValue";
+
     private final TableBuilders tableBuilders = new TableBuilders();
 
     /**
-     * Creates the configurations table description with feature-chain rows and no columns.
+     * Creates the configurations table description with feature-chain rows and editable value columns.
      *
      * @param colorProvider
      *            the available view colors
@@ -60,6 +66,8 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
                 .name(DESCRIPTION_NAME)
                 .titleExpression("aql:'view'+ Sequence{self.existingViewUsagesCountForRepresentationCreation(), 1}->sum()")
                 .domainType(SysMLMetamodelHelper.buildQualifiedName(SysmlPackage.eINSTANCE.getType()))
+                .columnDescriptions(this.createColumns().toArray(ColumnDescription[]::new))
+                .cellDescriptions(this.createCells().toArray(CellDescription[]::new))
                 .rowDescription(attributeRowDescription)
                 .pageSizeOptionsExpression("aql:Sequence{10,20,50}")
                 .useStripedRowsExpression(AQLConstants.AQL_TRUE)
@@ -67,4 +75,48 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
                 .build();
     }
 
+    private List<ColumnDescription> createColumns() {
+        ColumnDescription newValueColumnDescription = this.tableBuilders.newColumnDescription()
+                .name("CTV-ColumnDescription-NewValue")
+                .semanticCandidatesExpression("aql:'value'")
+                .headerLabelExpression("Value")
+                .initialWidthExpression("250")
+                .isResizableExpression(AQLConstants.AQL_TRUE)
+                .isSortableExpression(AQLConstants.AQL_FALSE)
+                .build();
+
+        ColumnDescription inheritedValueColumnDescription = this.tableBuilders.newColumnDescription()
+                .name("CTV-ColumnDescription-InheritedValue")
+                .semanticCandidatesExpression("aql:'inherited'")
+                .headerLabelExpression("Inherited Value")
+                .initialWidthExpression("250")
+                .isResizableExpression(AQLConstants.AQL_TRUE)
+                .isSortableExpression(AQLConstants.AQL_FALSE)
+                .build();
+
+        return List.of(newValueColumnDescription, inheritedValueColumnDescription);
+    }
+
+    private List<CellDescription> createCells() {
+        CellDescription newValueCellDescription = this.tableBuilders.newCellDescription()
+                .name(NEW_VALUE_CELL_DESCRIPTION_NAME)
+                .preconditionExpression("aql:columnTargetObject == 'value' and self.isAttributeFeatureChain()")
+                .build();
+
+        CellDescription readOnlyValueCellDescription = this.tableBuilders.newCellDescription()
+                .name("CTV-CellDescription-ReadOnlyValue")
+                .preconditionExpression("aql:columnTargetObject == 'value' and not self.isAttributeFeatureChain()")
+                .valueExpression(ServiceMethod.of0(CTVQueryServices::getLocalFeatureChainValueLabel).aqlSelf())
+                .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
+                .build();
+
+        CellDescription inheritedValueCellDescription = this.tableBuilders.newCellDescription()
+                .name("CTV-CellDescription-InheritedValue")
+                .preconditionExpression("aql:columnTargetObject == 'inherited'")
+                .valueExpression(ServiceMethod.of0(CTVQueryServices::getInheritedFeatureChainValue).aqlSelf())
+                .cellWidgetDescription(this.tableBuilders.newCellLabelWidgetDescription().build())
+                .build();
+
+        return List.of(newValueCellDescription, readOnlyValueCellDescription, inheritedValueCellDescription);
+    }
 }

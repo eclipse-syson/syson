@@ -27,6 +27,7 @@ import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
+import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.dto.CreateExpressionInput;
 import org.eclipse.syson.sysml.dto.CreateExpressionSuccessPayload;
@@ -83,10 +84,20 @@ public class CreateExpressionEventHandler implements IEditingContextEventHandler
         ChangeDescription changeDescription = new ChangeDescription(ChangeKind.NOTHING, editingContext.getId(), input);
 
         if (input instanceof CreateExpressionInput createExpressionInput && editingContext instanceof IEMFEditingContext emfEditingContext) {
-            Optional<Element> optionalParentElement = this.objectSearchService.getObject(editingContext, createExpressionInput.parentElementId())
+            var target = this.objectSearchService.getObject(editingContext, createExpressionInput.parentElementId());
+            Optional<Element> optionalParentElement = target
                     .filter(Element.class::isInstance)
                     .map(Element.class::cast);
-            if (optionalParentElement.isPresent()) {
+            if (target.orElse(null) instanceof ContextualFeatureChain path) {
+                var result = new ContextualFeatureChainExpressionUpdater(this.expressionEditor).updateExpression(emfEditingContext, path,
+                        createExpressionInput.expressionText(), createExpressionInput.properties());
+                if (result.createdExpression() != null) {
+                    changeDescription = new ChangeDescription(ChangeKind.SEMANTIC_CHANGE, editingContext.getId(), input);
+                    payload = new CreateExpressionSuccessPayload(input.id(), this.identityService.getId(result.createdExpression()), result.messages());
+                } else {
+                    payload = new ErrorPayload(input.id(), result.messages());
+                }
+            } else if (optionalParentElement.isPresent()) {
                 if (this.metamodelQueryElementService.hasSingleExpressionDefinition(optionalParentElement.get())) {
                     payload = new ErrorPayload(input.id(), "The parent element already has an expression");
                 } else {

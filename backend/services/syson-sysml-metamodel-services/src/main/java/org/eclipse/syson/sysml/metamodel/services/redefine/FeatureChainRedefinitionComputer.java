@@ -172,7 +172,7 @@ public final class FeatureChainRedefinitionComputer {
             localChain.add(segment.feature());
             owner = segment.feature();
         }
-        return FeatureChainRedefinitionResult.success(localChain);
+        return FeatureChainRedefinitionResult.success(localChain, created.getCreatedMemberships());
     }
 
     /**

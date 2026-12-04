@@ -120,14 +120,17 @@ public class ContextualFeatureChainObjectService implements IIdentityServiceDele
                     var features = new ArrayList<Feature>();
                     Type accessingContext = context.get();
                     for (int index = 1; index < segments.length; index++) {
-                        var object = this.resolveSegment(editingContext, segments[index]).orElse(null);
-                        if (object instanceof Feature feature && accessingContext.getFeatureMembership().stream()
-                                .anyMatch(membership -> membership.getOwnedMemberFeature() == feature)) {
-                            features.add(feature);
-                            accessingContext = feature;
-                        } else {
+                        Object object = this.resolveSegment(editingContext, segments[index]).orElse(null);
+                        if (!(object instanceof Feature source)) {
                             break;
                         }
+                        Optional<Feature> effective = ContextualFeatureChain.resolveEffectiveFeature(accessingContext, source);
+                        if (effective.isEmpty()) {
+                            break;
+                        }
+                        Feature feature = effective.get();
+                        features.add(feature);
+                        accessingContext = feature;
                     }
                     if (features.size() == segments.length - 1) {
                         // Every feature still belongs to the effective memberships of its preceding context.

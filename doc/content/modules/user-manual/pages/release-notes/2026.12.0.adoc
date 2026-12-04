@@ -12,6 +12,7 @@
 Each row shows a dot-separated path from the selected element to the configurable feature.
 For example, `pump.^speed` identifies the `speed` attribute of the nested `pump` part.
 The `^` indicates that `speed` is inherited from the part definition used as the type of `pump`.
+The position in the table of an attribute is preserved even if it is redefined locally.
 +
 --
 Create the table from the _Explorer_ view.
@@ -20,7 +21,15 @@ Create the table from the _Explorer_ view.
 . Enter a name and choose `Configurations Table View` as the representation type.
 . Click `Create` to open the table.
 
-image::release-notes-configurations-table-view.jpg[Configurations Table View showing the nested inherited paths pump.^pressure and pump.^speed]
+The *Value* column shows the local value, and *Inherited Value* shows the inherited default.
+In the pump station example, `pump.pressure` has a local value of `4.0` and an inherited default of `3.0`.
+The *Inherited Value* column is read-only.
+
+To set a local value with a SysML expression, click the attribute's cell in the *Value* column.
+For example, enter `1500 + 300` for `pump.^speed` and click *Update*.
+The inherited value of `1500` remains visible in *Inherited Value*.
+
+image::configurations-table-expression-editor.png[Expression editor with 1500 + 300 entered for pump speed]
 --
 
 * In the _Explorer_ view:
