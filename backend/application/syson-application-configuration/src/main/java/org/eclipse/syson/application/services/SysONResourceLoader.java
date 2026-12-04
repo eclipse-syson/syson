@@ -41,6 +41,8 @@ import org.springframework.stereotype.Service;
 @Primary
 public class SysONResourceLoader implements IResourceLoader {
 
+    private static final int NESTING_LIMIT = 500;
+
     private final Logger logger = LoggerFactory.getLogger(SysONResourceLoader.class);
 
     private final List<IMigrationParticipant> migrationParticipants;
@@ -55,11 +57,17 @@ public class SysONResourceLoader implements IResourceLoader {
         this.migrationParticipants = List.copyOf(migrationParticipants);
     }
 
+    /**
+     * Loads a project document with the SysON resource processor and Sirius Web's JSON nesting limit.
+     *
+     * {@inheritDoc}
+     */
     @Override
     public Optional<Resource> toResource(ResourceSet resourceSet, String id, String name, String content, boolean applyMigrationParticipants, boolean isReadOnly) {
         Optional<Resource> optionalResource = Optional.empty();
 
         HashMap<Object, Object> loadOptions = new HashMap<>();
+        loadOptions.put(JsonResource.OPTION_JSON_NESTING_LIMIT, NESTING_LIMIT);
         JsonResource.IJsonResourceProcessor processor = new JsonResource.IJsonResourceProcessor.NoOp();
         if (applyMigrationParticipants) {
             var migrationService = new MigrationService(this.migrationParticipants);

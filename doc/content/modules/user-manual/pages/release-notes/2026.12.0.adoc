@@ -87,6 +87,8 @@ See xref:features/validation.adoc[Validation] for how to read these locations.
 * In import:
 
 ** Syntax errors are now reported as errors not warnings
+** SysML text uploads now preserve models with long sequence literals that previously produced an empty document.
+If the model still exceeds the nesting limit, SysON reports an upload error.
 
 == Improvements
 
