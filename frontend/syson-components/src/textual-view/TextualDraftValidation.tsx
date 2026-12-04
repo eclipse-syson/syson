@@ -18,10 +18,10 @@ import Popover from '@mui/material/Popover';
 import { useEffect, useState } from 'react';
 
 const validateDraft = gql`
-  query validateTextualDraft($editingContextId: ID!, $documentId: ID!, $text: String!) {
+  query validateTextualDraft($editingContextId: ID!, $documentId: ID!, $text: String!, $snapshotId: ID) {
     viewer {
       editingContext(editingContextId: $editingContextId) {
-        textualDraftDiagnostics(documentId: $documentId, text: $text)
+        textualDraftDiagnostics(documentId: $documentId, text: $text, snapshotId: $snapshotId)
       }
     }
   }
@@ -30,6 +30,8 @@ const validateDraft = gql`
 interface ValidationInput {
   editingContextId: string;
   documentId: string | undefined;
+  attempt: number;
+  snapshotId: string | null | undefined;
   text: string | undefined;
   revision: string | null | undefined;
 }
@@ -38,7 +40,14 @@ interface ValidationData {
   viewer: { editingContext: { textualDraftDiagnostics: string[] | null } | null };
 }
 
-export function useTextualDraftValidation({ editingContextId, documentId, text, revision }: ValidationInput) {
+export function useTextualDraftValidation({
+  editingContextId,
+  documentId,
+  snapshotId,
+  text,
+  revision,
+  attempt,
+}: ValidationInput) {
   const client = useApolloClient();
   const [result, setResult] = useState<(ValidationInput & { diagnostics?: string[] }) | null>(null);
   useEffect(() => {
@@ -46,13 +55,13 @@ export function useTextualDraftValidation({ editingContextId, documentId, text, 
       return;
     }
     const controller = new AbortController();
-    const input = { editingContextId, documentId, text, revision };
+    const input = { editingContextId, documentId, snapshotId, text, revision, attempt };
     const timer = window.setTimeout(async () => {
       setResult(input);
       try {
         const { data } = await client.query<ValidationData>({
           query: validateDraft,
-          variables: { editingContextId, documentId, text },
+          variables: { editingContextId, documentId, snapshotId, text },
           fetchPolicy: 'no-cache',
           context: { queryDeduplication: false, fetchOptions: { signal: controller.signal } },
         });
@@ -72,10 +81,12 @@ export function useTextualDraftValidation({ editingContextId, documentId, text, 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [client, editingContextId, documentId, text, revision]);
+  }, [client, editingContextId, documentId, snapshotId, text, revision, attempt]);
 
   if (
     !result ||
+    result.attempt !== attempt ||
+    result.snapshotId !== snapshotId ||
     result.text !== text ||
     result.revision !== revision ||
     result.documentId !== documentId ||
