@@ -1,0 +1,59 @@
+= SysML v2 textual editor delivery plan
+
+This plan records the agreed user interactions for the link:experimental_sysmlv2_textual_editor.adoc[experimental editor].
+It revises the original element-targeted navigation and draft disposal proposals.
+Each checklist item has an observable outcome and can become one issue.
+Use one document containing two elements A and B, a diagram showing both, and a second session for concurrent changes.
+
+== Enable the experimental editor
+
+Deliver the first read-only action and every subsequent increment behind a single deployment setting in `application.properties`.
+The property is `org.eclipse.syson.experimental.textual.representation.enabled`, read at startup and disabled by default during the experiment.
+
+* [ ] Start with the property absent or `false`. The explorer hides both editor actions, and the server rejects direct requests to open, subscribe, validate or save through the textual editor.
+* [ ] Set the property to `true` and restart the same deployment. The delivered editor actions and server operations become available without rebuilding the frontend.
+* [ ] Once drafts are supported, disable and re-enable the feature between sessions. A local draft remains recoverable unless the user explicitly logged out or discarded it.
+
+== Read a document
+
+* [ ] From the document context menu in the explorer, open its full serialized text in a central read-only tab.
+* [ ] Repeat the action from another workbench view. The same tab becomes active and retains its reading position.
+* [ ] From B in the explorer, choose *Reveal in Textual Editor*. Open or activate the document tab and scroll to B, even when A and B have identical names in different namespaces. Verify tab activation and declaration lookup before extending the editor.
+* [ ] Switch to the diagram and back. The editor retains its scroll position, selection and cursor.
+* [ ] Display line numbers and SysML highlighting. Verify keyboard selection and copy, and a button to copy the entire text.
+* [ ] Show serialization diagnostics alongside partial, copyable text. Revealing a missing declaration shows the start and a diagnostic.
+* [ ] Change the document twice from another session. Indicate the pending refresh and update after one second without another change, keeping the element being read in view.
+* [ ] Delete the element being read. Keep the document open and scroll to its parent.
+
+== Keep a draft
+
+* [ ] Type or paste into editable text. Mark the draft as modified, keep its original model revision, and suspend replacement by generated text. Blocking serialization diagnostics keep a clean document read-only.
+* [ ] Undo and redo local edits while the editor has focus. Exhausting local undo leaves the model untouched.
+* [ ] Reveal B while editing A. Navigate within the draft and preserve edits. Use the missing-declaration behavior when B cannot be located.
+* [ ] Close the tab or browser and reopen the document. Restore the local draft for the same user, project and document. Switching views also preserves the draft.
+* [ ] Explicitly discard the draft and reopen. Only current model text is shown. Explicit logout clears the local draft as well.
+* [ ] Restore a draft whose original model revision is unavailable. Explain why saving is blocked and allow copying the text.
+
+== Validate and communicate changes
+
+* [ ] On each edit disable Save immediately. Show validation pending, then checking after one second without another edit. Reject invalid SysML syntax and show its diagnostic.
+* [ ] Enter syntactically valid text containing an unresolved reference. Keep Save disabled and identify the unresolved reference. Correct it and verify again.
+* [ ] Change any element in the open document from a diagram or another session. Immediately show the model-change indicator alongside the draft validation status, preserve text and selection, disable Save and schedule revalidation after one second of inactivity.
+* [ ] Deliver validation results out of order. Only a result for the current text and latest known document revision can enable Save, and only if syntax is valid, every reference resolves and no blocking diagnostic remains.
+
+== Apply an explicit save
+
+Use link:../../adrs/004_safely_reconciling_sysmlv2_textual_edits_with_concurrent_model_changes.adoc[ADR-004] for reconciliation.
+
+* [ ] Save a valid rename. Keep the editor read-only during the request. Verify element identity and diagram layout, report success, clear the local draft and refresh from the model. Formatting, line movement and comment placement alone do not block saving.
+* [ ] Save after an independent model change. Preserve both edits. Check validity and reference resolution against the current model on the server before applying anything.
+* [ ] Save conflicting edits or introduce a blocking problem between validation and Save. Reject the operation atomically, display diagnostics and keep the editable draft.
+* [ ] Lose the connection after requesting Save. Display an awaiting-confirmation status and keep the draft. On reconnect establish whether the operation succeeded before clearing the draft or allowing a retry.
+* [ ] Outside the editor, undo a successful textual save as a single model operation.
+
+== Decisions still open
+
+* Before persisting drafts, choose ownership across browser windows and behavior when local storage is unavailable or access is revoked. A single writable window is a candidate. Verify crash recovery before choosing it.
+* Before exposing conflict recovery, decide whether to offer a read-only view of current model text with a return to the draft.
+* Decide whether a textual representation also appears in the explorer, how to label documents with identical names, and what to show when the document or the nearest parent disappears.
+* Verify declaration lookup in incomplete drafts, serializer diagnostics, and how long a recoverable model revision can be retained. Distinguish comment movement from actual loss of comment content.

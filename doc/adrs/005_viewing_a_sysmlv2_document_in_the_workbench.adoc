@@ -9,6 +9,9 @@
 
 = ADR-005 - Viewing a SysMLv2 Document in the Workbench
 
+NOTE: The link:../shapes/2026.12/textual_editor_increments.adoc[delivery plan] records subsequent UX decisions and acceptance scenarios.
+It supersedes the original proposals below concerning tab identity, navigation, refresh timing and draft disposal.
+
 == Context and Problem Statement
 
 Users need to open a document in the central area of the workbench from a SysML v2 element it contains.
