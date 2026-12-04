@@ -20,7 +20,7 @@ import {
 } from '@eclipse-sirius/sirius-components-core';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle } from 'react';
+import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle, useState } from 'react';
 
 const TextualViewEditor = lazy(() =>
   import('./TextualViewEditor').then(({ TextualViewEditor }) => ({ default: TextualViewEditor }))
@@ -32,14 +32,30 @@ const getTextualViewContent = gql`
   query getTextualViewContent($editingContextId: ID!, $representationId: ID!) {
     viewer {
       editingContext(editingContextId: $editingContextId) {
-        textualViewContent(representationId: $representationId) { documentId text }
+        textualViewContent(representationId: $representationId) {
+          documentId
+          text
+          elementRanges {
+            elementId
+            start
+            end
+          }
+        }
       }
     }
   }
 `;
 
 interface TextualViewContentData {
-  viewer: { editingContext: { textualViewContent: { documentId: string; text: string } | null } | null };
+  viewer: {
+    editingContext: {
+      textualViewContent: {
+        documentId: string;
+        text: string;
+        elementRanges: { elementId: string; start: number; end: number }[];
+      } | null;
+    } | null;
+  };
 }
 
 export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationHandle, RepresentationComponentProps>(
@@ -53,8 +69,14 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     });
     const content = data?.viewer.editingContext?.textualViewContent;
     const { selection, setSelection } = useSelection();
+    const [reveal, setReveal] = useState<{ offset: number; missing: boolean } | null>(null);
     useEffect(() => {
       if (content && selection.entries.length === 1 && selection.entries[0]?.id === representationId) {
+        const entry = selection.entries[0];
+        if ('revealElementId' in entry && typeof entry.revealElementId === 'string') {
+          const range = content.elementRanges.find((range) => range.elementId === entry.revealElementId);
+          setReveal({ offset: range?.start ?? 0, missing: !range });
+        }
         setSelection({ entries: [{ id: content.documentId }] });
       }
     }, [content, representationId, selection, setSelection]);
@@ -78,8 +100,11 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     }
     return (
       <Box sx={{ height: '100%', minHeight: 0 }}>
+        {reveal?.missing && (
+          <Alert severity="warning">The declaration could not be located in the generated text.</Alert>
+        )}
         <Suspense fallback={<RepresentationLoadingIndicator />}>
-          <TextualViewEditor text={text} />
+          <TextualViewEditor text={text} reveal={reveal} />
         </Suspense>
       </Box>
     );

@@ -11,12 +11,17 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { gql, useMutation } from '@apollo/client';
+import { gql, useMutation, useQuery } from '@apollo/client';
 import { useMultiToast, useSelection } from '@eclipse-sirius/sirius-components-core';
-import { fuzzyMatch, PaletteToolOverriddenContributionComponentProps } from '@eclipse-sirius/sirius-components-palette';
+import {
+  fuzzyMatch,
+  PaletteToolContributionComponentProps,
+  PaletteToolOverriddenContributionComponentProps,
+} from '@eclipse-sirius/sirius-components-palette';
 import { TreeItemContextMenuComponentProps, TreePaletteContext } from '@eclipse-sirius/sirius-components-trees';
 import MenuItem from '@mui/material/MenuItem';
-import { forwardRef, useContext } from 'react';
+import { forwardRef, useCallback, useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const openTextualEditor = gql`
   mutation openTextualEditor($input: CreateRepresentationInput!) {
@@ -42,14 +47,15 @@ type OpenResult =
 
 export const OpenTextualEditorMenuItem = forwardRef<
   HTMLLIElement,
-  Pick<TreeItemContextMenuComponentProps, 'editingContextId' | 'item' | 'onClose'>
->(({ editingContextId, item, onClose }, ref) => {
+  Pick<TreeItemContextMenuComponentProps, 'editingContextId' | 'item' | 'onClose'> & { reveal?: boolean }
+>(({ editingContextId, item, onClose, reveal }, ref) => {
   const { setSelection } = useSelection();
   const { addErrorMessage } = useMultiToast();
   const [open, { loading }] = useMutation<{ createRepresentation: OpenResult }>(openTextualEditor, {
     onCompleted: ({ createRepresentation }) => {
       if (createRepresentation.__typename === 'CreateRepresentationSuccessPayload') {
-        setSelection({ entries: [{ id: createRepresentation.representation.id }] });
+        const entry = { id: createRepresentation.representation.id, revealElementId: reveal ? item.id : undefined };
+        setSelection({ entries: [entry] });
       } else {
         createRepresentation.messages.forEach(({ body }) => addErrorMessage(body));
       }
@@ -71,7 +77,7 @@ export const OpenTextualEditorMenuItem = forwardRef<
     });
   return (
     <MenuItem ref={ref} onClick={onClick} disabled={loading}>
-      Open in Textual Editor
+      {reveal ? 'Textual Editor' : 'Open in Textual Editor'}
     </MenuItem>
   );
 });
@@ -95,3 +101,47 @@ export const OpenTextualEditorPaletteTool = forwardRef<HTMLLIElement, PaletteToo
     );
   }
 );
+
+const getTextualEditorAvailability = gql`
+  query getTextualEditorAvailability($editingContextId: ID!) {
+    viewer {
+      editingContext(editingContextId: $editingContextId) {
+        representationDescription(representationDescriptionId: "syson-textual-view") {
+          id
+        }
+      }
+    }
+  }
+`;
+
+export const ShowInTextualEditor = ({ asLastToolUsed, searchedValue }: PaletteToolContributionComponentProps) => {
+  const [section, setSection] = useState<HTMLElement | null>(null);
+  const findShowInSection = useCallback((anchor: HTMLSpanElement | null) => {
+    setSection(anchor?.parentElement?.querySelector('nav') ?? null);
+  }, []);
+  const { editingContextId, item, onClose, treeId } = useContext(TreePaletteContext);
+  const applicable =
+    !asLastToolUsed &&
+    treeId.startsWith('explorer://') &&
+    item?.kind.startsWith('siriusComponents://semantic?domain=sysml&');
+  const { data } = useQuery(getTextualEditorAvailability, { variables: { editingContextId }, skip: !applicable });
+  if (
+    !applicable ||
+    !item ||
+    !data?.viewer.editingContext?.representationDescription ||
+    (searchedValue && !fuzzyMatch('Textual Editor', searchedValue).matches)
+  ) {
+    return null;
+  }
+  const action = <OpenTextualEditorMenuItem editingContextId={editingContextId} item={item} onClose={onClose} reveal />;
+  if (searchedValue) {
+    return action;
+  }
+  // Sirius renders contributed tools before the native Show in section, which owns its back button.
+  return (
+    <>
+      <span hidden ref={findShowInSection} />
+      {section && createPortal(action, section)}
+    </>
+  );
+};

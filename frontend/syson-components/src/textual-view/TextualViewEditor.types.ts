@@ -13,4 +13,5 @@
 
 export interface TextualViewEditorProps {
   text: string;
+  reveal: { offset: number } | null;
 }

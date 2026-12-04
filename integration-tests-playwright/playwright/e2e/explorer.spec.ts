@@ -55,6 +55,32 @@ test.describe('explorer', () => {
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
   });
 
+  test('Show an element in the textual editor from its explorer menu', async ({ page }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    const showIn = async (label: string) => {
+      await explorer.explorerLocator.getByTestId(`${label}-more`).click();
+      await page.getByTestId('toolSection-Show in').click();
+      const back = page.getByTestId('back-show_in');
+      const action = page.getByRole('menuitem', { name: 'Textual Editor', exact: true });
+      await expect(back).toBeFocused();
+      await expect(action).toBeVisible();
+      expect((await back.boundingBox())!.y).toBeLessThan((await action.boundingBox())!.y);
+      await action.click();
+    };
+    await showIn('view1 [GeneralView]');
+    const editor = page.locator('.monaco-editor');
+    await expect(editor.locator('.view-lines')).toContainText('view1');
+    await expect(editor.locator('.active-line-number')).toHaveText('2');
+    const editorUrl = page.url();
+    await showIn('Package1');
+    await expect(editor.locator('.active-line-number')).toHaveText('1');
+    await expect(page).toHaveURL(url => url.pathname === new URL(editorUrl).pathname);
+    await page.getByTestId('explorer-reveal-selection-button').click();
+    await expect(explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]')).toHaveAttribute('data-testid', 'selected');
+    await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
+  });
+
   test("WHEN we select a Package in the explorer THEN we can perform the 'New objects from text' menu entry with a state definition (which starts with an 's')", async ({
     page,
   }) => {

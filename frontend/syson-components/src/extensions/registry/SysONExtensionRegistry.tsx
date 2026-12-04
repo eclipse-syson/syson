@@ -11,7 +11,11 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { OpenTextualEditorMenuItem, OpenTextualEditorPaletteTool } from '../../textual-view/OpenTextualEditorMenuItem';
+import {
+  OpenTextualEditorMenuItem,
+  OpenTextualEditorPaletteTool,
+  ShowInTextualEditor,
+} from '../../textual-view/OpenTextualEditorMenuItem';
 import { ExtensionRegistry, representationFactoryExtensionPoint } from '@eclipse-sirius/sirius-components-core';
 import {
   DIAGRAM_REPRESENTATION_KIND,
@@ -36,6 +40,8 @@ import {
 } from '@eclipse-sirius/sirius-components-omnibox';
 import {
   GQLTool,
+  PaletteToolContributionProps,
+  paletteToolExtensionPoint,
   PaletteToolOverriddenContributionProps,
   paletteToolOverrideExtensionPoint,
 } from '@eclipse-sirius/sirius-components-palette';
@@ -335,6 +341,18 @@ const paletteToolOverriddenContributions: PaletteToolOverriddenContributionProps
 sysONExtensionRegistry.putData<PaletteToolOverriddenContributionProps[]>(paletteToolOverrideExtensionPoint, {
   identifier: `syson_${paletteToolOverrideExtensionPoint.identifier}`,
   data: paletteToolOverriddenContributions,
+});
+
+sysONExtensionRegistry.putData<PaletteToolContributionProps[]>(paletteToolExtensionPoint, {
+  identifier: `syson_${paletteToolExtensionPoint.identifier}`,
+  data: [
+    {
+      id: 'showInTextualEditor',
+      sectionId: 'show_in',
+      canHandle: (kind) => kind === TREE_REPRESENTATION_KIND,
+      component: ShowInTextualEditor,
+    },
+  ],
 });
 
 export { sysONExtensionRegistry };
