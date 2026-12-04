@@ -90,6 +90,55 @@ test.describe('explorer', () => {
     await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
   });
 
+  test('Highlight SysML comments, keywords and literals in the textual editor', async ({ page }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const lines = page.locator('.monaco-editor .view-lines');
+    await expect(lines).toContainText('package Package1');
+    await lines.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText(`package 'package // name' {
+  doc /* documentation
+    part def InsideComment;
+  */ requirement def Actual;
+  //* multiline note
+    action def InsideNote;
+  */ action def Run;
+  // line note
+  attribute measurement = 1.25e-3;
+  attribute label = "/* string body */";
+}`);
+
+    const token = (text: string) => lines.locator('span[class^="mtk"]').filter({ hasText: text }).first();
+    const color = (text: string) => token(text).evaluate((element) => getComputedStyle(element).color);
+    await expect
+      .poll(async () => {
+        const commentColor = await color('line note');
+        const keywordColor = await color('requirement');
+        return Boolean(commentColor && keywordColor && commentColor !== keywordColor);
+      })
+      .toBe(true);
+
+    const commentColor = await color('line note');
+    const keywordColor = await color('requirement');
+    for (const text of ['/* documentation', 'part def InsideComment', '//* multiline note', 'action def InsideNote']) {
+      await expect(token(text)).toHaveCSS('color', commentColor);
+    }
+    const action = lines
+      .locator('.view-line')
+      .filter({ hasText: 'Run;' })
+      .locator('span[class^="mtk"]')
+      .filter({ hasText: 'action' })
+      .first();
+    await expect(action).toHaveCSS('color', keywordColor);
+    await expect(token('"/* string body */"')).not.toHaveCSS('color', commentColor);
+    await expect(token("'package // name'")).not.toHaveCSS('color', keywordColor);
+    await expect(token('1.25e-3')).not.toHaveCSS('color', await color('measurement'));
+  });
+
   test('Edit, restore and discard a local textual draft after a model change', async ({ page, context }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
