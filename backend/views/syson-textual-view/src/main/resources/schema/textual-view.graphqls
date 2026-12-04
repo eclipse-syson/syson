@@ -11,6 +11,7 @@ extend type EditingContext {
 type TextualViewContent {
   documentId: ID!
   revision: String
+  readOnly: Boolean!
   text: String!
   elementRanges: [TextualElementRange!]!
 }

@@ -100,11 +100,12 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
                 query readDocument($context: ID!, $view: ID!, $document: ID!) {
                   viewer { editingContext(editingContextId: $context) {
                     textualDocumentRevision(documentId: $document)
-                    textualViewContent(representationId: $view) { text revision documentId elementRanges { elementId start end } }
+                    textualViewContent(representationId: $view) { text revision readOnly documentId elementRanges { elementId start end } }
                   } }
                 }
                 """, Map.of("context", editingContextId, "view", representationId, "document", DOCUMENT_ID));
         String revision = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualDocumentRevision");
+        assertThat((boolean) JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.readOnly")).isFalse();
         assertThat(revision).isNotBlank().isEqualTo((String) JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.revision"));
         String text = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.text");
         assertThat(text).contains("PartDefinition", "AllocationDefinition");

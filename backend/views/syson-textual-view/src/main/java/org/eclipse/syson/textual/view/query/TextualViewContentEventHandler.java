@@ -25,6 +25,7 @@ import org.eclipse.sirius.components.core.api.IIdentityService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
+import org.eclipse.sirius.components.core.api.IReadOnlyObjectPredicate;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.metamodel.services.textual.SysONTextSerializer;
@@ -54,8 +55,11 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
 
     private final TextualDocumentRevisionService revisionService;
 
+    private final IReadOnlyObjectPredicate readOnlyObjectPredicate;
+
     public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService,
-            TextualDocumentRevisionService revisionService) {
+            TextualDocumentRevisionService revisionService, IReadOnlyObjectPredicate readOnlyObjectPredicate) {
+        this.readOnlyObjectPredicate = Objects.requireNonNull(readOnlyObjectPredicate);
         this.revisionService = Objects.requireNonNull(revisionService);
         this.identityService = Objects.requireNonNull(identityService);
         this.metadataSearchService = Objects.requireNonNull(metadataSearchService);
@@ -116,6 +120,6 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
                         ranges.add(new TextualViewContentPayload.ElementRange(this.identityService.getId(source), base + start, base + end))));
             }
         }
-        return new TextualViewContentPayload(request.id(), documentId, revision, text.toString(), ranges);
+        return new TextualViewContentPayload(request.id(), documentId, revision, this.readOnlyObjectPredicate.test(resource.get()), text.toString(), ranges);
     }
 }
