@@ -24,21 +24,29 @@ import org.eclipse.sirius.components.tables.descriptions.PaginatedData;
 import org.eclipse.sirius.components.view.table.TableDescription;
 import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.sysml.AttributeUsage;
+import org.eclipse.syson.sysml.EnumerationDefinition;
+import org.eclipse.syson.sysml.EnumerationUsage;
+import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureMembership;
+import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureTyping;
 import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.LiteralInteger;
+import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.ReferenceUsage;
+import org.eclipse.syson.sysml.Subclassification;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.Usage;
 import org.eclipse.syson.sysml.VariantMembership;
+import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
+import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinitionResult;
 import org.eclipse.syson.table.configurations.view.CTVTableDescriptionProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,6 +62,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 public class CTVQueryServicesTest {
 
+    private static final String ELECTRIC = "electric";
     private final CTVQueryServices service = new CTVQueryServices();
 
     /**
@@ -137,6 +146,7 @@ public class CTVQueryServicesTest {
     @ValueSource(booleans = { false, true })
     @DisplayName("GIVEN local fixed declarations, WHEN collecting rows on a usage or definition, THEN only configurable attributes are displayed")
     public void excludesLocalFixedDeclarations(boolean usageContext) {
+        // GIVEN fixed and configurable attributes declared directly and inside a nested part
         Type context;
         if (usageContext) {
             context = SysmlFactory.eINSTANCE.createPartUsage();
@@ -158,9 +168,13 @@ public class CTVQueryServicesTest {
         this.addValue(defaultAttribute, 1, true);
         this.addFeature(context, SysmlFactory.eINSTANCE.createReferenceUsage());
 
-        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
-                new ContextualFeatureChain(context, List.of(defaultAttribute)),
-                new ContextualFeatureChain(context, List.of(nestedPart, nestedConfigurable)));
+        // WHEN collecting the configurable rows
+        List<ContextualFeatureChain> chains = this.service.getConfigurableFeatureChains(context);
+
+        // THEN the nested attribute precedes the default attribute, following declaration order
+        assertThat(chains).containsExactly(
+                new ContextualFeatureChain(context, List.of(nestedPart, nestedConfigurable)),
+                new ContextualFeatureChain(context, List.of(defaultAttribute)));
     }
 
     /**
@@ -285,10 +299,17 @@ public class CTVQueryServicesTest {
         assertThat(this.service.getConfigurableFeatureChains(inheritingContext)).isEmpty();
     }
 
+    /**
+     * Collects an inherited short-named attribute, an inherited unnamed attribute and a local named attribute.
+     * Labels use fallback names while the rows retain their declaration order.
+     */
     @Test
-    @DisplayName("GIVEN short names and unnamed features, WHEN collecting rows, THEN labels and sorting use the same fallback names")
-    public void labelsAndSortsShortNamesAndUnnamedFeatures() {
+    @DisplayName("GIVEN short names and unnamed features, WHEN collecting rows, THEN fallback labels retain declaration order")
+    public void labelsShortNamesAndUnnamedFeaturesInDeclarationOrder() {
         // GIVEN an inherited short name, an unnamed attribute and a local named attribute
+        // part def Base { attribute <zebra>; attribute; }
+        // part context : Base { attribute alpha; }
+        // Base and context name the otherwise unnamed fixture types.
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
         AttributeUsage shortNamedAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         shortNamedAttribute.setDeclaredShortName("zebra");
@@ -305,8 +326,8 @@ public class CTVQueryServicesTest {
         List<String> labels = this.service.getConfigurableFeatureChains(context).stream()
                 .map(this.service::getFeatureChainLabel).toList();
 
-        // THEN fallback names participate in sorting without inheritance markers
-        assertThat(labels).containsExactly("^<unnamed>", "alpha", "^zebra");
+        // THEN fallback names label the rows without changing declaration order
+        assertThat(labels).containsExactly("^zebra", "^<unnamed>", "alpha");
     }
 
     /**
@@ -403,7 +424,7 @@ public class CTVQueryServicesTest {
     @Test
     @DisplayName("GIVEN a variation, WHEN changing variant selection, THEN selected attributes follow the selection while common attributes and local overrides remain visible")
     public void showsOnlySelectedVariantAttributesAndKeepsCommonAttributesVisibleOnce() {
-        // Define the variation and the shared inherited default (1), before creating either variant.
+        // GIVEN a variation and a shared inherited default (1), before creating either variant
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
         PartUsage variation = SysmlFactory.eINSTANCE.createPartUsage();
         variation.setIsVariation(true);
@@ -413,7 +434,6 @@ public class CTVQueryServicesTest {
         this.addFeature(abstractVariant, commonAttribute);
         this.addValue(commonAttribute, 1, true);
         this.addTyping(variation, abstractVariant);
-
         // Both variants inherit the same commonAttribute object and own distinct configurable attributes.
         PartUsage variant1 = this.addVariant(variation);
         this.addTyping(variant1, abstractVariant);
@@ -425,12 +445,10 @@ public class CTVQueryServicesTest {
         AttributeUsage attribute22 = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(variant2, attribute21);
         this.addFeature(variant2, attribute22);
-
         // Initially context inherits variation without a local redefinition or a selected variant.
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
         this.addTyping(context, definition);
-
-        // Only variation and variation.commonAttribute are visible; neither variant's own attributes may leak in.
+        // WHEN collecting paths without a selected variant, THEN only the variation and its common attribute are visible
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(variation)),
                 new ContextualFeatureChain(context, List.of(variation, commonAttribute)));
@@ -439,39 +457,39 @@ public class CTVQueryServicesTest {
         PartUsage localVariation = SysmlFactory.eINSTANCE.createPartUsage();
         this.addFeature(context, localVariation);
         this.addRedefinition(localVariation, variation);
-
-        // Select variant1 through :> so localVariation inherits its attributes. A FeatureValue reference does not
+        // WHEN selecting variant1 through :> so localVariation inherits its attributes. A FeatureValue reference does not
         // specialize localVariation and would leave attribute1 inaccessible to both traversal and redefinition.
         Subsetting selection = SysmlFactory.eINSTANCE.createSubsetting();
         localVariation.getOwnedRelationship().add(selection);
         selection.setSubsettingFeature(localVariation);
         selection.setSubsettedFeature(variant1);
 
-        // Regression checkpoint: the third path must end at the original attribute1, not an attribute of variant2.
+        // THEN the third path ends at the original attribute1, not an attribute of variant2.
         // The first segment is now localVariation, and the original commonAttribute must still occur exactly once.
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
                 new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation, attribute1)));
 
-        // Switch selection before creating any local attribute override: such an override would remain owned by
+        // WHEN switching selection before creating any local attribute override: such an override would remain owned by
         // localVariation and correctly stay visible even after changing the selected variant.
         selection.setSubsettedFeature(variant2);
+        // THEN the common attribute precedes variant2's attributes in declaration order
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
                 new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation, attribute21)),
                 new ContextualFeatureChain(context, List.of(localVariation, attribute22)));
 
-        // Remove the selection while keeping the local variation redefinition in the model.
-        // Variant-specific paths must disappear; localVariation and the original commonAttribute remain visible.
+        // WHEN removing the selection while keeping the local variation redefinition in the model
         localVariation.getOwnedRelationship().remove(selection);
+        // THEN variant-specific paths disappear and the variation and common attribute remain visible
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
                 new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)));
         assertThat(variation.getOwnedRelationship()).doesNotContain(selection);
 
-        // Reselect variant1, then redefine its emitted attribute1 path locally and assign a fixed value of 10.
+        // WHEN reselecting variant1, redefining its attribute1 path locally and assigning a fixed value of 10
         localVariation.getOwnedRelationship().add(selection);
         selection.setSubsettedFeature(variant1);
         AttributeUsage localAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
@@ -481,26 +499,29 @@ public class CTVQueryServicesTest {
         assertThat(localAttribute.getOwnedRedefinition()).singleElement()
                 .satisfies(redefinition -> assertThat(redefinition.getRedefinedFeature()).isSameAs(attribute1));
         this.addValue(localAttribute, 10, false);
+        // THEN the redefinition retains attribute1's position after the common attribute
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
-                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)),
-                new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)));
+                new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
+                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)));
 
-        // Switching variants changes inherited paths, but does not delete the explicit local attribute assigned 10.
+        // WHEN switching variants while retaining the explicit local attribute assigned 10
         selection.setSubsettedFeature(variant2);
+        // THEN variant2's inherited attributes precede the unrelated local declaration
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
-                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation, attribute21)),
-                new ContextualFeatureChain(context, List.of(localVariation, attribute22)));
+                new ContextualFeatureChain(context, List.of(localVariation, attribute22)),
+                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)));
 
-        // Deselection removes variant2's inherited attributes; the locally owned attribute and shared default remain.
+        // WHEN removing the variant selection again
         localVariation.getOwnedRelationship().remove(selection);
+        // THEN the shared inherited default precedes the remaining local declaration
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localVariation)),
-                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)),
-                new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)));
+                new ContextualFeatureChain(context, List.of(localVariation, commonAttribute)),
+                new ContextualFeatureChain(context, List.of(localVariation, localAttribute)));
     }
 
     /**
@@ -560,24 +581,21 @@ public class CTVQueryServicesTest {
     @Test
     @DisplayName("GIVEN a matching label beyond the first page, WHEN searching for it, THEN it is the only result")
     public void searchesDisplayedLabelsBeforePagination() {
-        // GIVEN ten local attributes followed by an inherited attribute labeled ^speed
-        // part def Base { attribute speed; }
-        // part context : Base {
+        // GIVEN ten inherited attributes followed by an inherited attribute labeled ^speed
+        // part def Base {
         //     attribute a01; attribute a02; attribute a03; attribute a04; attribute a05;
         //     attribute a06; attribute a07; attribute a08; attribute a09; attribute a10;
+        //     attribute speed;
         // }
+        // part context : Base;
         // Base and context are named here only to show the typing relationship.
         PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
-        AttributeUsage speed = SysmlFactory.eINSTANCE.createAttributeUsage();
-        speed.setDeclaredName("speed");
-        this.addFeature(base, speed);
+        for (String name : List.of("a01", "a02", "a03", "a04", "a05", "a06", "a07", "a08", "a09", "a10")) {
+            this.addAttribute(base, name);
+        }
+        AttributeUsage speed = this.addAttribute(base, "speed");
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
         this.addTyping(context, base);
-        for (String name : List.of("a01", "a02", "a03", "a04", "a05", "a06", "a07", "a08", "a09", "a10")) {
-            AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
-            attribute.setDeclaredName(name);
-            this.addFeature(context, attribute);
-        }
         TableDescription table = (TableDescription) new CTVTableDescriptionProvider().create(colorName -> null);
         String rowsExpression = table.getRowDescription().getSemanticCandidatesExpression();
         AQLInterpreter interpreter = new AQLInterpreter(List.of(), List.of(this.service), List.of(SysmlPackage.eINSTANCE));
@@ -599,9 +617,17 @@ public class CTVQueryServicesTest {
         assertThat(filteredPage.hasNextPage()).isFalse();
     }
 
+    /**
+     * Collects an inherited attribute named zebra and a local attribute named alpha.
+     * The inherited declaration precedes the local declaration regardless of their names.
+     */
     @Test
-    @DisplayName("GIVEN local and inherited attributes, WHEN collecting configurable chains, THEN paths are sorted by feature names without inheritance markers")
-    public void sortsFeatureChainsByNameWithoutInheritanceMarkers() {
+    @DisplayName("GIVEN local and inherited attributes, WHEN collecting configurable chains, THEN inherited declarations precede local declarations")
+    public void keepsDeclarationOrderRegardlessOfFeatureNames() {
+        // GIVEN an inherited zebra attribute followed by a local alpha attribute
+        // part def Base { attribute zebra; }
+        // part context : Base { attribute alpha; }
+        // Base and context name the otherwise unnamed fixture types.
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
         AttributeUsage inheritedAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
         inheritedAttribute.setDeclaredName("zebra");
@@ -612,9 +638,169 @@ public class CTVQueryServicesTest {
         localAttribute.setDeclaredName("alpha");
         this.addFeature(context, localAttribute);
 
-        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
-                new ContextualFeatureChain(context, List.of(localAttribute)),
-                new ContextualFeatureChain(context, List.of(inheritedAttribute)));
+        // WHEN collecting the configurable feature chains
+        List<ContextualFeatureChain> chains = this.service.getConfigurableFeatureChains(context);
+
+        // THEN inherited declarations precede local declarations even when alphabetical order differs
+        assertThat(chains).containsExactly(
+                new ContextualFeatureChain(context, List.of(inheritedAttribute)),
+                new ContextualFeatureChain(context, List.of(localAttribute)));
+    }
+
+    /**
+     * Redefines the middle attribute of an inherited sequence, optionally renaming it. The original slot is kept
+     * and unrelated local declarations follow the inherited rows in their declaration order.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "b", "renamed" })
+    @DisplayName("GIVEN three inherited attributes, WHEN redefining the middle attribute, THEN its row stays between its neighbors")
+    public void keepsPositionOfRedefinedAttribute(String localName) {
+        // GIVEN three inherited attributes and two local declarations
+        // part def Base { attribute a; attribute b; attribute c; }
+        // part occurrence : Base { attribute z; attribute d; }
+        // Base and occurrence name the otherwise anonymous contexts in the snippet.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addAttribute(base, "a");
+        AttributeUsage middle = this.addAttribute(base, "b");
+        this.addAttribute(base, "c");
+        PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(occurrence, base);
+        this.addAttribute(occurrence, "z");
+        this.addAttribute(occurrence, "d");
+        assertThat(this.getAllRows(occurrence)).extracting(this.service::getFeatureChainLabel).containsExactly("^a", "^b", "^c", "z", "d");
+
+        // WHEN configuring the middle attribute and giving the redefinition a declared name
+        FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(occurrence, List.of(middle));
+        assertThat(result.isSuccess()).isTrue();
+        result.chain().getLast().setDeclaredName(localName);
+        this.addValue(result.chain().getLast(), 42, false);
+
+        // THEN the local row takes its inherited position independently of its new label
+        assertThat(this.getAllRows(occurrence)).extracting(this.service::getFeatureChainLabel).containsExactly("^a", localName, "^c", "z", "d");
+    }
+
+    /**
+     * Redefines both segments of an inherited feature chain. The new parent branch and the configured leaf
+     * retain their positions among their respective siblings.
+     */
+    @Test
+    @DisplayName("GIVEN an inherited part with three attributes, WHEN configuring its middle attribute, THEN both segments keep their positions")
+    public void keepsPositionOfRedefinedNestedAttribute() {
+        // GIVEN a nested feature between two root attributes, with three attributes of its own
+        // part def Child { attribute x; attribute y; attribute z; }
+        // part def Base { attribute a; part child : Child; attribute b; }
+        // part occurrence : Base;
+        // Child, Base and occurrence name the otherwise anonymous contexts in the snippet.
+        PartDefinition childType = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addAttribute(childType, "x");
+        AttributeUsage middle = this.addAttribute(childType, "y");
+        this.addAttribute(childType, "z");
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addAttribute(base, "a");
+        PartUsage child = SysmlFactory.eINSTANCE.createPartUsage();
+        child.setDeclaredName("child");
+        this.addFeature(base, child);
+        this.addTyping(child, childType);
+        this.addAttribute(base, "b");
+        PartUsage occurrence = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(occurrence, base);
+        assertThat(this.getAllRows(occurrence)).extracting(this.service::getFeatureChainLabel)
+                .containsExactly("^a", "^child.^x", "^child.^y", "^child.^z", "^b");
+
+        // WHEN configuring the inherited chain, creating local redefinitions of the part and its middle attribute
+        FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(occurrence, List.of(child, middle));
+        assertThat(result.isSuccess()).isTrue();
+        this.addValue(result.chain().getLast(), 42, false);
+
+        // THEN the redefined branch and row stay in place as their inheritance markers change
+        assertThat(this.getAllRows(occurrence)).extracting(this.service::getFeatureChainLabel)
+                .containsExactly("^a", "child.^x", "child.y", "child.^z", "^b");
+    }
+
+    /**
+     * Redefines sources from both branches of a diamond in reverse order. The merged row appears once at
+     * its earliest source position, and the shared ancestor's row appears once.
+     */
+    @Test
+    @DisplayName("GIVEN two branches of a diamond, WHEN one feature redefines both sources, THEN it takes the earliest source position once")
+    public void usesEarliestSourcePositionInDiamond() {
+        // GIVEN a shared ancestor and two inherited branches with separate configurable attributes
+        // part def Base { attribute head; }
+        // part def Left :> Base { attribute left; attribute between; }
+        // part def Right :> Base { attribute right; attribute tail; }
+        // part def Derived :> Left, Right;
+        // Definition names identify the otherwise anonymous contexts in the snippet.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addAttribute(base, "head");
+        PartDefinition left = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(left, base);
+        AttributeUsage leftAttribute = this.addAttribute(left, "left");
+        this.addAttribute(left, "between");
+        PartDefinition right = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(right, base);
+        AttributeUsage rightAttribute = this.addAttribute(right, "right");
+        this.addAttribute(right, "tail");
+        PartDefinition derived = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(derived, left);
+        this.addSuperclass(derived, right);
+        assertThat(this.getAllRows(derived)).extracting(this.service::getFeatureChainLabel).containsExactly("^head", "^left", "^between", "^right", "^tail");
+
+        // WHEN one local attribute redefines both sources, listing the later source first
+        AttributeUsage merged = this.addAttribute(derived, "merged");
+        this.addRedefinition(merged, rightAttribute);
+        this.addRedefinition(merged, leftAttribute);
+
+        // THEN the merged row replaces the earlier source and the other rows retain their relative order
+        assertThat(this.getAllRows(derived)).extracting(this.service::getFeatureChainLabel).containsExactly("^head", "merged", "^between", "^tail");
+    }
+
+    /**
+     * Redefines the second of two attributes that both redefine a shared ancestor. The transitive redefinition
+     * keeps its position after the other branch even though effective memberships list the new local feature first.
+     */
+    @Test
+    @DisplayName("GIVEN two branches redefining the same attribute, WHEN configuring the second branch, THEN its row stays after the first")
+    public void preservesOrderAmongRedefinitionsOfTheSameSource() {
+        // GIVEN two inherited redefinitions of the same declaration
+        // part def Base { attribute shared; }
+        // part def Left :> Base { attribute left :>> shared; }
+        // part def Right :> Base { attribute right :>> shared; }
+        // part def Derived :> Left, Right;
+        // Definition names identify the otherwise anonymous contexts in the snippet.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage shared = this.addAttribute(base, "shared");
+        PartDefinition left = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(left, base);
+        this.addRedefinition(this.addAttribute(left, "left"), shared);
+        PartDefinition right = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(right, base);
+        AttributeUsage rightAttribute = this.addAttribute(right, "right");
+        this.addRedefinition(rightAttribute, shared);
+        PartDefinition derived = SysmlFactory.eINSTANCE.createPartDefinition();
+        this.addSuperclass(derived, left);
+        this.addSuperclass(derived, right);
+        assertThat(this.getAllRows(derived)).extracting(this.service::getFeatureChainLabel).containsExactly("^left", "^right");
+
+        // WHEN introducing a local redefinition of the second inherited attribute
+        AttributeUsage configured = this.addAttribute(derived, "configured");
+        this.addRedefinition(configured, rightAttribute);
+
+        // THEN the transitive redefinition remains after the other inherited redefinition
+        assertThat(this.getAllRows(derived)).extracting(this.service::getFeatureChainLabel).containsExactly("^left", "configured");
+    }
+
+    private AttributeUsage addAttribute(Type owner, String name) {
+        AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
+        attribute.setDeclaredName(name);
+        this.addFeature(owner, attribute);
+        return attribute;
+    }
+
+    private void addSuperclass(PartDefinition specific, PartDefinition general) {
+        Subclassification inheritance = SysmlFactory.eINSTANCE.createSubclassification();
+        specific.getOwnedRelationship().add(inheritance);
+        inheritance.setSubclassifier(specific);
+        inheritance.setSuperclassifier(general);
     }
 
     private void addFeature(Type owner, Feature feature) {
@@ -640,17 +826,456 @@ public class CTVQueryServicesTest {
     private void addValue(Feature feature, int value, boolean isDefault) {
         LiteralInteger expression = SysmlFactory.eINSTANCE.createLiteralInteger();
         expression.setValue(value);
+        this.addValue(feature, expression, isDefault);
+    }
+
+    private void addValue(Feature feature, Expression expression, boolean isDefault) {
         FeatureValue featureValue = SysmlFactory.eINSTANCE.createFeatureValue();
         feature.getOwnedRelationship().add(featureValue);
         featureValue.setIsDefault(isDefault);
         featureValue.getOwnedRelatedElement().add(expression);
     }
 
-    private PartUsage addVariant(PartUsage variation) {
+    private EnumerationUsage addEnumerationValue(EnumerationDefinition enumeration, String name) {
+        EnumerationUsage value = SysmlFactory.eINSTANCE.createEnumerationUsage();
+        value.setDeclaredName(name);
+        VariantMembership membership = SysmlFactory.eINSTANCE.createVariantMembership();
+        enumeration.getOwnedRelationship().add(membership);
+        membership.getOwnedRelatedElement().add(value);
+        return value;
+    }
+
+    private FeatureReferenceExpression referenceTo(Feature feature) {
+        FeatureReferenceExpression expression = SysmlFactory.eINSTANCE.createFeatureReferenceExpression();
+        Membership membership = SysmlFactory.eINSTANCE.createMembership();
+        membership.setMemberElement(feature);
+        expression.getOwnedRelationship().add(membership);
+        return expression;
+    }
+
+    private PartUsage addVariant(Type variation) {
         PartUsage variant = SysmlFactory.eINSTANCE.createPartUsage();
         VariantMembership membership = SysmlFactory.eINSTANCE.createVariantMembership();
         variation.getOwnedRelationship().add(membership);
         membership.getOwnedRelatedElement().add(variant);
         return variant;
     }
+
+    private List<ContextualFeatureChain> getAllRows(Type type) {
+        PaginatedData page = this.service.getPaginatedConfigurableFeatureChains(type, "", null, "NEXT", 100);
+        assertThat(page.hasNextPage()).as("All fixture rows fit on the first page").isFalse();
+        return page.rows().stream().map(ContextualFeatureChain.class::cast).toList();
+    }
+
+    /**
+     * Reads a local enumeration override and its inherited default. Both cells use the literal name, and the
+     * editable SysML still uses a qualified reference.
+     */
+    @Test
+    @DisplayName("GIVEN an enumeration override and default, WHEN formatting table cells, THEN both values use the unqualified literal names")
+    public void displaysUnqualifiedEnumerationValues() {
+        // GIVEN a pump occurrence with a local enumeration value and an inherited default
+        // enum def ControlMode { enum manual; enum automatic; }
+        // part def Pump { attribute controlMode : ControlMode default = ControlMode::manual; }
+        // part pump : Pump { :>> controlMode = ControlMode::automatic; }
+        EnumerationDefinition controlMode = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        controlMode.setDeclaredName("ControlMode");
+        EnumerationUsage manual = this.addEnumerationValue(controlMode, "manual");
+        EnumerationUsage automatic = this.addEnumerationValue(controlMode, "automatic");
+        PartDefinition pumpDefinition = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage mode = SysmlFactory.eINSTANCE.createAttributeUsage();
+        mode.setDeclaredName("controlMode");
+        this.addFeature(pumpDefinition, mode);
+        this.addTyping(mode, controlMode);
+        this.addValue(mode, this.referenceTo(manual), true);
+        PartUsage pump = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(pump, pumpDefinition);
+        ReferenceUsage localMode = SysmlFactory.eINSTANCE.createReferenceUsage();
+        this.addFeature(pump, localMode);
+        this.addRedefinition(localMode, mode);
+        this.addValue(localMode, this.referenceTo(automatic), false);
+        ContextualFeatureChain row = new ContextualFeatureChain(pump, List.of(localMode));
+
+        // WHEN formatting the cell labels and reading the editable SysML
+        String localLabel = this.service.getLocalFeatureChainValueLabel(row);
+        String inheritedLabel = this.service.getInheritedFeatureChainValue(row);
+        String editableValue = this.service.getLocalFeatureChainValue(row);
+
+        // THEN the cells display short labels and the editable value retains the qualified reference
+        assertThat(localLabel).isEqualTo("automatic");
+        assertThat(inheritedLabel).isEqualTo("manual");
+        assertThat(editableValue).endsWith("ControlMode::automatic");
+    }
+
+    /**
+     * Reads a variant selected through a shorthand redefinition from the selecting occurrence and from an
+     * inheriting occurrence. The selection appears in the column corresponding to each context.
+     */
+    @Test
+    @DisplayName("GIVEN a selected variant, WHEN reading its local and inherited rows, THEN the selection appears in the corresponding column")
+    public void displaysVariantSelectionInItsContext() {
+        // GIVEN a shorthand variant selection inherited by another occurrence
+        // part def Base { variation part drive { variant part electric; } }
+        // part selected : Base { :>> drive :> Base::drive::electric; }
+        // part inherited :> selected;
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        PartUsage drive = SysmlFactory.eINSTANCE.createPartUsage();
+        drive.setDeclaredName("drive");
+        drive.setIsVariation(true);
+        this.addFeature(base, drive);
+        PartUsage electric = this.addVariant(drive);
+        electric.setDeclaredName(ELECTRIC);
+        PartUsage selected = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(selected, base);
+        ReferenceUsage localDrive = SysmlFactory.eINSTANCE.createReferenceUsage();
+        this.addFeature(selected, localDrive);
+        this.addRedefinition(localDrive, drive);
+        Subsetting selection = SysmlFactory.eINSTANCE.createSubsetting();
+        localDrive.getOwnedRelationship().add(selection);
+        selection.setSubsettingFeature(localDrive);
+        selection.setSubsettedFeature(electric);
+        PartUsage inherited = SysmlFactory.eINSTANCE.createPartUsage();
+        Subsetting inheritance = SysmlFactory.eINSTANCE.createSubsetting();
+        inherited.getOwnedRelationship().add(inheritance);
+        inheritance.setSubsettingFeature(inherited);
+        inheritance.setSubsettedFeature(selected);
+
+        // WHEN collecting the configuration rows for both occurrences
+        List<ContextualFeatureChain> localRows = this.getAllRows(selected);
+        List<ContextualFeatureChain> inheritedRows = this.getAllRows(inherited);
+
+        // THEN the same selection appears as local for one occurrence and inherited for the other
+        assertThat(localRows).singleElement().satisfies(row -> {
+            assertThat(this.service.getLocalFeatureChainValueLabel(row)).isEqualTo(ELECTRIC);
+            assertThat(this.service.getInheritedFeatureChainValue(row)).isEmpty();
+        });
+        assertThat(inheritedRows).singleElement().satisfies(row -> {
+            assertThat(this.service.getLocalFeatureChainValueLabel(row)).isEmpty();
+            assertThat(this.service.getInheritedFeatureChainValue(row)).isEqualTo(ELECTRIC);
+        });
+    }
+
+    /**
+     * Selects a variant declared in the typing definition of a redefined variation. The selecting occurrence displays
+     * the variant as a local value, and an inheriting occurrence displays the same variant as an inherited value.
+     */
+    @Test
+    @DisplayName("GIVEN a variant declared in a typing definition, WHEN reading a selection locally and through inheritance, THEN both columns display the variant")
+    public void displaysVariantFromTypingDefinition() {
+        // GIVEN a variation typed by a definition owning the selected variant
+        // variation part def DriveChoices { variant part electric; }
+        // part def Base { variation part drive : DriveChoices; }
+        // part selected : Base { :>> drive :> DriveChoices::electric; }
+        // part inherited :> selected;
+        // Base, selected and inherited identify the otherwise unnamed Java fixture elements.
+        PartDefinition driveChoices = SysmlFactory.eINSTANCE.createPartDefinition();
+        driveChoices.setDeclaredName("DriveChoices");
+        driveChoices.setIsVariation(true);
+        PartUsage electric = this.addVariant(driveChoices);
+        electric.setDeclaredName(ELECTRIC);
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        PartUsage drive = SysmlFactory.eINSTANCE.createPartUsage();
+        drive.setDeclaredName("drive");
+        drive.setIsVariation(true);
+        this.addFeature(base, drive);
+        this.addTyping(drive, driveChoices);
+        PartUsage selected = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(selected, base);
+        ReferenceUsage localDrive = SysmlFactory.eINSTANCE.createReferenceUsage();
+        this.addFeature(selected, localDrive);
+        this.addRedefinition(localDrive, drive);
+        Subsetting selection = SysmlFactory.eINSTANCE.createSubsetting();
+        localDrive.getOwnedRelationship().add(selection);
+        selection.setSubsettingFeature(localDrive);
+        selection.setSubsettedFeature(electric);
+        PartUsage inherited = SysmlFactory.eINSTANCE.createPartUsage();
+        Subsetting inheritance = SysmlFactory.eINSTANCE.createSubsetting();
+        inherited.getOwnedRelationship().add(inheritance);
+        inheritance.setSubsettingFeature(inherited);
+        inheritance.setSubsettedFeature(selected);
+
+        // WHEN collecting rows for the selecting occurrence and the inheriting occurrence
+        List<ContextualFeatureChain> localRows = this.getAllRows(selected);
+        List<ContextualFeatureChain> inheritedRows = this.getAllRows(inherited);
+
+        // THEN the variant from the typing definition appears only in the column corresponding to each context
+        assertThat(localRows).singleElement().satisfies(row -> {
+            assertThat(this.service.getLocalFeatureChainValueLabel(row)).isEqualTo(ELECTRIC);
+            assertThat(this.service.getInheritedFeatureChainValue(row)).isEmpty();
+        });
+        assertThat(inheritedRows).singleElement().satisfies(row -> {
+            assertThat(this.service.getLocalFeatureChainValueLabel(row)).isEmpty();
+            assertThat(this.service.getInheritedFeatureChainValue(row)).isEqualTo(ELECTRIC);
+        });
+    }
+
+    /**
+     * Reads a locally redefined attribute and its inherited defaults with and without the variation flag. Expressions
+     * are displayed for an ordinary attribute, but never replace a missing variant selection for a variation.
+     *
+     * @param variation
+     *            whether the original attribute is a variation without a selected variant
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisplayName("GIVEN expressions on an attribute or an unselected variation, WHEN formatting local and inherited values, THEN only the ordinary attribute displays expressions")
+    public void separatesVariantSelectionsFromExpressions(boolean variation) {
+        // GIVEN a default expression and a local default override, without any variant selection
+        // part def Base { attribute choice default = 1; }
+        // part context : Base { :>> choice default = 2; }
+        // part inherited :> context;
+        // The variation case adds 'variation' before 'attribute choice' in Base.
+        // Expressions are deliberately retained to verify that they cannot replace a missing variant selection.
+        // The SysML names identify the otherwise unnamed Java fixture elements.
+        PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage choice = SysmlFactory.eINSTANCE.createAttributeUsage();
+        choice.setIsVariation(variation);
+        this.addFeature(base, choice);
+        this.addValue(choice, 1, true);
+        PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(context, base);
+        ReferenceUsage localChoice = SysmlFactory.eINSTANCE.createReferenceUsage();
+        this.addFeature(context, localChoice);
+        this.addRedefinition(localChoice, choice);
+        this.addValue(localChoice, 2, true);
+        PartUsage inherited = SysmlFactory.eINSTANCE.createPartUsage();
+        Subsetting inheritance = SysmlFactory.eINSTANCE.createSubsetting();
+        inherited.getOwnedRelationship().add(inheritance);
+        inheritance.setSubsettingFeature(inherited);
+        inheritance.setSubsettedFeature(context);
+        ContextualFeatureChain localRow = new ContextualFeatureChain(context, List.of(localChoice));
+        ContextualFeatureChain inheritedRow = new ContextualFeatureChain(inherited, List.of(localChoice));
+
+        // WHEN formatting both columns from the owning context and the inheriting context
+        List<String> labels = List.of(this.service.getLocalFeatureChainValueLabel(localRow),
+                this.service.getInheritedFeatureChainValue(localRow),
+                this.service.getLocalFeatureChainValueLabel(inheritedRow),
+                this.service.getInheritedFeatureChainValue(inheritedRow));
+
+        // THEN variations display no selection while ordinary attributes retain their local and inherited expressions
+        if (variation) {
+            assertThat(labels).containsExactly("", "", "", "");
+        } else {
+            assertThat(labels).containsExactly("2 (default)", "1", "", "2");
+        }
+    }
+
+    /**
+     * Reads the default for a diamond-shaped redefinition in both relationship orders and then adds a competing
+     * default. The inherited column reports the most specific defaults in a stable order.
+     */
+    @Test
+    @DisplayName("GIVEN a diamond of redefinitions, WHEN reading inherited defaults, THEN the most specific default wins regardless of relationship order")
+    public void resolvesMostSpecificInheritedDefault() {
+        // GIVEN a shared default and a more specific default on only one branch
+        // part def Base { attribute speed default = 1; }
+        // part def Left :> Base { attribute left :>> speed; }
+        // part def Right :> Base { attribute right :>> speed default = 2; }
+        // part def Derived :> Left, Right { attribute speed :>> Left::left, Right::right; }
+        AttributeUsage baseSpeed = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addValue(baseSpeed, 1, true);
+        AttributeUsage left = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addRedefinition(left, baseSpeed);
+        AttributeUsage right = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addRedefinition(right, baseSpeed);
+        this.addValue(right, 2, true);
+        PartDefinition derived = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage speed = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(derived, speed);
+        this.addRedefinition(speed, left);
+        this.addRedefinition(speed, right);
+        ContextualFeatureChain row = new ContextualFeatureChain(derived, List.of(speed));
+
+        // WHEN reading the inherited value with the left redefinition first
+        String leftFirst = this.service.getInheritedFeatureChainValue(row);
+        // THEN the default on the right branch takes precedence over the shared one
+        assertThat(leftFirst).isEqualTo("2");
+
+        // WHEN reversing the order of the redefinitions
+        speed.getOwnedRelationship().move(0, speed.getOwnedRelationship().getLast());
+        // THEN the same default is displayed
+        assertThat(this.service.getInheritedFeatureChainValue(row)).isEqualTo("2");
+
+        // WHEN the left branch also defines its own default
+        this.addValue(left, 3, true);
+        // THEN both equally specific defaults are displayed
+        assertThat(this.service.getInheritedFeatureChainValue(row)).isEqualTo("2, 3");
+
+        // WHEN restoring the original redefinition order
+        speed.getOwnedRelationship().move(0, speed.getOwnedRelationship().getLast());
+        // THEN the displayed defaults keep their order and exclude the shared default
+        assertThat(this.service.getInheritedFeatureChainValue(row)).isEqualTo("2, 3");
+    }
+
+    /**
+     * Builds a redefinition diamond with an inherited fixed value and optionally an independent default. Evaluating
+     * configurability and collecting inherited rows in both relationship orders must exclude the fixed attribute.
+     *
+     * @param competingDefault
+     *            whether the left branch also provides its own default
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @DisplayName("GIVEN a redefinition diamond with a fixed value, WHEN reversing its relationships, THEN the inherited attribute remains excluded")
+    public void excludesInheritedFixedValueInRedefinitionDiamond(boolean competingDefault) {
+        // GIVEN a fixed value on the right branch and optionally a competing default on the left branch
+        // part def Base { attribute speed default = 1; }
+        // part def Left :> Base { attribute left :>> speed; } // With default = 3 when competingDefault is true.
+        // part def Right :> Base { attribute right :>> speed = 2; }
+        // part def Derived :> Left, Right { attribute speed :>> Left::left, Right::right; }
+        // part context : Derived;
+        // Definition and usage names describe the roles of the unnamed Java fixture elements.
+        AttributeUsage baseSpeed = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addValue(baseSpeed, 1, true);
+        AttributeUsage left = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addRedefinition(left, baseSpeed);
+        if (competingDefault) {
+            this.addValue(left, 3, true);
+        }
+        AttributeUsage right = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addRedefinition(right, baseSpeed);
+        this.addValue(right, 2, false);
+        PartDefinition derived = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage speed = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(derived, speed);
+        this.addRedefinition(speed, left);
+        this.addRedefinition(speed, right);
+        PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addTyping(context, derived);
+
+        // WHEN evaluating configurability and collecting rows with the left branch first
+        boolean leftFirstConfigurable = this.service.isConfigurableFeature(speed);
+        List<ContextualFeatureChain> leftFirstRows = this.getAllRows(context);
+
+        // THEN the fixed value prevents configuration even if a default is encountered first
+        assertThat(leftFirstConfigurable).isFalse();
+        assertThat(leftFirstRows).isEmpty();
+
+        // WHEN reversing the relationships before evaluating configurability and collecting rows again
+        speed.getOwnedRelationship().move(0, speed.getOwnedRelationship().getLast());
+        boolean rightFirstConfigurable = this.service.isConfigurableFeature(speed);
+        List<ContextualFeatureChain> rightFirstRows = this.getAllRows(context);
+
+        // THEN the attribute remains non-configurable and absent from the inherited rows
+        assertThat(rightFirstConfigurable).isFalse();
+        assertThat(rightFirstRows).isEmpty();
+    }
+
+    /**
+     * Verifies that an inherited default remains distinct from a local value throughout configuration. The inherited
+     * value stays 100 before and after local redefinition; the local value is initially empty, then becomes 200.
+     * The configured attribute must remain visible even though its local value is not a default.
+     *
+     * <pre>
+     * part def Definition {
+     *     attribute attribute default = 100;
+     * }
+     * part context : Definition;
+     * </pre>
+     *
+     * The text describes the initial structure. Subsequent Java mutations redefine attribute locally in context,
+     * then assign a fixed value of 200 to the local attribute.
+     */
+    @Test
+    @DisplayName("GIVEN an inherited attribute default, WHEN setting a fixed local override, THEN both values are reported separately and the row remains visible")
+    public void separatesInheritedDefaultsFromLocalOverrides() {
+        // Start with an inherited default and no local configuration in context.
+        PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
+        AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(definition, attribute);
+        this.addValue(attribute, 100, true);
+        PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        FeatureTyping typing = SysmlFactory.eINSTANCE.createFeatureTyping();
+        context.getOwnedRelationship().add(typing);
+        typing.setType(definition);
+        typing.setTypedFeature(context);
+        var inheritedPath = new ContextualFeatureChain(context, List.of(attribute));
+
+        // An inherited declaration contributes only to the inherited-value column.
+        assertThat(this.service.getInheritedFeatureChainValue(inheritedPath)).isEqualTo("100");
+        assertThat(this.service.getLocalFeatureChainValue(inheritedPath)).isEmpty();
+
+        // Redefining the attribute alone must not copy its inherited expression into the local-value column.
+        FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(context, List.of(attribute));
+        assertThat(result.isSuccess()).isTrue();
+        var localPath = new ContextualFeatureChain(context, result.chain());
+        assertThat(this.service.getInheritedFeatureChainValue(localPath)).isEqualTo("100");
+        assertThat(this.service.getLocalFeatureChainValue(localPath)).isEmpty();
+
+        // A fixed local override changes the local value without hiding the path or replacing the inherited default.
+        this.addValue(result.chain().getLast(), 200, false);
+        assertThat(this.service.getInheritedFeatureChainValue(localPath)).isEqualTo("100");
+        assertThat(this.service.getLocalFeatureChainValue(localPath)).isEqualTo("200");
+        assertThat(this.getAllRows(context)).contains(localPath);
+    }
+
+    /**
+     * Verifies that the same default-valued feature is classified differently depending on its accessing context.
+     * Accessing parent.specialized through an external context yields an inherited value of 150 and no local value.
+     * Accessing specialized directly from parent yields a local value of 150 and the original inherited default of 100.
+     *
+     * <pre>
+     * attribute original default = 100;
+     * part parent {
+     *     attribute specialized :>> original default = 150;
+     * }
+     * part context;
+     * </pre>
+     *
+     * The Java fixture supplies the external path explicitly without connecting context to parent through typing or
+     * containment. This isolates value classification from feature-chain discovery.
+     */
+    @Test
+    @DisplayName("GIVEN a redefined attribute with its own default, WHEN reading it from two contexts, THEN the owning context sees that default as local and the external context sees it as inherited")
+    public void distinguishesADefaultRedefinedElsewhereFromALocalExpression() {
+        // Give the redefining feature its own default (150), distinct from the original default (100).
+        AttributeUsage original = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addValue(original, 100, true);
+        AttributeUsage specialized = SysmlFactory.eINSTANCE.createAttributeUsage();
+        Redefinition redefinition = SysmlFactory.eINSTANCE.createRedefinition();
+        specialized.getOwnedRelationship().add(redefinition);
+        redefinition.setRedefiningFeature(specialized);
+        redefinition.setRedefinedFeature(original);
+        this.addValue(specialized, 150, true);
+        PartUsage parent = SysmlFactory.eINSTANCE.createPartUsage();
+        this.addFeature(parent, specialized);
+        PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        var inheritedPath = new ContextualFeatureChain(context, List.of(parent, specialized));
+
+        // From outside parent, specialized's expression is inherited rather than locally configured.
+        assertThat(this.service.getInheritedFeatureChainValue(inheritedPath)).isEqualTo("150");
+        assertThat(this.service.getLocalFeatureChainValue(inheritedPath)).isEmpty();
+
+        // From parent itself, the same expression is local and original supplies the inherited default.
+        var localPath = new ContextualFeatureChain(parent, List.of(specialized));
+        assertThat(this.service.getInheritedFeatureChainValue(localPath)).isEqualTo("100");
+        assertThat(this.service.getLocalFeatureChainValue(localPath)).isEqualTo("150");
+    }
+
+    /**
+     * Verifies that a locally owned attribute with a fixed value is excluded when it has no inherited
+     * default. Its local value remains accessible but does not make the declaration configurable.
+     *
+     * <pre>
+     * part context {
+     *     attribute attribute = 200;
+     * }
+     * </pre>
+     */
+    @Test
+    @DisplayName("GIVEN a locally declared attribute with a fixed value, WHEN reading its values and collecting rows, THEN the local value is available and the attribute is excluded from the table")
+    public void excludesLocallyAssignedAttributesWithoutARedefinition() {
+        // Own the fixed-valued attribute directly, with no typing or redefinition supplying an inherited default.
+        PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
+        this.addFeature(context, attribute);
+        this.addValue(attribute, 200, false);
+        var path = new ContextualFeatureChain(context, List.of(attribute));
+
+        // A fixed local declaration without a redefinition is excluded from configurable paths.
+        assertThat(this.service.getInheritedFeatureChainValue(path)).isEmpty();
+        assertThat(this.service.getLocalFeatureChainValue(path)).isEqualTo("200");
+        assertThat(this.getAllRows(context)).doesNotContain(path);
+    }
+
 }
