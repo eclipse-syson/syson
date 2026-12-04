@@ -90,6 +90,23 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
     }
 
     @Test
+    @DisplayName("Report malformed syntax and unresolved draft references")
+    public void validateDraft() {
+        assertThat(this.diagnostics("package P { part def T; part x : T; }")).isEmpty();
+        assertThat(this.diagnostics("package P {")).isNotEmpty();
+        assertThat(this.diagnostics("package P { part x : MissingType; }")).anyMatch(message -> message.contains("MissingType"));
+    }
+
+    private List<String> diagnostics(String text) {
+        var result = this.graphQLRequestor.execute("""
+                query validate($context: ID!, $document: ID!, $text: String!) {
+                  viewer { editingContext(editingContextId: $context) { textualDraftDiagnostics(documentId: $document, text: $text) } }
+                }
+                """, Map.of("context", GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID, "document", DOCUMENT_ID, "text", text));
+        return JsonPath.read(result.data(), "$.data.viewer.editingContext.textualDraftDiagnostics");
+    }
+
+    @Test
     @DisplayName("A textual view opened on a document includes its declarations")
     public void readDocument() {
         String editingContextId = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;

@@ -4,6 +4,7 @@ type TextualViewDescription implements RepresentationDescription {
 }
 
 extend type EditingContext {
+  textualDraftDiagnostics(documentId: ID!, text: String!): [String!]
   textualDocumentRevision(documentId: ID!): String
   textualViewContent(representationId: ID!): TextualViewContent
 }

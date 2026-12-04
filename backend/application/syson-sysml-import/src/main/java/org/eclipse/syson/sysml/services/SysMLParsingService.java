@@ -82,6 +82,16 @@ public class SysMLParsingService {
      * @return the converted content and diagnostics
      */
     public SysMLParsingResult parseAndLink(ResourceSet context, Element parent, InputStream input) {
+        return this.parseAndLink(context.getResources(), parent, input);
+    }
+
+    /** Validates replacement text against the other documents and libraries in its editing context. */
+    public SysMLParsingResult parseDocumentDraft(Resource document, InputStream input) {
+        var context = document.getResourceSet().getResources().stream().filter(resource -> resource != document).toList();
+        return this.parseAndLink(context, null, input);
+    }
+
+    private SysMLParsingResult parseAndLink(List<Resource> context, Element parent, InputStream input) {
         List<Message> messages = new ArrayList<>();
         Map<Namespace, Set<Namespace>> importsToAdd = new LinkedHashMap<>();
         Namespace result = null;
@@ -134,14 +144,14 @@ public class SysMLParsingService {
      * @param importsToAdd the imports to commit to original namespaces if the caller accepts the result
      * @return a detached SysON namespace containing the imported content
      */
-    private Namespace linkAndConvert(ResourceSet context, Element parent, org.omg.sysml.lang.sysml.Namespace root,
+    private Namespace linkAndConvert(List<Resource> context, Element parent, org.omg.sysml.lang.sysml.Namespace root,
             ISysMLParseResult<?> parsed, List<Message> messages, Map<Namespace, Set<Namespace>> importsToAdd) {
         ResourceSet workspace = new ResourceSetImpl();
         workspace.getPackageRegistry().put(SysMLPackage.eNS_URI, SysMLPackage.eINSTANCE);
         ImplicitSpecializationServices.install(workspace, new ImplicitSpecializationService());
         var forward = new ContextCopier();
         // shortcut: copies the complete context per operation; add snapshot caching only if profiling justifies its invalidation complexity.
-        for (Resource resource : List.copyOf(context.getResources())) {
+        for (Resource resource : List.copyOf(context)) {
             Resource copy = new XMIResourceImpl(resource.getURI());
             workspace.getResources().add(copy);
             resource.getContents().stream().filter(Element.class::isInstance).forEach(original -> copy.getContents().add(forward.copy(original)));
