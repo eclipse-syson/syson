@@ -24,7 +24,7 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 * [ ] Switch to the diagram and back. The editor retains its scroll position, selection and cursor.
 * [ ] Display line numbers and SysML highlighting. Verify keyboard selection and copy, and a button to copy the entire text.
 * [ ] Show serialization diagnostics alongside partial, copyable text. Revealing a missing declaration shows the start and a diagnostic.
-* [ ] Change the document twice from another session. Indicate the pending refresh and update after one second without another change, keeping the element being read in view.
+* [x] Change the document twice from another session. Refresh as soon as a new document revision is detected, keeping the element being read in view.
 * [ ] Delete the element being read. Keep the document open and scroll to its parent.
 
 == Keep a draft

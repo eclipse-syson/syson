@@ -18,6 +18,8 @@ export interface TextualElementRange {
 }
 
 export interface TextualViewEditorProps {
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   elementRanges: TextualElementRange[];
   documentId: string;
   text: string;

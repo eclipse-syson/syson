@@ -36,6 +36,7 @@ const getTextualViewContent = gql`
       editingContext(editingContextId: $editingContextId) {
         textualViewContent(representationId: $representationId) {
           documentId
+          revision
           text
           elementRanges {
             elementId
@@ -48,11 +49,22 @@ const getTextualViewContent = gql`
   }
 `;
 
+const getTextualDocumentRevision = gql`
+  query getTextualDocumentRevision($editingContextId: ID!, $documentId: ID!) {
+    viewer {
+      editingContext(editingContextId: $editingContextId) {
+        textualDocumentRevision(documentId: $documentId)
+      }
+    }
+  }
+`;
+
 interface TextualViewContentData {
   viewer: {
     editingContext: {
       textualViewContent: {
         documentId: string;
+        revision: string | null;
         text: string;
         elementRanges: TextualElementRange[];
       } | null;
@@ -65,11 +77,31 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     { editingContextId, representationId }: RepresentationComponentProps,
     ref: ForwardedRef<WorkbenchMainRepresentationHandle>
   ): JSX.Element => {
-    const { data, loading, error } = useQuery<TextualViewContentData>(getTextualViewContent, {
+    const [dirty, setDirty] = useState(false);
+    const { data, loading, error, refetch } = useQuery<TextualViewContentData>(getTextualViewContent, {
       variables: { editingContextId, representationId },
       fetchPolicy: 'network-only',
     });
     const content = data?.viewer.editingContext?.textualViewContent;
+    const { data: revisions, error: revisionError } = useQuery<{
+      viewer: { editingContext: { textualDocumentRevision: string | null } | null };
+    }>(getTextualDocumentRevision, {
+      variables: { editingContextId, documentId: content?.documentId },
+      skip: !content,
+      pollInterval: 1000,
+      fetchPolicy: 'no-cache',
+    });
+    const revision = revisions?.viewer.editingContext?.textualDocumentRevision;
+    const pendingRefresh = !!content && revision !== undefined && content.revision !== revision;
+    useEffect(() => {
+      if (dirty || !pendingRefresh) {
+        return;
+      }
+
+      void refetch().catch(() => {
+        /* The query exposes the error to the editor. */
+      });
+    }, [dirty, pendingRefresh, revision, refetch]);
     const { selection, setSelection } = useSelection();
     const [reveal, setReveal] = useState<{ offset: number; missing: boolean } | null>(null);
     useEffect(() => {
@@ -95,25 +127,37 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       [representationId]
     );
 
-    if (loading) {
+    if (loading && !content) {
       return <RepresentationLoadingIndicator />;
     }
     if (error || !content) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
     }
     return (
-      <Box sx={{ height: '100%', minHeight: 0 }}>
+      <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        {pendingRefresh && (
+          <Alert severity="info" role="status">
+            {dirty
+              ? 'Model changed. Your local edits are preserved.'
+              : 'Model changed. Refreshing the text.'}
+          </Alert>
+        )}
+        {revisionError && <Alert severity="warning">Unable to check for model changes.</Alert>}
         {reveal?.missing && (
           <Alert severity="warning">The declaration could not be located in the generated text.</Alert>
         )}
-        <Suspense fallback={<RepresentationLoadingIndicator />}>
-          <TextualViewEditor
-            text={content.text}
-            reveal={reveal}
-            elementRanges={content.elementRanges}
-            documentId={content.documentId}
-          />
-        </Suspense>
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <Suspense fallback={<RepresentationLoadingIndicator />}>
+            <TextualViewEditor
+              dirty={dirty}
+              onDirtyChange={setDirty}
+              text={content.text}
+              reveal={reveal}
+              elementRanges={content.elementRanges}
+              documentId={content.documentId}
+            />
+          </Suspense>
+        </Box>
       </Box>
     );
   }

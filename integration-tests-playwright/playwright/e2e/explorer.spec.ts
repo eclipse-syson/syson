@@ -90,6 +90,43 @@ test.describe('explorer', () => {
     await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
   });
 
+  test('Refresh the open textual editor after a rename in Details', async ({ page, browser }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const lines = page.locator('.monaco-editor .view-lines');
+    await expect(lines).toContainText('package Package1');
+    const name = page.getByTestId('input-Declared Name');
+    await expect(name).toHaveValue('Package1');
+    await name.fill('RenamedLocally');
+    await name.press('Tab');
+    await expect(lines).toContainText('package RenamedLocally', { timeout: 10000 });
+
+    const viewLine = lines.locator('.view-line').filter({ hasText: 'view1' }).first();
+    await viewLine.click();
+    const activeLine = page.locator('.monaco-editor .active-line-number');
+    const lineNumber = await activeLine.innerText();
+    const other = await browser.newPage();
+    try {
+      await other.goto(page.url());
+      const otherExplorer = new PlaywrightExplorer(other);
+      await otherExplorer.expand('SysMLv2.sysml');
+      await otherExplorer.select('RenamedLocally');
+      const otherName = other.getByTestId('input-Declared Name');
+      await otherName.fill('RenamedRemotely');
+      await otherName.press('Tab');
+      await expect(lines).toContainText('package RenamedRemotely', { timeout: 10000 });
+      await expect(lines).not.toContainText('RenamedLocally');
+      await expect(activeLine).toHaveText(lineNumber);
+      await page.getByTestId('explorer-reveal-selection-button').click();
+      await expect(explorer.explorerLocator.locator('[data-treeitemlabel="view1 [GeneralView]"]')).toHaveAttribute('data-testid', 'selected');
+    } finally {
+      await other.close();
+    }
+  });
+
   test('Reveal the declaration under the caret when two elements have the same name', async ({ page }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
