@@ -11,7 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { gql, useQuery } from '@apollo/client';
+import { gql, useMutation, useQuery } from '@apollo/client';
 import {
   useSelection,
   RepresentationComponentProps,
@@ -21,15 +21,37 @@ import {
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle, useState } from 'react';
+import {
+  ForwardedRef,
+  forwardRef,
+  JSX,
+  KeyboardEvent,
+  lazy,
+  Suspense,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 
 import { TextualDraftValidation, useTextualDraftValidation } from './TextualDraftValidation';
 import { useTextualDraft } from './useTextualDraft';
-import { TextualElementRange } from './TextualViewEditor.types';
+import { TextualDraft, TextualElementRange } from './TextualViewEditor.types';
 
 const TextualViewEditor = lazy(() =>
   import('./TextualViewEditor').then(({ TextualViewEditor }) => ({ default: TextualViewEditor }))
 );
+
+// Matches Ctrl+S or Cmd+S, by key position when the layout, such as a Cyrillic one, types no Latin letter.
+const isSaveShortcut = (event: KeyboardEvent): boolean => {
+  const key = event.key.toLowerCase();
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (key === 's' || (!/^[a-z]$/.test(key) && event.code === 'KeyS'))
+  );
+};
 
 export const TEXTUAL_VIEW_REPRESENTATION_KIND = 'siriusComponents://representation?type=TextualView';
 
@@ -39,6 +61,7 @@ const getTextualViewContent = gql`
       editingContext(editingContextId: $editingContextId) {
         textualViewContent(representationId: $representationId) {
           documentId
+          snapshotId
           revision
           readOnly
           text
@@ -63,11 +86,25 @@ const getTextualDocumentRevision = gql`
   }
 `;
 
+const saveTextualDraft = gql`
+  mutation saveTextualDraft($input: SaveTextualDraftInput!) {
+    saveTextualDraft(input: $input) {
+      __typename
+      ... on ErrorPayload {
+        messages {
+          body
+        }
+      }
+    }
+  }
+`;
+
 interface TextualViewContentData {
   viewer: {
     editingContext: {
       textualViewContent: {
         documentId: string;
+        snapshotId: string | null;
         revision: string | null;
         readOnly: boolean;
         text: string;
@@ -101,12 +138,101 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       fetchPolicy: 'no-cache',
     });
     const revision = revisions?.viewer.editingContext?.textualDocumentRevision;
+    const [validationAttempt, setValidationAttempt] = useState(0);
     const validation = useTextualDraftValidation({
       editingContextId,
       documentId: content?.documentId,
-      text: draft?.text,
+      snapshotId: draft?.snapshotId,
+      text: draft?.saveId ? undefined : draft?.text,
+      attempt: validationAttempt,
       revision: revision === undefined ? content?.revision : revision,
     });
+    const [mutate] = useMutation<{
+      saveTextualDraft: { __typename: 'SuccessPayload' } | { __typename: 'ErrorPayload'; messages: { body: string }[] };
+    }>(saveTextualDraft);
+    const inFlight = useRef(false);
+    const attemptedSaveId = useRef<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [queuedDraft, setQueuedDraft] = useState<TextualDraft | null>(null);
+    const canRequestSave =
+      writable &&
+      !saving &&
+      !draft?.saveId &&
+      !readOnly &&
+      !content?.readOnly &&
+      !!draft?.snapshotId &&
+      revision !== null &&
+      !revisionError &&
+      !draftError;
+    const canSave = canRequestSave && !!revision && Array.isArray(validation) && !validation.length;
+    const saveQueued = queuedDraft !== null && queuedDraft === draft && canRequestSave;
+    const save = async () => {
+      if (!draft?.snapshotId || !writable || !content || inFlight.current || (!canSave && !draft.saveId)) {
+        return;
+      }
+      const id = draft.saveId ?? crypto.randomUUID();
+      if (!draft.saveId && !changeDraft({ ...draft, saveId: id })) {
+        return;
+      }
+      attemptedSaveId.current = id;
+      inFlight.current = true;
+      setSaving(true);
+      setSaveError(null);
+      try {
+        const { data } = await mutate({
+          variables: {
+            input: {
+              id,
+              editingContextId,
+              documentId: content.documentId,
+              snapshotId: draft.snapshotId,
+              text: draft.text,
+            },
+          },
+        });
+        const payload = data?.saveTextualDraft;
+        if (payload?.__typename === 'ErrorPayload') {
+          changeDraft({ ...draft, saveId: undefined });
+          setValidationAttempt((attempt) => attempt + 1);
+          setSaveError(payload.messages.map((message) => message.body).join(' '));
+        } else if (payload?.__typename === 'SuccessPayload') {
+          await refetch();
+          if (changeDraft(null)) {
+            setDiscardCount((count) => count + 1);
+          }
+        }
+      } catch {
+        setSaveError('Save confirmation unavailable. Your draft is kept.');
+      } finally {
+        inFlight.current = false;
+        setSaving(false);
+      }
+    };
+    useEffect(() => {
+      if (!writable || !draft?.saveId) {
+        return;
+      }
+      const confirmSave = () => {
+        void save();
+      };
+      if (attemptedSaveId.current !== draft.saveId) {
+        confirmSave();
+      }
+      window.addEventListener('online', confirmSave);
+      return () => window.removeEventListener('online', confirmSave);
+    }, [writable, draft?.saveId, save]);
+    useEffect(() => {
+      if (!queuedDraft) {
+        return;
+      }
+      if (!saveQueued || (Array.isArray(validation) && validation.length > 0)) {
+        setQueuedDraft(null);
+      } else if (canSave) {
+        setQueuedDraft(null);
+        void save();
+      }
+    }, [queuedDraft, saveQueued, validation, canSave, save]);
     const pendingRefresh =
       !!content && revision !== undefined && (draft ? draft.revision : content.revision) !== revision;
     useEffect(() => {
@@ -147,11 +273,25 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     if (loading && !content) {
       return <RepresentationLoadingIndicator />;
     }
-    if (error || !content) {
+    if (!content) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
     }
     return (
-      <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <Box
+        sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}
+        onKeyDownCapture={(event) => {
+          if (isSaveShortcut(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat && canRequestSave && draft) {
+              if (canSave) {
+                void save();
+              } else if (typeof validation === 'string') {
+                setQueuedDraft(draft);
+              }
+            }
+          }
+        }}>
         <Box
           role="group"
           aria-label="Textual editor status"
@@ -170,7 +310,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             '& > *': { flexShrink: 0 },
           }}>
           <span>{dirty ? 'Local draft' : writable ? 'Saved' : 'Read-only'}</span>
-          {draft && <TextualDraftValidation result={validation} />}
+          {draft && !draft.saveId && <TextualDraftValidation result={validation} />}
           {pendingRefresh && (
             <Box component="span" role="status" sx={{ color: 'warning.dark' }}>
               {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
@@ -183,15 +323,37 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             </span>
           )}
           {revisionError && <span role="alert">Unable to check for model changes.</span>}
+          {error && <span role="alert">Unable to refresh the text.</span>}
           {revealMissing && <span role="status">The declaration could not be located in the displayed text.</span>}
+          {dirty && !draft?.snapshotId && (
+            <span role="alert">Original snapshot unavailable. Copy your draft before discarding it.</span>
+          )}
+          {dirty && saveError && <span role="alert">{saveError}</span>}
+          {saveQueued && !canSave && <span role="status">Save queued</span>}
+          {saving && <span role="status">Saving…</span>}
+          {draft?.saveId && !saving && (
+            <Button size="small" onClick={save}>
+              Confirm save
+            </Button>
+          )}
+          {canSave && !saveQueued && (
+            <Button variant="contained" size="small" aria-keyshortcuts="Control+S Meta+S" onClick={save}>
+              Save
+            </Button>
+          )}
           {dirty && (
             <Button
+              disabled={saving}
               size="small"
               color="inherit"
               sx={{ ml: 'auto' }}
               onClick={() => {
                 if (changeDraft(null)) {
                   setDiscardCount((count) => count + 1);
+                  // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
+                  void refetch().catch(() => {
+                    /* The query exposes the error to the editor. */
+                  });
                 }
               }}>
               Discard draft
@@ -211,8 +373,14 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               key={`${content.documentId}:${writable}:${discardCount}`}
               draft={draft}
               diagnostics={draft && Array.isArray(validation) ? validation : undefined}
-              onDraftChange={changeDraft}
-              readOnly={!writable}
+              onDraftChange={(value) => {
+                if (!inFlight.current) {
+                  setSaveError(null);
+                  changeDraft(value);
+                }
+              }}
+              snapshotId={content.snapshotId}
+              readOnly={!writable || saving || !!draft?.saveId}
               revision={content.revision}
               text={content.text}
               reveal={reveal}

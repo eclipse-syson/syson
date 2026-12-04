@@ -99,7 +99,9 @@ It writes SysML v2 models as normalized text, round-trip text that preserves syn
 Imported reference spellings remain available while the model is loaded. After a reload, serialization uses the stored model.
 Downstream callers can migrate from the deprecated `SysMLElementSerializer` to `SysONTextSerializer` for SysON model elements.
 - https://github.com/eclipse-syson/syson/issues/2590[#2590] [diagrams] Add `Redefine a nested feature` tool in diagrams.
-- https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Open a SysML document from its explorer context menu and edit a local draft in the experimental textual editor.
+- https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Open a SysML document from its explorer context menu, or reveal an element with _Show in > Textual Editor_, and edit the document as text in the experimental textual editor.
+The edits are kept as a local draft, which is validated against the editing context as it changes.
+_Save_ merges a valid draft into the current model: the changes made concurrently by other users are kept, and a draft that conflicts with them is refused and kept.
 The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`.
 
 - https://github.com/eclipse-syson/syson/issues/2654[#2654] [services] Add `redefineFeatureChain` to materialize and reuse local SysML usages along a selected path.

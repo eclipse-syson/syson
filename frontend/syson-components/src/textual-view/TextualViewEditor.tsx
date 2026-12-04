@@ -71,6 +71,7 @@ export const TextualViewEditor = ({
   onDraftChange,
   readOnly,
   revision,
+  snapshotId,
 }: TextualViewEditorProps): JSX.Element => {
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   useEffect(() => {
@@ -102,6 +103,7 @@ export const TextualViewEditor = ({
   const dirty = draft !== null;
   const displayed = useRef({
     text: draft?.baseText ?? text,
+    snapshotId: draft ? draft.snapshotId : snapshotId,
     revision: draft ? draft.revision : revision,
     elementRanges,
     rangeText: text,
@@ -127,8 +129,8 @@ export const TextualViewEditor = ({
       editor.setScrollTop(editor.getTopForLineNumber(target.lineNumber) - top);
       applyingRefresh.current = false;
     }
-    displayed.current = { text, revision, elementRanges, rangeText: text };
-  }, [editor, text, revision, elementRanges, dirty]);
+    displayed.current = { text, revision, snapshotId, elementRanges, rangeText: text };
+  }, [editor, text, revision, snapshotId, elementRanges, dirty]);
   const { selection, setSelection } = useSelection();
   useEffect(() => {
     if (!editor) {
@@ -178,7 +180,11 @@ export const TextualViewEditor = ({
       onChange={(value) => {
         if (!applyingRefresh.current && !readOnly && value !== undefined) {
           const base = displayed.current;
-          onDraftChange(value === base.text ? null : { text: value, baseText: base.text, revision: base.revision });
+          onDraftChange(
+            value === base.text
+              ? null
+              : { text: value, baseText: base.text, revision: base.revision, snapshotId: base.snapshotId }
+          );
         }
       }}
       beforeMount={registerSysMLLanguage}

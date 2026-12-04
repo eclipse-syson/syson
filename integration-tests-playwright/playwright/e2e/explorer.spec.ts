@@ -11,7 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 import { PlaywrightExplorer } from '../helpers/PlaywrightExplorer';
 import { PlaywrightProject } from '../helpers/PlaywrightProject';
 
@@ -171,16 +171,151 @@ test.describe('explorer', () => {
       await expect(page.getByText('Validation pending', { exact: true })).toBeVisible();
     };
     await replaceText('package P {');
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText('Save queued', { exact: true })).toBeVisible();
     const syntaxMarker = editor.locator('.squiggly-error');
     await expect(syntaxMarker.first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Save queued', { exact: true })).toHaveCount(0);
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toHaveCount(0);
+    await page.keyboard.press('Control+s');
     await checkProblem(/syntax|line|missing|expect/i);
     await replaceText('package P { part x : MissingType; }');
     await checkProblem(/MissingType/);
+    await expect(save).toHaveCount(0);
     await expect(syntaxMarker).toHaveCount(0);
     await replaceText('package P { part def T; part x : T; }');
     await expect(page.getByText('Draft syntax and references are valid.')).toBeVisible({ timeout: 15000 });
     expect(await editor.boundingBox()).toEqual(originalBounds);
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]')).toBeVisible();
+  });
+
+  test('Save a textual rename with the button and Ctrl+S', async ({ page }) => {
+    test.setTimeout(60000);
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    const original = explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]');
+    const id = await original.getAttribute('data-treeitemid');
+    await original.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const lines = page.locator('.monaco-editor .view-lines');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    for (const [before, after] of [['Package1', 'SavedOnce'], ['SavedOnce', 'SavedTwice']] as const) {
+      await expect(lines).toContainText('package ' + before);
+      await lines.click();
+      await page.keyboard.press('Control+Home');
+      for (const _ of 'package ') {
+        await page.keyboard.press('ArrowRight');
+      }
+      for (const _ of before) {
+        await page.keyboard.press('Shift+ArrowRight');
+      }
+      if (before === 'Package1') {
+        await page.keyboard.insertText(after);
+        await expect(save).toBeVisible({ timeout: 15000 });
+        await save.click();
+      } else {
+        let releaseValidation!: () => void;
+        const validationGate = new Promise<void>((resolve) => {
+          releaseValidation = resolve;
+        });
+        const handleGraphQL = async (route: Route) => {
+          switch (route.request().postDataJSON()?.operationName) {
+            case 'validateTextualDraft':
+              await validationGate;
+              await route.continue();
+              break;
+            case 'saveTextualDraft':
+              await route.fetch();
+              await route.abort();
+              break;
+            default:
+              await route.continue();
+          }
+        };
+        await page.route('**/api/graphql', handleGraphQL);
+        try {
+          await page.keyboard.insertText(after);
+          await expect(page.getByText('Validating draft…', { exact: true })).toBeVisible();
+          await expect(save).toHaveCount(0);
+          await page.keyboard.press('Control+s');
+          await expect(page.getByText('Save queued', { exact: true })).toBeVisible();
+          await expect(explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`)).toHaveAttribute('data-treeitemlabel', before);
+          await page.keyboard.press('Control+Home');
+          await page.keyboard.insertText(' ');
+          await expect(page.getByText('Save queued', { exact: true })).toHaveCount(0);
+          await page.keyboard.press('Control+s');
+          await expect(page.getByText('Save queued', { exact: true })).toBeVisible();
+          releaseValidation();
+          await expect(page.getByRole('button', { name: 'Confirm save' })).toBeVisible({ timeout: 15000 });
+        } finally {
+          releaseValidation();
+          await page.unroute('**/api/graphql', handleGraphQL);
+        }
+        await page.reload();
+      }
+      await expect(lines).toContainText('package ' + after);
+      if (!(await explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`).isVisible())) {
+        await explorer.expand('SysMLv2.sysml');
+      }
+      await expect(explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`)).toHaveAttribute('data-treeitemlabel', after);
+      await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0);
+    }
+    await page.reload();
+    await expect(lines).toContainText('package SavedTwice');
+  });
+
+  test('Recheck conflicts and preserve independent changes at save time', async ({ page }) => {
+    test.setTimeout(60000);
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    const opened = page.waitForResponse(response => response.url().endsWith('/api/graphql') && response.request().postDataJSON()?.operationName === 'getTextualViewContent');
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const response = await opened;
+    const { documentId, text } = (await response.json()).data.viewer.editingContext.textualViewContent;
+    const variables = response.request().postDataJSON().variables;
+    const send = async (query: string, variables: object) => {
+      const result = await page.request.post(response.url(), { data: { query, variables } });
+      const body = await result.json();
+      expect(body.errors).toBeUndefined();
+      return body.data;
+    };
+    const snapshot = async () => (await send(response.request().postDataJSON().query, variables)).viewer.editingContext.textualViewContent.snapshotId;
+    const save = async (snapshotId: string, text: string, id = crypto.randomUUID()) => {
+      const { saveTextualDraft } = await send(
+        'mutation($input: SaveTextualDraftInput!) { saveTextualDraft(input: $input) { __typename ... on ErrorPayload { messages { body } } } }',
+        { input: { id, documentId, editingContextId: variables.editingContextId, snapshotId, text } }
+      );
+      return saveTextualDraft;
+    };
+
+    const local = await snapshot();
+    const independent = await snapshot();
+    const concurrent = await snapshot();
+    const renamed = text.replace('package Package1', 'package Remote');
+    const requestId = crypto.randomUUID();
+    expect((await save(concurrent, renamed, requestId)).__typename).toBe('SuccessPayload');
+    expect((await save(concurrent, renamed, requestId)).__typename).toBe('SuccessPayload');
+
+    const conflict = await save(local, text.replace('package Package1', 'package Local'));
+    expect(conflict.__typename).toBe('ErrorPayload');
+    expect(conflict.messages[0].body).toContain('Conflicting model change');
+    const independentId = crypto.randomUUID();
+    expect((await save(independent, text.replace('view1', 'renamedView'), independentId)).__typename).toBe('SuccessPayload');
+    await page.reload();
+    const lines = page.locator('.monaco-editor .view-lines');
+    await expect(lines).toContainText('package Remote');
+    await expect(lines).toContainText('renamedView');
+    const { undo } = await send('mutation($input: UndoInput!) { undo(input: $input) { __typename } }',
+      { input: { id: crypto.randomUUID(), editingContextId: variables.editingContextId, inputId: independentId } });
+    expect(undo.__typename).toBe('SuccessPayload');
+    await expect(lines).toContainText('view1');
+    await expect(lines).toContainText('package Remote');
+    const reformatted = renamed.replace('{', '{\n    // view declaration\n');
+    expect((await save(await snapshot(), reformatted)).__typename).toBe('SuccessPayload');
   });
 
   test('Reveal an unchanged declaration below a local textual edit', async ({ page }) => {
@@ -311,4 +446,35 @@ test.describe('explorer', () => {
     await expect(kerml).toBeVisible();
     await expect(kerml).toHaveAttribute('data-expanded', 'false');
   });
+});
+
+test('Save a new part from a fresh Batmobile project', async ({ page, request }) => {
+  test.setTimeout(90000);
+  test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+  const projects = new PlaywrightProject(request);
+  const { projectId } = await projects.createSysMLV2Project('Batmobile editor test', 'batmobile-template');
+  try {
+    await page.goto(`/projects/${projectId}/edit`);
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Batmobile.sysml-more').click();
+    await page.getByRole('menuitem', { name: 'Open in Textual Editor', exact: true }).click();
+    const lines = page.locator('.monaco-editor .view-lines');
+    await expect(lines).toContainText('package Batmobile {');
+    await lines.locator('.view-line').first().click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('End');
+    await page.keyboard.insertText('\n\tpart spareScanner;');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeVisible({ timeout: 30000 });
+    await save.click();
+    await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0, { timeout: 30000 });
+    await page.reload();
+    await expect(lines).toContainText('part spareScanner;');
+    await explorer.expand('Batmobile.sysml');
+    await explorer.expand('Batmobile');
+    await expect(explorer.explorerLocator.getByText('spareScanner', { exact: true })).toBeVisible();
+    await expect(explorer.explorerLocator.getByText('Part list', { exact: false }).first()).toBeVisible();
+  } finally {
+    await projects.deleteProject(projectId);
+  }
 });

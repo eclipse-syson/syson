@@ -37,24 +37,28 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 * [x] In standard SysON, restore the local draft for the project and document in the same browser profile when the editor reopens.
 * [x] Explicitly discard the draft and reopen. Only current model text is shown.
 * [ ] For an authenticated deployment, scope drafts by user and clear them on explicit logout.
-* [ ] Restore a draft whose original model revision is unavailable. Explain why saving is blocked and allow copying the text.
+* [x] Restore a draft whose original model revision is unavailable. Explain why saving is blocked and allow copying the text.
 
 == Validate and communicate changes
 
 * [x] Show validation pending as soon as the draft changes. Check syntax and references after one second without another edit. Keep a fixed-height status bar above the text and open diagnostic details on request.
 * [x] Revalidate when the open document revision changes. Keep the model-change indicator visible alongside validation and preserve local edits.
-* [ ] Disable Save immediately on a text or model change and throughout validation.
+* [x] Hide Save immediately on a text or model change and throughout validation. Ctrl+S or Cmd+S saves immediately when validation has passed. During validation, the shortcut queues a save for the current text. Further typing or a failed check cancels the queued save.
 * [ ] Deliver validation results out of order. Only a result for the current text and latest known document revision can enable Save, and only if syntax is valid, every reference resolves and no blocking diagnostic remains.
 
 == Apply an explicit save
 
 Use link:../../adrs/004_safely_reconciling_sysmlv2_textual_edits_with_concurrent_model_changes.adoc[ADR-004] for reconciliation.
 
-* [ ] Save a valid rename. Keep the editor read-only during the request. Verify element identity and diagram layout, report success, clear the local draft and refresh from the model. Formatting, line movement and comment placement alone do not block saving.
-* [ ] Save after an independent model change. Preserve both edits. Check validity and reference resolution against the current model on the server before applying anything.
-* [ ] Save conflicting edits or introduce a blocking problem between validation and Save. Reject the operation atomically, display diagnostics and keep the editable draft.
-* [ ] Lose the connection after requesting Save. Display an awaiting-confirmation status and keep the draft. On reconnect establish whether the operation succeeded before clearing the draft or allowing a retry.
-* [ ] Outside the editor, undo a successful textual save as a single model operation.
+* [x] Save a valid rename. Keep the editor read-only during the request, preserve element identity, clear the confirmed draft and refresh from the model.
+* [ ] Verify diagram layout and exercise saves containing only formatting, line movement or comment placement.
+* [x] Save after an independent model change. Preserve both edits. Check validity and reference resolution against the current model on the server before applying anything.
+* [x] Save conflicting edits or introduce a blocking problem between validation and Save. Reject the operation atomically, display diagnostics and keep the editable draft.
+* [x] Lose the connection after requesting Save. Display an awaiting-confirmation status and keep the draft. On reconnect establish whether the operation succeeded before clearing the draft or allowing a retry.
+* [x] Undo a successful textual save as a single workbench model operation.
+
+The server retains up to 128 document snapshots in memory across workbenches.
+A restart or cache eviction can make the original snapshot unavailable. The editor keeps the local text available to copy.
 
 == Decisions still open
 

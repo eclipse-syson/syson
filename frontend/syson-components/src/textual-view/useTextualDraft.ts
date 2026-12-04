@@ -11,7 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TextualDraft } from './TextualViewEditor.types';
 
 interface DraftState {
@@ -39,6 +39,7 @@ function readDraft(key: string): TextualDraft | null {
 
 export function useTextualDraft(key: string | null) {
   const [state, setState] = useState<DraftState | null>(null);
+  const owner = useRef<string | null>(null);
   useEffect(() => {
     if (!key) {
       return;
@@ -60,6 +61,7 @@ export function useTextualDraft(key: string | null) {
       void navigator.locks
         .request(key, { signal: controller.signal }, async () => {
           if (!controller.signal.aborted) {
+            owner.current = key;
             let draft: TextualDraft | null = null;
             let error: string | undefined;
             try {
@@ -77,6 +79,7 @@ export function useTextualDraft(key: string | null) {
       unavailable();
     }
     return () => {
+      owner.current = null;
       controller.abort();
       setState(null);
     };
@@ -84,7 +87,7 @@ export function useTextualDraft(key: string | null) {
 
   const current = state?.key === key ? state : null;
   const changeDraft = (draft: TextualDraft | null) => {
-    if (!current?.writable) {
+    if (!current?.writable || owner.current !== current.key) {
       return false;
     }
     try {

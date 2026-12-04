@@ -46,12 +46,12 @@ export class PlaywrightProject {
     this.request = request;
   }
 
-  async createSysMLV2Project(name: string): Promise<{ projectId: string }> {
+  async createSysMLV2Project(name: string, templateId = 'sysmlv2-template'): Promise<{ projectId: string }> {
     const variables = {
       input: {
         id: crypto.randomUUID(),
         name,
-        templateId: 'sysmlv2-template',
+        templateId,
         libraryIds: [],
       },
     };

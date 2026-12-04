@@ -19,6 +19,8 @@ export interface TextualElementRange {
 
 export interface TextualDraft {
   baseText: string;
+  snapshotId?: string | null;
+  saveId?: string;
   revision: string | null;
   text: string;
 }
@@ -26,6 +28,7 @@ export interface TextualDraft {
 export interface TextualViewEditorProps {
   draft: TextualDraft | null;
   diagnostics?: string[];
+  snapshotId: string | null;
   onDraftChange: (draft: TextualDraft | null) => void;
   readOnly: boolean;
   revision: string | null;
