@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2023, 2025 Obeo.
+ * Copyright (c) 2023, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -12,19 +12,9 @@
  *******************************************************************************/
 package org.eclipse.syson.services;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.Set;
-
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.emf.ecore.EStructuralFeature.Setting;
-import org.eclipse.emf.ecore.util.ECrossReferenceAdapter;
-import org.eclipse.syson.sysml.Dependency;
+import org.eclipse.syson.services.helpers.DeletionPlan;
 import org.eclipse.syson.sysml.Element;
-import org.eclipse.syson.sysml.Membership;
-import org.eclipse.syson.sysml.Relationship;
-import org.eclipse.syson.util.SysONEcoreUtil;
 
 /**
  * Deletion-related Java services used by SysON representations.
@@ -34,43 +24,14 @@ import org.eclipse.syson.util.SysONEcoreUtil;
 public class DeleteService {
 
     /**
-     * Delete the given {@link Element} and its container if it's a {@link Membership}. Also delete related
-     * {@link Relationship} (e.g. delete {@link Dependency} related to the given {@link Element}.
+     * Deletes the requested element and affected related elements using a {@link DeletionPlan}.
      *
      * @param element
-     *            the {@link Element} to delete.
-     * @return the deleted element.
+     *            the non-null element requested for deletion
+     * @return the requested element after deletion
      */
     public EObject deleteFromModel(Element element) {
-        Set<EObject> elementsToDelete = new LinkedHashSet<>();
-        Set<EObject> relatedElements = new HashSet<>();
-        if (element.eContainer() instanceof Membership membership) {
-            elementsToDelete.add(membership);
-            this.collectRelatedElements(membership, relatedElements);
-        } else {
-            elementsToDelete.add(element);
-        }
-        this.collectRelatedElements(element, relatedElements);
-        element.eAllContents().forEachRemaining(eObject -> this.collectRelatedElements(eObject, relatedElements));
-        elementsToDelete.addAll(relatedElements);
-        SysONEcoreUtil.deleteAll(elementsToDelete, true);
+        new DeletionPlan(element).execute();
         return element;
-    }
-
-    private void collectRelatedElements(EObject eObject, Set<EObject> relatedElements) {
-        var referenceAdapter = ECrossReferenceAdapter.getCrossReferenceAdapter(eObject);
-        if (referenceAdapter != null) {
-            Collection<Setting> inverseReferences = referenceAdapter.getInverseReferences(eObject);
-            for (Setting setting : inverseReferences) {
-                EObject relatedElement = setting.getEObject();
-                Set<EObject> collectedElements = new RelatedElementsSwitch(setting.getEStructuralFeature()).doSwitch(relatedElement);
-                for (EObject collectedElement : collectedElements) {
-                    boolean notAlreadyContained = relatedElements.add(collectedElement);
-                    if (notAlreadyContained) {
-                        this.collectRelatedElements(collectedElement, relatedElements);
-                    }
-                }
-            }
-        }
     }
 }

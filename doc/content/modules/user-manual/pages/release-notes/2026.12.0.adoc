@@ -64,6 +64,13 @@ When an action parameter explicitly redefines one parent's input, SysON also rec
 SysON matches return parameters by their own positions, independently of input parameter order.
 ** Computing the featuring types of a _Feature_ now terminates even when its feature chain contains a cycle, preventing a stack overflow while inspecting an inconsistent model.
 
+** Deleting an ordinary _Feature_ now keeps its redefinition chain coherent.
+Deleting the original feature also removes features that redefine it, directly or indirectly, including features declared in another package or document.
+Deleting an intermediate feature with one explicit target reconnects the remaining redefinitions to the surviving target while preserving their local configuration.
+Features with several explicit redefinition targets are removed without choosing a replacement target.
+Deleting a container applies these rules to its nested features; features inside the deleted container are still removed, while redefinitions outside it can be reconnected to a surviving target.
+An existing redefinition cycle between surviving features is preserved when a relationship is reconnected.
+
 * In diagrams:
 
 ** A _Requirement_ or _Concern_ node shows each inherited _Stakeholder_ once and marks it with `^`.
