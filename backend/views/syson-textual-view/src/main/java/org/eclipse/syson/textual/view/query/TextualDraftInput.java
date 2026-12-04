@@ -21,5 +21,5 @@ import org.eclipse.sirius.components.core.api.IInput;
  *
  * @author cbrun
  */
-public record TextualDraftInput(UUID id, String documentId, String text) implements IInput {
+public record TextualDraftInput(UUID id, String documentId, String snapshotId, String text) implements IInput {
 }

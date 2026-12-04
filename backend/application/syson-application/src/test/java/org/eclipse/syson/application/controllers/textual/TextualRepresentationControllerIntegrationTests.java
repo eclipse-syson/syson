@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +40,7 @@ import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.GeneralViewWithTopNodesTestProjectData;
+import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.eclipse.syson.textual.view.description.TextualViewDescription;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,6 +131,79 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         List<Map<String, Object>> ranges = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.elementRanges[?(@.elementId == '"
                 + GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID + "')]");
         assertThat(ranges).singleElement().satisfies(range -> assertThat(text.substring((int) range.get("start"), (int) range.get("end")).stripTrailing()).isEqualTo("ref part 'part';"));
+    }
+
+    @Test
+    @DisplayName("Save rejects invalid syntax, unresolved references and an unavailable ancestor")
+    public void rejectInvalidSave() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID, DOCUMENT_ID, "textual representation"));
+        String view = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
+        String query = """
+                query content($context: ID!, $view: ID!) {
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { snapshotId revision text } } }
+                }
+                """;
+        var variables = Map.<String, Object>of("context", context, "view", view);
+        var original = this.graphQLRequestor.execute(query, variables);
+        String path = "$.data.viewer.editingContext.textualViewContent.";
+        String snapshot = JsonPath.read(original.data(), path + "snapshotId");
+        assertThat(this.save(snapshot, "package P {")).contains("line ");
+        assertThat(this.save(snapshot, "package P { part x : MissingType; }")).contains("MissingType");
+        assertThat(this.save(UUID.randomUUID().toString(), "package P;")).contains("snapshot is unavailable");
+        var current = this.graphQLRequestor.execute(query, variables);
+        assertThat((String) JsonPath.read(current.data(), path + "text")).isEqualTo((String) JsonPath.read(original.data(), path + "text"));
+        assertThat((String) JsonPath.read(current.data(), path + "revision")).isEqualTo((String) JsonPath.read(original.data(), path + "revision"));
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("Save merges a valid draft into the document once and confirms a repeated request")
+    public void saveDraft() {
+        String context = SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID;
+        String document = SimpleProjectElementsTestProjectData.DOCUMENT_ID;
+        var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID, document, "textual representation"));
+        String view = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
+        String query = """
+                query content($context: ID!, $view: ID!) {
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { snapshotId text } } }
+                }
+                """;
+        var variables = Map.<String, Object>of("context", context, "view", view);
+        var original = this.graphQLRequestor.execute(query, variables);
+        String snapshot = JsonPath.read(original.data(), "$.data.viewer.editingContext.textualViewContent.snapshotId");
+        String text = JsonPath.read(original.data(), "$.data.viewer.editingContext.textualViewContent.text");
+        int end = text.lastIndexOf('}');
+        var input = Map.of("id", UUID.randomUUID().toString(), "editingContextId", context, "documentId", document, "snapshotId", snapshot,
+                "text", text.substring(0, end) + "    part def AddedFromText;\n" + text.substring(end));
+
+        assertThat(this.saveAs(input)).isEqualTo("SuccessPayload");
+        assertThat(this.saveAs(input)).as("the confirmation of the same save").isEqualTo("SuccessPayload");
+        var another = new HashMap<>(input);
+        another.put("id", UUID.randomUUID().toString());
+        assertThat(this.saveAs(another)).as("another save of the same version").isEqualTo("ErrorPayload");
+        var saved = this.graphQLRequestor.execute(query, variables);
+        assertThat((String) JsonPath.read(saved.data(), "$.data.viewer.editingContext.textualViewContent.text")).contains("part def AddedFromText;");
+    }
+
+    private String saveAs(Map<String, String> input) {
+        var result = this.graphQLRequestor.execute("""
+                mutation save($input: SaveTextualDraftInput!) {
+                  saveTextualDraft(input: $input) { __typename }
+                }
+                """, Map.of("input", input));
+        return JsonPath.read(result.data(), "$.data.saveTextualDraft.__typename");
+    }
+
+    private String save(String snapshot, String text) {
+        var result = this.graphQLRequestor.execute("""
+                mutation save($input: SaveTextualDraftInput!) {
+                  saveTextualDraft(input: $input) { __typename ... on ErrorPayload { messages { body } } }
+                }
+                """, Map.of("input", Map.of("id", UUID.randomUUID().toString(), "editingContextId", GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID,
+                        "documentId", DOCUMENT_ID, "snapshotId", snapshot, "text", text)));
+        assertThat((String) JsonPath.read(result.data(), "$.data.saveTextualDraft.__typename")).isEqualTo("ErrorPayload");
+        return JsonPath.read(result.data(), "$.data.saveTextualDraft.messages[0].body");
     }
 
     @Test

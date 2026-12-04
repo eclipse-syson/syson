@@ -47,7 +47,7 @@ public class TextualDraftDiagnosticsDataFetcher implements IDataFetcherWithField
             return CompletableFuture.completedFuture(null);
         }
         String documentId = environment.getArgument("documentId");
-        var input = new TextualDraftInput(UUID.randomUUID(), documentId, environment.getArgument("text"));
+        var input = new TextualDraftInput(UUID.randomUUID(), documentId, environment.getArgument("snapshotId"), environment.getArgument("text"));
         return this.dispatcher.dispatchQuery(environment.getSource(), input)
                 .ofType(TextualDraftDiagnostics.class)
                 .map(TextualDraftDiagnostics::messages)
