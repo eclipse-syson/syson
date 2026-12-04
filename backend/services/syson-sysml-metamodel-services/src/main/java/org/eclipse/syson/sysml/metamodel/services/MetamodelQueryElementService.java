@@ -13,10 +13,14 @@
 package org.eclipse.syson.sysml.metamodel.services;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -682,6 +686,56 @@ public class MetamodelQueryElementService {
                 .map(FeatureValue.class::cast)
                 .findFirst()
                 .map(FeatureValue::getValue);
+    }
+
+    /**
+     * Finds the most specific inherited default expressions for a non-empty feature chain.
+     * The last feature contributes its own default when the chain requires a local redefinition.
+     * Independent sources can contribute multiple defaults. The result order is unspecified.
+     *
+     * @param context
+     *            the type from which the chain is accessed
+     * @param chain
+     *            the feature chain in traversal order
+     * @return the default expressions whose sources are not redefined by another source with a default
+     */
+    public List<Expression> getMostSpecificInheritedDefaultExpressions(Type context, List<Feature> chain) {
+        Feature lastFeature = chain.getLast();
+        boolean includeLastFeature = new RequiresRedefinitionFeatureChainPredicate().test(context, chain);
+        Map<Feature, Expression> defaults = new HashMap<>();
+        for (Feature source : lastFeature.allRedefinedFeatures()) {
+            if (source != lastFeature || includeLastFeature) {
+                source.getOwnedRelationship().stream()
+                        .filter(FeatureValue.class::isInstance)
+                        .map(FeatureValue.class::cast)
+                        .filter(value -> value.isIsDefault() && value.getValue() != null)
+                        .findFirst()
+                        .ifPresent(value -> defaults.put(source, value.getValue()));
+            }
+        }
+        return this.getMostSpecificFeatures(defaults.keySet()).stream()
+                .map(defaults::get)
+                .toList();
+    }
+
+    /**
+     * Finds the candidates that are not redefined by any other candidate.
+     *
+     * @param candidates
+     *            the features to compare
+     * @return the most specific candidates in unspecified order
+     */
+    public List<Feature> getMostSpecificFeatures(Set<Feature> candidates) {
+        if (candidates.size() < 2) {
+            return List.copyOf(candidates);
+        }
+        Set<Feature> mostSpecific = new HashSet<>(candidates);
+        for (Feature candidate : candidates) {
+            candidate.allRedefinedFeatures().stream()
+                    .filter(redefined -> redefined != candidate)
+                    .forEach(mostSpecific::remove);
+        }
+        return List.copyOf(mostSpecific);
     }
 
     /**
