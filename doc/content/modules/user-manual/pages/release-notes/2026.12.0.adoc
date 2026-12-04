@@ -1,17 +1,17 @@
 = 2026.12.0
 
-== Key highlights
+== Highlights
 
 * A new parser and serializer improve SysML v2 import and export, making it easier to bring models into SysON and share them as text.
-* Standard diagrams are now faster and more responsive.
-* The new _Configurations Table View_ lets you find configurable attributes and variations in a model from a single table.
+* Creating elements in standard diagrams is faster, especially when inherited elements are visible.
+* The new _Configurations Table View_ lets you find configurable attributes and variations in a single table.
 
 == New features
 
 * The _Configurations Table View_ lists configurable attributes and variations relative to a SysML `Usage` or `Definition`.
 Each row shows a dot-separated path from the selected element to the configurable feature.
 For example, `pump.^speed` identifies the `speed` attribute of the nested `pump` part.
-The `^` marks `speed` as inherited from the part definition that types `pump`.
+The `^` indicates that `speed` is inherited from the part definition used as the type of `pump`.
 +
 --
 Create the table from the _Explorer_ view.
@@ -23,30 +23,32 @@ Create the table from the _Explorer_ view.
 image::release-notes-configurations-table-view.jpg[Configurations Table View showing the nested inherited paths pump.^pressure and pump.^speed]
 --
 
-* In _Explorer_ view:
+* In the _Explorer_ view:
 
-** New `Collapse all` menu collapses an item and its descendants.
-** `Delete with impact analysis` previews the deletion impacts on the model before applying the operation.
-See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis] for details on this new tool.
+** The new `Collapse all` command collapses the selected item and all its descendants.
+** `Delete with impact analysis` shows how deleting the selected item would affect the model before you confirm.
+See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis] for instructions.
 
 * In diagrams:
 
 ** A new _Redefine a nested feature_ tool is available in the _Structure_ section of diagram palettes for `Usage` and `Definition` nodes.
-Users can select a feature path to create the required local redefinitions in one operation.
-The resulting feature is revealed in the _Explorer_ view.
-See xref:features/general-view.adoc#redefine-nested-feature[Redefine a nested feature] for instructions and an example.
+Select a feature path to create the required local redefinitions in one operation.
+SysON selects the last feature in the path and shows it in the _Explorer_ view.
+See xref:user-manual:features/general-view.adoc#redefine-nested-feature[Redefine a nested feature] for instructions and an example.
 ** `Delete with impact analysis` previews direct and indirect changes to the model when deleting a diagram node or edge.
 See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis].
 
 * For application developers:
 
-** New metamodel query services expose nested feature paths from a `Type` context, including inherited features and effective redefinitions.
-Applications can filter branches and results, and consume paths lazily through a stream with bounded cycle traversal.
+** New metamodel query services return nested feature paths relative to a `Type`, including inherited features and effective redefinitions.
+Applications can control which branches the query traverses and which paths it returns.
+The query limits cycle traversal per branch, and callers can consume paths lazily through a stream.
 Collecting paths into a list requires an explicit maximum number of results.
 A reusable traversal predicate excludes features declared in standard libraries while retaining model and business library features.
-Chain selection filters receive the root context and complete paths, with a reusable predicate to exclude paths that need no further local redefinition.
+Path selection predicates receive the root type and each complete path.
+A reusable predicate excludes paths that require no further local redefinition.
 ** The standalone `syson-sysml-serializer` module is included in `syson-starter`.
-It writes OMG SysML models as normalized text, round-trip text that preserves parser-recorded syntax, or standalone HTML with syntax highlighting.
+It writes SysML v2 models as normalized text, round-trip text that preserves syntax captured by the parser, or standalone HTML with syntax highlighting.
 Use `SysONTextSerializer` for SysON model elements in place of the deprecated `SysMLElementSerializer`.
 See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 ** Applications can now create local redefinitions along a selected feature path before configuring its usages.
@@ -55,39 +57,39 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 
 * In SysML models:
 
-** Redefined features now replace their originals in the features available on a `Definition` or `Usage`, including when a redefinition changes the feature name or is inherited through multiple specialization paths.
+** A redefined feature now replaces the original in the list of features available on a `Definition` or `Usage`, even if the redefinition changes its name or is inherited through multiple specialization paths.
 ** Actions and other behaviors now correctly include inherited parameters.
 Unnamed parameter redefinitions inherit the original parameter's name, and replaced parameters are no longer listed alongside their replacements.
 When an action parameter explicitly redefines one parent's input, SysON also recognizes the corresponding input from another parent.
-Return parameters match independently of input order.
+SysON matches return parameters by their own positions, independently of input parameter order.
 ** Computing the featuring types of a _Feature_ now terminates even when its feature chain contains a cycle, preventing a stack overflow while inspecting an inconsistent model.
 
 * In diagrams:
 
-** A _Requirement_ or _Concern_ graphical node shows each inherited _Stakeholder_ once, with the `^` marker.
-** A nesting graphical edge is displayed only for a locally owned _Stakeholder_, preventing an inherited _Stakeholder_ from being shown as locally contained.
-** Undoing the `Add existing elements` tool doesn't remove graphical nodes that were present before applying the tool anymore.
+** A _Requirement_ or _Concern_ node shows each inherited _Stakeholder_ once and marks it with `^`.
+** A nesting edge appears only for locally owned stakeholders.
+** Undoing `Add existing elements` now preserves the nodes that were already on the diagram.
 
-* In _Validation_ view:
+* In the _Validation_ view:
 
-** Internal errors while checking a constraint no longer appear as model violations in the Validation view.
-Other checks continue to run so independently detected model problems remain visible.
-** When a _Redefinition_ relationship is missing either required feature, the Validation view now reports one error asking users to complete the relationship.
-Checks that depend on these features are deferred to avoid secondary diagnostics, while independent checks continue.
+** The _Validation_ view no longer reports internal errors during constraint checks as model violations.
+Other checks continue to run and report the problems they detect.
+** When a _Redefinition_ relationship is missing a required feature, the _Validation_ view reports a single error asking you to complete the relationship.
+Checks that depend on the missing feature pause to avoid secondary diagnostics, and independent checks continue.
 The error disappears and dependent checks resume once both features are set.
 ** For ordinary, non-variable feature domains, redefining an accessible inherited feature no longer produces a false accessibility warning.
-If removing inheritance makes the target inaccessible, the warning appears; restoring inheritance clears it.
+If you remove the inheritance relationship and the target becomes inaccessible, the warning appears.
+Restoring the relationship clears the warning.
 ** When a feature cannot redefine, subset, cross, or reference another feature because the target is inaccessible, the _Validation_ view shows both features by their current qualified names.
 For example, after you move an attribute, the warning names it in its new location and identifies the anonymous relationship with a path such as `Derived::speed::<Redefinition#1>`.
 Generic warnings also show the affected element's path, so violations on different elements in the same document remain distinguishable when no detailed message is available.
-See xref:features/validation.adoc[Validation] for how to read these locations.
+See xref:features/validation.adoc[Validation] for help interpreting these locations.
+** Assigning a literal value to an _Attribute_ no longer produces unrelated warnings about parameter redefinition in the _Validation_ view.
 
-** Assigning a literal value to an _Attribute_ no longer produces unrelated parameter-redefinition warnings in the Validation view.
+* When importing SysML text:
 
-* In import:
-
-** Syntax errors are now reported as errors not warnings
-** SysML text uploads now preserve models with long sequence literals that previously produced an empty document.
+** The import report now flags invalid SysML syntax as an error.
+** You can now upload SysML text with long sequence literals that previously produced an empty document.
 If the model still exceeds the nesting limit, SysON reports an upload error.
 
 == Improvements
@@ -96,11 +98,11 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 
 ** Creating elements in standard diagrams is faster, especially when inherited elements are displayed.
 
-* In export:
+* When exporting SysML text:
 
-** xref:user-manual:features/import-export-textual.adoc[Textual SysML downloads] now use a new serializer to produce text.
-Expression text, diagram labels and direct-edit text, and feedback messages use this new serializer.
+** A new serializer produces xref:user-manual:features/import-export-textual.adoc[textual SysML downloads].
+SysON also uses it for expressions, diagram labels, text in direct-edit fields, and feedback messages.
 
 == Technical details
 
-* For technical details on this {product} release, including breaking changes, please refer to the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog].
+* See the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog] for technical details and breaking changes in this {product} release.
