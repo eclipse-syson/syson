@@ -17,9 +17,17 @@ export interface TextualElementRange {
   end: number;
 }
 
+export interface TextualDraft {
+  baseText: string;
+  revision: string | null;
+  text: string;
+}
+
 export interface TextualViewEditorProps {
-  dirty: boolean;
-  onDirtyChange: (dirty: boolean) => void;
+  draft: TextualDraft | null;
+  onDraftChange: (draft: TextualDraft | null) => void;
+  readOnly: boolean;
+  revision: string | null;
   elementRanges: TextualElementRange[];
   documentId: string;
   text: string;

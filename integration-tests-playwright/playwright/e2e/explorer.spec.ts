@@ -90,6 +90,58 @@ test.describe('explorer', () => {
     await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
   });
 
+  test('Edit, restore and discard a local textual draft after a model change', async ({ page, context }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const lines = page.locator('.monaco-editor .view-lines');
+    await expect(lines).toContainText('package Package1');
+    await lines.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText('X');
+    const discard = page.getByRole('button', { name: 'Discard draft' });
+    await expect(discard).toBeVisible();
+    await page.keyboard.press('Control+z');
+    await expect(lines).toContainText('package Package1');
+    await expect(discard).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+z');
+    await expect(discard).toBeVisible();
+    await expect(lines).toHaveText('X');
+
+    const other = await context.newPage();
+    try {
+      await other.goto(page.url());
+      const otherLines = other.locator('.monaco-editor .view-lines');
+      await expect(otherLines).toContainText('package Package1');
+      await expect(other.getByText('Read-only. This document is open for editing in another browser tab. Close that editor to edit here.')).toBeVisible();
+      const otherExplorer = new PlaywrightExplorer(other);
+      await expect(otherExplorer.explorerLocator.locator('[data-treeitemlabel="SysMLv2.sysml"]')).toBeVisible();
+      if (!(await otherExplorer.explorerLocator.locator('[data-treeitemlabel="Package1"]').isVisible())) {
+        await otherExplorer.expand('SysMLv2.sysml');
+      }
+      await otherExplorer.select('Package1');
+      const name = other.getByTestId('input-Declared Name');
+      await name.fill('ChangedInDetails');
+      await name.press('Tab');
+      await expect(page.getByText('Model changed. Your local edits are preserved.')).toBeVisible();
+      await expect(lines).toHaveText('X');
+      await page.getByTestId('close-representation-tab-SysMLv2.sysml').click();
+      await expect(otherLines).toHaveText('X');
+      await other.reload();
+      await expect(otherLines).toHaveText('X');
+      await expect(other.getByText('Model changed. Your local edits are preserved.')).toBeVisible();
+      await other.getByRole('button', { name: 'Discard draft' }).click();
+      await expect(otherLines).toContainText('package ChangedInDetails');
+      await other.reload();
+      await expect(otherLines).toContainText('package ChangedInDetails');
+      await expect(other.getByRole('button', { name: 'Discard draft' })).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+  });
+
   test('Refresh the open textual editor after a rename in Details', async ({ page, browser }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);

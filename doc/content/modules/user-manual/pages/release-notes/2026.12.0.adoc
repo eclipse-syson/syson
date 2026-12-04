@@ -33,7 +33,7 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 
 * In textual representation:
 
-** Choose *Open in Textual Editor* from a document's explorer context menu to read its SysML text. Repeating the action opens the same representation.
+** Choose *Open in Textual Editor* from a document's explorer context menu to edit a local SysML draft. Reopening the document in the same browser profile restores the draft. *Discard draft* returns to the current model text. Changes to the draft are local to the browser.
 ** The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`
 
 == Bug fixes

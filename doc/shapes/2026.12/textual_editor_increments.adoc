@@ -29,11 +29,13 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 
 == Keep a draft
 
-* [ ] Type or paste into editable text. Mark the draft as modified, keep its original model revision, and suspend replacement by generated text. Blocking serialization diagnostics keep a clean document read-only.
-* [ ] Undo and redo local edits while the editor has focus. Exhausting local undo leaves the model untouched.
+* [x] Type or paste into editable text. Mark the draft as modified, keep its original model revision, and suspend replacement by generated text. Read-only resources and workbenches stay read-only.
+* [ ] Keep a clean document read-only when the serializer reports blocking diagnostics.
+* [x] Undo and redo local edits while the editor has focus. Exhausting local undo leaves the model untouched.
 * [ ] Reveal B while editing A. Navigate within the draft and preserve edits. Use the missing-declaration behavior when B cannot be located.
-* [ ] Close the tab or browser and reopen the document. Restore the local draft for the same user, project and document. Switching views also preserves the draft.
-* [ ] Explicitly discard the draft and reopen. Only current model text is shown. Explicit logout clears the local draft as well.
+* [x] In standard SysON, restore the local draft for the project and document in the same browser profile when the editor reopens.
+* [x] Explicitly discard the draft and reopen. Only current model text is shown.
+* [ ] For an authenticated deployment, scope drafts by user and clear them on explicit logout.
 * [ ] Restore a draft whose original model revision is unavailable. Explain why saving is blocked and allow copying the text.
 
 == Validate and communicate changes
@@ -55,7 +57,7 @@ Use link:../../adrs/004_safely_reconciling_sysmlv2_textual_edits_with_concurrent
 
 == Decisions still open
 
-* Before persisting drafts, choose ownership across browser windows and behavior when local storage is unavailable or access is revoked. A single writable window is a candidate. Verify crash recovery before choosing it.
+* Standard SysON uses a browser lock for one writable window per document. Other windows can read the model and acquire the draft when the owner closes. If writing browser storage fails, keep the current text available for copying.
 * Before exposing conflict recovery, decide whether to offer a read-only view of current model text with a return to the draft.
 * Decide how to label documents with identical names and what to show when the document or the nearest parent disappears.
 * Verify declaration lookup in incomplete drafts, serializer diagnostics, and how long a recoverable model revision can be retained. Distinguish comment movement from actual loss of comment content.

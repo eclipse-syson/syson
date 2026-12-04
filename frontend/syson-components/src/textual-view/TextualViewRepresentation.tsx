@@ -20,8 +20,10 @@ import {
 } from '@eclipse-sirius/sirius-components-core';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle, useState } from 'react';
 
+import { useTextualDraft } from './useTextualDraft';
 import { TextualElementRange } from './TextualViewEditor.types';
 
 const TextualViewEditor = lazy(() =>
@@ -37,6 +39,7 @@ const getTextualViewContent = gql`
         textualViewContent(representationId: $representationId) {
           documentId
           revision
+          readOnly
           text
           elementRanges {
             elementId
@@ -65,6 +68,7 @@ interface TextualViewContentData {
       textualViewContent: {
         documentId: string;
         revision: string | null;
+        readOnly: boolean;
         text: string;
         elementRanges: TextualElementRange[];
       } | null;
@@ -74,15 +78,19 @@ interface TextualViewContentData {
 
 export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationHandle, RepresentationComponentProps>(
   (
-    { editingContextId, representationId }: RepresentationComponentProps,
+    { editingContextId, representationId, readOnly }: RepresentationComponentProps,
     ref: ForwardedRef<WorkbenchMainRepresentationHandle>
   ): JSX.Element => {
-    const [dirty, setDirty] = useState(false);
+    const [discardCount, setDiscardCount] = useState(0);
     const { data, loading, error, refetch } = useQuery<TextualViewContentData>(getTextualViewContent, {
       variables: { editingContextId, representationId },
       fetchPolicy: 'network-only',
     });
     const content = data?.viewer.editingContext?.textualViewContent;
+    const key =
+      content && !content.readOnly && !readOnly ? `syson.textualDraft/${editingContextId}/${content.documentId}` : null;
+    const { draft, writable, error: draftError, changeDraft } = useTextualDraft(key);
+    const dirty = draft !== null;
     const { data: revisions, error: revisionError } = useQuery<{
       viewer: { editingContext: { textualDocumentRevision: string | null } | null };
     }>(getTextualDocumentRevision, {
@@ -92,7 +100,8 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       fetchPolicy: 'no-cache',
     });
     const revision = revisions?.viewer.editingContext?.textualDocumentRevision;
-    const pendingRefresh = !!content && revision !== undefined && content.revision !== revision;
+    const pendingRefresh =
+      !!content && revision !== undefined && (draft ? draft.revision : content.revision) !== revision;
     useEffect(() => {
       if (dirty || !pendingRefresh) {
         return;
@@ -135,22 +144,54 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     }
     return (
       <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        {dirty && (
+          <Alert
+            severity="info"
+            role="status"
+            action={
+              <Button
+                color="inherit"
+                onClick={() => {
+                  if (changeDraft(null)) {
+                    setDiscardCount((count) => count + 1);
+                  }
+                }}>
+                Discard draft
+              </Button>
+            }>
+            Local draft
+          </Alert>
+        )}
+        {draftError && <Alert severity="warning">{draftError}</Alert>}
+        {key && !writable && !draftError && (
+          <Alert severity="info" role="status">
+            Read-only. This document is open for editing in another browser tab. Close that editor to edit here.
+          </Alert>
+        )}
         {pendingRefresh && (
           <Alert severity="info" role="status">
-            {dirty
-              ? 'Model changed. Your local edits are preserved.'
-              : 'Model changed. Refreshing the text.'}
+            {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
           </Alert>
         )}
         {revisionError && <Alert severity="warning">Unable to check for model changes.</Alert>}
         {reveal?.missing && (
           <Alert severity="warning">The declaration could not be located in the generated text.</Alert>
         )}
-        <Box sx={{ flex: 1, minHeight: 0 }}>
+        <Box
+          sx={{ flex: 1, minHeight: 0 }}
+          onKeyDown={(event) => {
+            // Monaco handles its own undo stack, including an exhausted one.
+            if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+              event.stopPropagation();
+            }
+          }}>
           <Suspense fallback={<RepresentationLoadingIndicator />}>
             <TextualViewEditor
-              dirty={dirty}
-              onDirtyChange={setDirty}
+              key={`${content.documentId}:${writable}:${discardCount}`}
+              draft={draft}
+              onDraftChange={changeDraft}
+              readOnly={!writable}
+              revision={content.revision}
               text={content.text}
               reveal={reveal}
               elementRanges={content.elementRanges}

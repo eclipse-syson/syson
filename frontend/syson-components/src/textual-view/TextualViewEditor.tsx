@@ -39,12 +39,19 @@ export const TextualViewEditor = ({
   reveal,
   elementRanges,
   documentId,
-  dirty,
-  onDirtyChange,
+  draft,
+  onDraftChange,
+  readOnly,
+  revision,
 }: TextualViewEditorProps): JSX.Element => {
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   const applyingRefresh = useRef(false);
-  const displayed = useRef({ text, elementRanges });
+  const dirty = draft !== null;
+  const displayed = useRef({
+    text: draft?.baseText ?? text,
+    revision: draft ? draft.revision : revision,
+    elementRanges,
+  });
   useLayoutEffect(() => {
     const model = editor?.getModel();
     if (!editor || !model || dirty || model.getValue() !== displayed.current.text) {
@@ -66,8 +73,8 @@ export const TextualViewEditor = ({
       editor.setScrollTop(editor.getTopForLineNumber(target.lineNumber) - top);
       applyingRefresh.current = false;
     }
-    displayed.current = { text, elementRanges };
-  }, [editor, text, elementRanges, dirty]);
+    displayed.current = { text, revision, elementRanges };
+  }, [editor, text, revision, elementRanges, dirty]);
   const { selection, setSelection } = useSelection();
   useEffect(() => {
     if (!editor) {
@@ -107,8 +114,9 @@ export const TextualViewEditor = ({
     <Editor
       onMount={setEditor}
       onChange={(value) => {
-        if (!applyingRefresh.current) {
-          onDirtyChange(value !== displayed.current.text);
+        if (!applyingRefresh.current && !readOnly && value !== undefined) {
+          const base = displayed.current;
+          onDraftChange(value === base.text ? null : { text: value, baseText: base.text, revision: base.revision });
         }
       }}
       beforeMount={registerSysMLLanguage}
@@ -120,10 +128,10 @@ export const TextualViewEditor = ({
         automaticLayout: true,
         lineNumbers: 'on',
         minimap: { enabled: false },
-        readOnly: true,
+        readOnly,
         scrollBeyondLastLine: false,
       }}
-      defaultValue={text}
+      defaultValue={draft?.text ?? text}
     />
   );
 };
