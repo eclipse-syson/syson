@@ -34,6 +34,7 @@ import org.eclipse.emf.common.util.Monitor;
 import org.eclipse.emf.compare.Comparison;
 import org.eclipse.emf.compare.match.eobject.IEObjectMatcher;
 import org.eclipse.emf.compare.match.eobject.IdentifierEObjectMatcher;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.EReference;
@@ -104,6 +105,8 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         private final Map<EObject[], Integer> tupleIds = new IdentityHashMap<>();
 
         private final Map<Integer, Map<EObject, List<EStructuralFeature.Setting>>> usages = new HashMap<>();
+
+        private final Map<EClass, List<EStructuralFeature>> storedFeaturesByType = new IdentityHashMap<>();
 
         /** Tells, for each version, whether it shares the identifiers of the origin, as a snapshot and its model do. */
         private final boolean[] identifiedLikeOrigin = new boolean[SIDES];
@@ -608,12 +611,11 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          */
         private String shape(EObject object, EObject root, EObject renamed) {
             StringBuilder builder = new StringBuilder(object.eClass().getName()).append('{');
-            Set<EObject> computed = SysMLFeatureFilter.derivedRedefinitions(object.eClass());
-            computed.addAll(SysMLFeatureFilter.redefinedByReferences(object.eClass()));
-            for (EStructuralFeature feature : object.eClass().getEAllStructuralFeatures()) {
+            List<EStructuralFeature> features = this.storedFeaturesByType.computeIfAbsent(object.eClass(), Tuples::storedFeatures);
+            for (EStructuralFeature feature : features) {
                 boolean name = object == renamed && (feature == SysmlPackage.eINSTANCE.getElement_DeclaredName()
                         || feature == SysmlPackage.eINSTANCE.getElement_DeclaredShortName());
-                if (!name && isStoredContent(feature) && !computed.contains(feature) && object.eIsSet(feature)) {
+                if (!name && object.eIsSet(feature)) {
                     builder.append(feature.getName()).append('=');
                     Object value = object.eGet(feature, false);
                     List<?> values = List.of(value);
@@ -627,6 +629,15 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 }
             }
             return builder.append('}').toString();
+        }
+
+        private static List<EStructuralFeature> storedFeatures(EClass type) {
+            Set<EObject> computed = SysMLFeatureFilter.derivedRedefinitions(type);
+            computed.addAll(SysMLFeatureFilter.redefinedByReferences(type));
+            return type.getEAllStructuralFeatures().stream()
+                    .filter(Tuples::isStoredContent)
+                    .filter(feature -> !computed.contains(feature))
+                    .toList();
         }
 
         private String shapeOfValue(EStructuralFeature feature, Object item, EObject root, EObject renamed) {
