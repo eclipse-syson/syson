@@ -52,6 +52,7 @@ import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerService;
 import org.eclipse.syson.tree.explorer.view.SysONTreeViewDescriptionProvider;
 import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -96,9 +97,11 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
 
     private final ISiriusWebApplicationMessageService messageService;
 
+    private final boolean textualEditorEnabled;
+
     public SysONExplorerTreeItemContextMenuEntryProvider(SysONExplorerSearchServiceParameters searchServices,
             SysONTreeViewDescriptionProvider sysONTreeViewDescriptionProvider, ISysONExplorerService sysonExplorerService, IReadOnlyObjectPredicate readOnlyObjectPredicate,
-            ISiriusWebApplicationMessageService messageService) {
+            ISiriusWebApplicationMessageService messageService, @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean textualEditorEnabled) {
         this.objectSearchService = Objects.requireNonNull(searchServices.objectSearchService());
         this.librarySearchService = Objects.requireNonNull(searchServices.librarySearchService());
         this.semanticDataSearchService = Objects.requireNonNull(searchServices.semanticDataSearchService());
@@ -108,6 +111,7 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
         this.readOnlyObjectPredicate = Objects.requireNonNull(readOnlyObjectPredicate);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
         this.messageService = Objects.requireNonNull(messageService);
+        this.textualEditorEnabled = textualEditorEnabled;
 
     }
 
@@ -158,6 +162,9 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
             List<IPaletteEntry> entries = new ArrayList<>();
             if (this.sysonExplorerService.isEditable(resource)) {
                 entries.add(new SingleClickTreeItemTool(ExplorerTreeItemContextMenuEntryProvider.NEW_ROOT_OBJECT, this.messageService.treeToolNewObject(), List.of(), false, List.of()));
+            }
+            if (this.textualEditorEnabled && resource.getContents().stream().anyMatch(Element.class::isInstance)) {
+                entries.add(new SingleClickTreeItemTool("openTextualEditor", "Open in Textual Editor", List.of(), false, List.of()));
             }
             entries.add(new SingleClickTreeItemTool(ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT, this.messageService.treeToolDownload(), List.of(), false, List.of()));
             return entries;

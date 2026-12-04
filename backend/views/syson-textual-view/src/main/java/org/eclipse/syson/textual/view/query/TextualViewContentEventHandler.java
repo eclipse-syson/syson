@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.sirius.components.collaborative.api.ChangeDescription;
 import org.eclipse.sirius.components.collaborative.api.IEditingContextEventHandler;
 import org.eclipse.sirius.components.core.api.ErrorPayload;
@@ -81,9 +82,14 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
         var resource = this.metadataSearchService.findMetadataById(AggregateReference.to(UUID.fromString(editingContext.getId())), request.representationId())
                 .filter(metadata -> TextualViewDescription.ID.equals(metadata.getDescriptionId()))
                 .flatMap(metadata -> this.objectSearchService.getObject(editingContext, metadata.getTargetObjectId()))
-                .filter(Element.class::isInstance)
-                .map(Element.class::cast)
-                .map(Element::eResource);
+                .map(target -> {
+                    if (target instanceof Element element) {
+                        return element.eResource();
+                    }
+                    return target;
+                })
+                .filter(Resource.class::isInstance)
+                .map(Resource.class::cast);
         if (resource.isEmpty()) {
             return new ErrorPayload(request.id(), "The textual view document is unavailable.");
         }

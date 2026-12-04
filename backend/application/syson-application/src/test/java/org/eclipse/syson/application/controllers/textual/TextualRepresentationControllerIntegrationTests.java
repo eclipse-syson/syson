@@ -50,7 +50,7 @@ import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Used to test the proper deletion of dangling textual representation.
+ * Exercises document-scoped textual views through GraphQL.
  *
  * @author gcoutable
  */
@@ -58,7 +58,9 @@ import org.springframework.transaction.annotation.Transactional;
 @SuppressWarnings("checkstyle:MultipleStringLiterals")
 @GivenSysONServer({ GeneralViewWithTopNodesTestProjectData.SCRIPT_PATH })
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "org.eclipse.syson.experimental.textual.representation.enabled=true" })
-public class DanglingTextualRepresentationControllerIntegrationTests extends AbstractIntegrationTests {
+public class TextualRepresentationControllerIntegrationTests extends AbstractIntegrationTests {
+
+    private static final String DOCUMENT_ID = "9aaf2742-017e-43ad-b5f1-210e2305c63a";
 
     @Autowired
     private IGivenInitialServerState givenInitialServerState;
@@ -87,11 +89,11 @@ public class DanglingTextualRepresentationControllerIntegrationTests extends Abs
     }
 
     @Test
-    @DisplayName("A textual view opened on a part includes declarations elsewhere in its document")
-    public void readDocumentContainingPart() {
+    @DisplayName("A textual view opened on a document includes its declarations")
+    public void readDocument() {
         String editingContextId = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
         var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), editingContextId,
-                TextualViewDescription.ID, GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID, "textual representation"));
+                TextualViewDescription.ID, DOCUMENT_ID, "textual representation"));
         String representationId = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
         var result = this.graphQLRequestor.execute("""
                 query readDocument($context: ID!, $view: ID!) {
@@ -103,11 +105,11 @@ public class DanglingTextualRepresentationControllerIntegrationTests extends Abs
     }
 
     @Test
-    @DisplayName("GIVEN a project, WHEN creating a textual representation on a semantic element and removing that same element THEN the representation is also removed")
-    public void testDeleteElementWithWithChildTextualRepresentation() {
+    @DisplayName("Removing an element preserves the document view, and reopening it reuses its identifier")
+    public void reopenDocumentAfterDeletingPart() {
         var result = this.createRepresentationMutationRunner.run(
                 new CreateRepresentationInput(UUID.randomUUID(), GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID, TextualViewDescription.ID,
-                        GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID, "textual representation"));
+                        DOCUMENT_ID, "textual representation"));
 
         TestTransaction.flagForCommit();
         TestTransaction.end();
@@ -138,7 +140,11 @@ public class DanglingTextualRepresentationControllerIntegrationTests extends Abs
         TestTransaction.end();
         TestTransaction.start();
 
-        var checkRepresentationMetadataDeletion = this.representationMetadataSearchService.findMetadataById(AggregateReference.to(UUID.fromString(GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID)), UUID.fromString(representationId));
-        assertThat(checkRepresentationMetadataDeletion).isEmpty();
+        var metadataAfterDeletingPart = this.representationMetadataSearchService.findMetadataById(AggregateReference.to(UUID.fromString(GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID)), UUID.fromString(representationId));
+        assertThat(metadataAfterDeletingPart).isPresent();
+        var reopened = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID,
+                TextualViewDescription.ID, DOCUMENT_ID, "textual representation"));
+        String reopenedId = JsonPath.read(reopened.data(), "$.data.createRepresentation.representation.id");
+        assertThat(reopenedId).isEqualTo(representationId);
     }
 }

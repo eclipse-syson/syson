@@ -11,12 +11,13 @@ Deliver the first read-only action and every subsequent increment behind a singl
 The property is `org.eclipse.syson.experimental.textual.representation.enabled`, read at startup and disabled by default during the experiment.
 
 * [ ] Start with the property absent or `false`. The explorer hides both editor actions, and the server rejects direct requests to open, subscribe, validate or save through the textual editor.
-* [ ] Set the property to `true` and restart the same deployment. The delivered editor actions and server operations become available without rebuilding the frontend.
+* [x] Set the property to `true` and restart the same deployment. The delivered editor actions and server operations become available without rebuilding the frontend.
 * [ ] Once drafts are supported, disable and re-enable the feature between sessions. A local draft remains recoverable unless the user explicitly logged out or discarded it.
 
 == Read a document
 
-* [ ] From the document context menu in the explorer, open its full serialized text in a central read-only tab.
+* [x] From the explorer document menu (the ellipsis button), open its full serialized text in a central read-only tab.
+* [ ] Open the same menu by right-clicking the document. Sirius Web 2026.11.2 currently exposes it through the ellipsis button.
 * [ ] Repeat the action from another workbench view. The same tab becomes active and retains its reading position.
 * [ ] From B in the explorer, choose *Reveal in Textual Editor*. Open or activate the document tab and scroll to B, even when A and B have identical names in different namespaces. Verify tab activation and declaration lookup before extending the editor.
 * [ ] Switch to the diagram and back. The editor retains its scroll position, selection and cursor.

@@ -11,6 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import { OpenTextualEditorMenuItem, OpenTextualEditorPaletteTool } from '../../textual-view/OpenTextualEditorMenuItem';
 import { ExtensionRegistry, representationFactoryExtensionPoint } from '@eclipse-sirius/sirius-components-core';
 import {
   DIAGRAM_REPRESENTATION_KIND,
@@ -135,6 +136,10 @@ sysONExtensionRegistry.addComponent(navigationBarMenuIconExtensionPoint, {
 });
 
 const treeItemContextMenuOverrideContributions: TreeItemContextMenuOverrideContribution[] = [
+  {
+    canHandle: (entry) => entry.id === 'openTextualEditor',
+    component: OpenTextualEditorMenuItem,
+  },
   {
     canHandle: (entry: GQLTreeItemContextMenuEntry) => {
       return entry.id === 'newObjectsFromText';
@@ -273,6 +278,10 @@ sysONExtensionRegistry.putData(widgetContributionExtensionPoint, {
 });
 
 const paletteToolOverriddenContributions: PaletteToolOverriddenContributionProps[] = [
+  {
+    canHandle: (kind, tool) => kind === TREE_REPRESENTATION_KIND && tool.id === 'openTextualEditor',
+    component: OpenTextualEditorPaletteTool,
+  },
   {
     canHandle: (representationDescriptionId: string, tool: GQLTool) => {
       return representationDescriptionId === TREE_REPRESENTATION_KIND && tool.id === 'newObjectsFromText';

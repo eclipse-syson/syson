@@ -35,6 +35,21 @@ test.describe('explorer', () => {
     await new PlaywrightProject(request).deleteProject(projectId);
   });
 
+  test('Open and reopen the same textual editor from the document menu', async ({ page }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    const openEditor = async () => {
+      await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+      await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+    };
+    await openEditor();
+    await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
+    const editorUrl = page.url();
+    await openEditor();
+    await expect(page).toHaveURL(editorUrl);
+    await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
+  });
+
   test("WHEN we select a Package in the explorer THEN we can perform the 'New objects from text' menu entry with a state definition (which starts with an 's')", async ({
     page,
   }) => {

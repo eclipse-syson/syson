@@ -30,8 +30,10 @@ import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.representations.IRepresentation;
 import org.eclipse.sirius.components.representations.VariableManager;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.syson.textual.view.description.TextualViewDescription;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 
 import reactor.core.publisher.Sinks.Many;
@@ -49,12 +51,15 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
 
     private final IRepresentationMetadataPersistenceService metadataPersistenceService;
 
+    private final IRepresentationMetadataSearchService metadataSearchService;
+
     private final boolean enabled;
 
     public CreateTextualViewEventHandler(IObjectSearchService objectSearchService, IRepresentationMetadataPersistenceService metadataPersistenceService,
-            @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+            IRepresentationMetadataSearchService metadataSearchService, @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.metadataPersistenceService = Objects.requireNonNull(metadataPersistenceService);
+        this.metadataSearchService = Objects.requireNonNull(metadataSearchService);
         this.enabled = enabled;
     }
 
@@ -70,19 +75,28 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
             this.objectSearchService.getObject(editingContext, createRepresentationInput.objectId()).ifPresent(object -> variables.put(VariableManager.SELF, object));
             var description = new TextualViewDescription();
             if (!description.getCanCreatePredicate().test(variables)) {
-                payloadSink.tryEmitValue(new ErrorPayload(input.id(), "Select a SysML v2 element to create a textual representation."));
+                payloadSink.tryEmitValue(new ErrorPayload(input.id(), "Select a SysML v2 document to create a textual representation."));
                 changeSink.tryEmitNext(new ChangeDescription(ChangeKind.NOTHING, editingContext.getId(), input));
                 return;
             }
-            var metadata = RepresentationMetadata.newRepresentationMetadata(UUID.randomUUID().toString())
+            var existing = this.metadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(
+                    AggregateReference.to(UUID.fromString(editingContext.getId())), createRepresentationInput.objectId()).stream()
+                    .filter(candidate -> description.getId().equals(candidate.getDescriptionId()))
+                    .findFirst();
+            String id = existing.map(candidate -> candidate.getRepresentationMetadataId().toString()).orElseGet(() -> UUID.randomUUID().toString());
+            var metadata = RepresentationMetadata.newRepresentationMetadata(id)
                     .kind(IRepresentation.KIND_PREFIX + "?type=TextualView")
                     .label(createRepresentationInput.representationName())
                     .descriptionId(description.getId())
                     .iconURLs(List.of())
                     .build();
-            this.metadataPersistenceService.save(input, editingContext, metadata, createRepresentationInput.objectId());
+            String changeKind = ChangeKind.NOTHING;
+            if (existing.isEmpty()) {
+                changeKind = ChangeKind.REPRESENTATION_CREATION;
+                this.metadataPersistenceService.save(input, editingContext, metadata, createRepresentationInput.objectId());
+            }
             payloadSink.tryEmitValue(new CreateRepresentationSuccessPayload(input.id(), metadata));
-            changeSink.tryEmitNext(new ChangeDescription(ChangeKind.REPRESENTATION_CREATION, editingContext.getId(), input));
+            changeSink.tryEmitNext(new ChangeDescription(changeKind, editingContext.getId(), input));
         }
     }
 }

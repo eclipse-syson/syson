@@ -14,10 +14,10 @@ package org.eclipse.syson.textual.view.description;
 
 import java.util.function.Predicate;
 
+import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.sirius.components.representations.IRepresentationDescription;
 import org.eclipse.sirius.components.representations.VariableManager;
 import org.eclipse.syson.sysml.Element;
-import org.eclipse.syson.sysml.ViewUsage;
 
 /**
  * Description of the SysON textual representation.
@@ -40,8 +40,8 @@ public class TextualViewDescription implements IRepresentationDescription {
 
     @Override
     public Predicate<VariableManager> getCanCreatePredicate() {
-        return variableManager -> variableManager.get(VariableManager.SELF, Element.class)
-                .filter(element -> !(element instanceof ViewUsage))
+        return variableManager -> variableManager.get(VariableManager.SELF, Resource.class)
+                .filter(resource -> resource.getContents().stream().anyMatch(Element.class::isInstance))
                 .isPresent();
     }
 }
