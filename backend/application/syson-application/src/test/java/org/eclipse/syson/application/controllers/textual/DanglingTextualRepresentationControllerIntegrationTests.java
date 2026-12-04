@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
@@ -32,6 +33,7 @@ import org.eclipse.sirius.components.core.api.SuccessPayload;
 import org.eclipse.sirius.components.graphql.tests.CreateRepresentationMutationRunner;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionInput;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionRunner;
+import org.eclipse.sirius.components.graphql.tests.api.IGraphQLRequestor;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.syson.AbstractIntegrationTests;
@@ -76,9 +78,28 @@ public class DanglingTextualRepresentationControllerIntegrationTests extends Abs
     @Autowired
     private IEditService editService;
 
+    @Autowired
+    private IGraphQLRequestor graphQLRequestor;
+
     @BeforeEach
     public void setUp() {
         this.givenInitialServerState.initialize();
+    }
+
+    @Test
+    @DisplayName("A textual view opened on a part includes declarations elsewhere in its document")
+    public void readDocumentContainingPart() {
+        String editingContextId = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), editingContextId,
+                TextualViewDescription.ID, GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID, "textual representation"));
+        String representationId = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
+        var result = this.graphQLRequestor.execute("""
+                query readDocument($context: ID!, $view: ID!) {
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) } }
+                }
+                """, Map.of("context", editingContextId, "view", representationId));
+        String text = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent");
+        assertThat(text).contains("PartDefinition", "AllocationDefinition");
     }
 
     @Test

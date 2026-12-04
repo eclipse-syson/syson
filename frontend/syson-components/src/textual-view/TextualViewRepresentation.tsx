@@ -27,34 +27,27 @@ const TextualViewEditor = lazy(() =>
 
 export const TEXTUAL_VIEW_REPRESENTATION_KIND = 'siriusComponents://representation?type=TextualView';
 
-const getTextualViewDescription = gql`
-  query getTextualViewDescription($editingContextId: ID!) {
+const getTextualViewContent = gql`
+  query getTextualViewContent($editingContextId: ID!, $representationId: ID!) {
     viewer {
       editingContext(editingContextId: $editingContextId) {
-        representationDescription(representationDescriptionId: "syson-textual-view") {
-          id
-        }
+        textualViewContent(representationId: $representationId)
       }
     }
   }
 `;
 
-interface TextualViewDescriptionData {
-  viewer: { editingContext: { representationDescription: { id: string } | null } | null };
+interface TextualViewContentData {
+  viewer: { editingContext: { textualViewContent: string | null } | null };
 }
-
-const mockedSysMLDocument = `package SimpleModel {
-  part def Vehicle;
-  part vehicle : Vehicle;
-}`;
 
 export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationHandle, RepresentationComponentProps>(
   (
     { editingContextId, representationId }: RepresentationComponentProps,
     ref: ForwardedRef<WorkbenchMainRepresentationHandle>
   ): JSX.Element => {
-    const { data, loading, error } = useQuery<TextualViewDescriptionData>(getTextualViewDescription, {
-      variables: { editingContextId },
+    const { data, loading, error } = useQuery<TextualViewContentData>(getTextualViewContent, {
+      variables: { editingContextId, representationId },
       fetchPolicy: 'network-only',
     });
     useImperativeHandle(
@@ -71,13 +64,14 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     if (loading) {
       return <RepresentationLoadingIndicator />;
     }
-    if (error || !data?.viewer.editingContext?.representationDescription) {
+    const text = data?.viewer.editingContext?.textualViewContent;
+    if (error || text == null) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
     }
     return (
       <Box sx={{ height: '100%', minHeight: 0 }}>
         <Suspense fallback={<RepresentationLoadingIndicator />}>
-          <TextualViewEditor text={mockedSysMLDocument} />
+          <TextualViewEditor text={text} />
         </Suspense>
       </Box>
     );

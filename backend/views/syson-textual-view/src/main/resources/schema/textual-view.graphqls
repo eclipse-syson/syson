@@ -2,3 +2,7 @@ type TextualViewDescription implements RepresentationDescription {
   id: ID!
   label: String!
 }
+
+extend type EditingContext {
+  textualViewContent(representationId: ID!): String
+}
