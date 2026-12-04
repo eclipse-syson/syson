@@ -18,9 +18,9 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 
 * [x] From the explorer document menu (the ellipsis button), open its full serialized text in a central read-only tab.
 * [ ] Open the same menu by right-clicking the document. Sirius Web 2026.11.2 currently exposes it through the ellipsis button.
-* [x] Reveal the active textual view in the explorer. Select the document row.
+* [x] Reveal a newly opened textual view in the explorer. Select the document row. After the caret moves, reveal the innermost serialized declaration containing it.
 * [ ] Repeat the action from another workbench view. The same tab becomes active and retains its reading position.
-* [ ] From B in the explorer, choose *Show in* > *Textual Editor*. Open or activate the document tab and scroll to B, even when A and B have identical names in different namespaces. Verify tab activation and declaration lookup before extending the editor.
+* [x] From B in the explorer, choose *Show in* > *Textual Editor*. Open or activate the document tab and scroll to B, even when A and B have identical names in different namespaces. Verify tab activation and declaration lookup before extending the editor.
 * [ ] Switch to the diagram and back. The editor retains its scroll position, selection and cursor.
 * [ ] Display line numbers and SysML highlighting. Verify keyboard selection and copy, and a button to copy the entire text.
 * [ ] Show serialization diagnostics alongside partial, copyable text. Revealing a missing declaration shows the start and a diagnostic.

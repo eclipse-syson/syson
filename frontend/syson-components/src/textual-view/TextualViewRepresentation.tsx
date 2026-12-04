@@ -22,6 +22,8 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle, useState } from 'react';
 
+import { TextualElementRange } from './TextualViewEditor.types';
+
 const TextualViewEditor = lazy(() =>
   import('./TextualViewEditor').then(({ TextualViewEditor }) => ({ default: TextualViewEditor }))
 );
@@ -52,7 +54,7 @@ interface TextualViewContentData {
       textualViewContent: {
         documentId: string;
         text: string;
-        elementRanges: { elementId: string; start: number; end: number }[];
+        elementRanges: TextualElementRange[];
       } | null;
     } | null;
   };
@@ -76,6 +78,8 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
         if ('revealElementId' in entry && typeof entry.revealElementId === 'string') {
           const range = content.elementRanges.find((range) => range.elementId === entry.revealElementId);
           setReveal({ offset: range?.start ?? 0, missing: !range });
+          setSelection({ entries: [{ id: range?.elementId ?? content.documentId }] });
+          return;
         }
         setSelection({ entries: [{ id: content.documentId }] });
       }
@@ -94,8 +98,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     if (loading) {
       return <RepresentationLoadingIndicator />;
     }
-    const text = content?.text;
-    if (error || text == null) {
+    if (error || !content) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
     }
     return (
@@ -104,7 +107,12 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
           <Alert severity="warning">The declaration could not be located in the generated text.</Alert>
         )}
         <Suspense fallback={<RepresentationLoadingIndicator />}>
-          <TextualViewEditor text={text} reveal={reveal} />
+          <TextualViewEditor
+            text={content.text}
+            reveal={reveal}
+            elementRanges={content.elementRanges}
+            documentId={content.documentId}
+          />
         </Suspense>
       </Box>
     );

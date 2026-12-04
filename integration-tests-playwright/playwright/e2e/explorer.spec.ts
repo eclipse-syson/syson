@@ -76,9 +76,34 @@ test.describe('explorer', () => {
     await showIn('Package1');
     await expect(editor.locator('.active-line-number')).toHaveText('1');
     await expect(page).toHaveURL(url => url.pathname === new URL(editorUrl).pathname);
+    await page.keyboard.press('ArrowDown');
+    await expect(editor.locator('.active-line-number')).toHaveText('2');
     await page.getByTestId('explorer-reveal-selection-button').click();
-    await expect(explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]')).toHaveAttribute('data-testid', 'selected');
+    await expect(explorer.explorerLocator.locator('[data-treeitemlabel="view1 [GeneralView]"]')).toHaveAttribute('data-testid', 'selected');
     await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
+  });
+
+  test('Reveal the declaration under the caret when two elements have the same name', async ({ page }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.insertTextualSysMLv2('Package1', 'package Left { part wheel; } package Right { part wheel; }');
+    await explorer.expandAll('Package1');
+    const wheels = explorer.explorerLocator.locator('[data-treeitemlabel="wheel"]');
+    await expect(wheels).toHaveCount(2);
+    const secondWheel = await wheels.nth(1).getAttribute('data-treeitemid');
+    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+    const lines = page.locator('.monaco-editor .view-line').filter({ hasText: 'wheel' });
+    await expect(lines).toHaveCount(2);
+    await lines.nth(1).click({ position: { x: 12, y: 6 } });
+    await page.getByTestId('explorer-reveal-selection-button').click();
+    await expect(explorer.explorerLocator.locator(`[data-treeitemid="${secondWheel}"]`)).toHaveAttribute('data-testid', 'selected');
+    await wheels.first().getByTestId('wheel-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    await page.keyboard.press('End');
+    await page.getByTestId('explorer-reveal-selection-button').click();
+    await expect(wheels.first()).toHaveAttribute('data-testid', 'selected');
   });
 
   test("WHEN we select a Package in the explorer THEN we can perform the 'New objects from text' menu entry with a state definition (which starts with an 's')", async ({

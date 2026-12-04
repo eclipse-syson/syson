@@ -11,7 +11,15 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+export interface TextualElementRange {
+  elementId: string;
+  start: number;
+  end: number;
+}
+
 export interface TextualViewEditorProps {
+  elementRanges: TextualElementRange[];
+  documentId: string;
   text: string;
   reveal: { offset: number } | null;
 }
