@@ -114,6 +114,8 @@ Document the differences from the published KerML 1.0 OCL, including OMG issue K
 - https://github.com/eclipse-syson/syson/issues/2673[#2673] [import] Fix uploads that produced empty documents for SysML models containing long sequence literals.
 Raise the JSON nesting limit from 255 to 500 and report an upload error if the model exceeds it.
 
+- https://github.com/eclipse-syson/syson/issues/2706[#2706] [impact analysis] Prevent editing context adapters from accumulating after previews and resolve standard library namespaces from the restored resources.
+
 === Improvements
 
 - https://github.com/eclipse-syson/syson/issues/2582[#2582] [details] Extract the Details view providers into the new `syson-form-details-view` module.
