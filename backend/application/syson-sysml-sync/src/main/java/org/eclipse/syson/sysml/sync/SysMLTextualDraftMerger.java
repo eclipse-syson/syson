@@ -26,6 +26,7 @@ import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.sysml.util.ElementUtil;
 
 /**
@@ -68,6 +69,11 @@ public final class SysMLTextualDraftMerger {
      * <p>
      * Neither the snapshot nor the current model is modified until the session merges.
      * </p>
+     * <p>
+     * The text is compared with the snapshot of the document itself: the model data the serialization leaves out of the
+     * text, or represents with another structure, is seen as changed by the draft. An editor knowing the text it showed
+     * prepares the merge with that base text instead, so that only the changes made to the text are merged.
+     * </p>
      *
      * @param snapshot
      *            the resource set holding the model the text was written from: the documents of the project, and the
@@ -80,8 +86,18 @@ public final class SysMLTextualDraftMerger {
      * @param text
      *            the new SysML text of the whole document.
      * @return the merge session, or the diagnostics forbidding the merge.
+     * @see #prepare(ResourceSet, ResourceSet, URI, String, String)
      */
     public SysMLMergePreparation prepare(ResourceSet snapshot, ResourceSet current, URI document, String text) {
+        return this.prepare(snapshot, current, document, null, text);
+    }
+
+    /**
+     * Prepares a save from the base text displayed in the editor and a draft edited from it.
+     * The SysML renderer and parser can represent the same content with different model structures.
+     * Apply only changes between the two parsed texts to a copy of the snapshot before comparing against the live model.
+     */
+    public SysMLMergePreparation prepare(ResourceSet snapshot, ResourceSet current, URI document, String baseText, String text) {
         List<String> blocking = new ArrayList<>();
         Resource origin = snapshot.getResource(document, false);
         Resource currentDocument = current.getResource(document, false);
@@ -93,7 +109,8 @@ public final class SysMLTextualDraftMerger {
         }
         SysMLMergePreparation preparation = null;
         if (blocking.isEmpty()) {
-            SysMLParsedDraft parsed = this.parser.parse(this.linkingContext(snapshot, current, document), text);
+            ResourceSet context = this.linkingContext(snapshot, current, document);
+            SysMLParsedDraft parsed = this.parser.parse(context, text);
             blocking.addAll(parsed.blockingDiagnostics());
             if (parsed.root() == null && blocking.isEmpty()) {
                 blocking.add("The text could not be imported");
@@ -102,13 +119,62 @@ public final class SysMLTextualDraftMerger {
                 Resource draft = new ResourceImpl(document);
                 draft.getContents().add(parsed.root());
                 new ResourceSetImpl().getResources().add(draft);
-                preparation = this.merger.prepare(List.of(origin), List.of(currentDocument), List.of(draft));
+                preparation = this.compare(context, origin, currentDocument, draft, baseText);
             }
         }
         if (preparation == null) {
             preparation = new SysMLMergePreparation(blocking, Optional.empty());
         }
         return preparation;
+    }
+
+    /**
+     * Compares the imported draft with the current document: through the changes between the base text and the draft
+     * when the base text is known, else directly from the snapshot of the document.
+     */
+    private SysMLMergePreparation compare(ResourceSet context, Resource origin, Resource current, Resource draft, String baseText) {
+        SysMLMergePreparation preparation;
+        if (baseText == null) {
+            preparation = this.merger.prepare(List.of(origin), List.of(current), List.of(draft));
+        } else {
+            preparation = this.prepareTextualChanges(context, origin, current, draft, baseText);
+        }
+        return preparation;
+    }
+
+    private SysMLMergePreparation prepareTextualChanges(ResourceSet context, Resource origin, Resource current, Resource draft, String baseText) {
+        SysMLParsedDraft base = this.parser.parse(context, baseText);
+        if (!base.blockingDiagnostics().isEmpty() || base.root() == null) {
+            List<String> messages = new ArrayList<>();
+            messages.add("The original document could not be reparsed safely.");
+            messages.addAll(base.blockingDiagnostics());
+            return new SysMLMergePreparation(messages, Optional.empty());
+        }
+        Resource parsedOrigin = new ResourceImpl(origin.getURI());
+        new ResourceSetImpl().getResources().add(parsedOrigin);
+        parsedOrigin.getContents().add(base.root());
+
+        Resource candidate = new ResourceImpl(origin.getURI());
+        new ResourceSetImpl().getResources().add(candidate);
+        var copier = new EcoreUtil.Copier(false, true);
+        candidate.getContents().addAll(copier.copyAll(origin.getContents()));
+        copier.copyReferences();
+        var projection = this.merger.prepare(List.of(parsedOrigin), List.of(candidate), List.of(draft));
+        return projection.session().map(session -> this.applyToSnapshot(origin, current, candidate, session)).orElse(projection);
+    }
+
+    private SysMLMergePreparation applyToSnapshot(Resource origin, Resource current, Resource candidate, SysMLMergeSession session) {
+        var conflicts = session.pendingConflicts();
+        SysMLMergePreparation result;
+        if (!conflicts.isEmpty()) {
+            var messages = conflicts.stream().map(conflict -> "Cannot apply the textual change to the original model: " + conflict.description()).toList();
+            result = new SysMLMergePreparation(messages, Optional.empty());
+        } else if (!session.mergeNonConflictingChanges().isComplete()) {
+            result = new SysMLMergePreparation(List.of("Cannot apply all textual changes to the original model."), Optional.empty());
+        } else {
+            result = this.merger.prepare(List.of(origin), List.of(current), List.of(candidate));
+        }
+        return result;
     }
 
     /**

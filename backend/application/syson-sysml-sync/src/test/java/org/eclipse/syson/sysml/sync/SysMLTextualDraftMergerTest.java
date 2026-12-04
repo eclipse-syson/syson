@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.EcoreUtil;
@@ -125,6 +126,7 @@ public class SysMLTextualDraftMergerTest {
     @DisplayName("GIVEN Bob renamed an element Alice's text refers to, WHEN she saves, THEN the unchanged reference keeps its target and both sides' changes are merged")
     @Test
     public void keepsReferencesToElementsRenamedMeanwhile() {
+        String shown = this.documents.serialize(this.live.get(1));
         Element engineDefinition = SysMLTextualDocuments.find(this.live.get(0), "Definitions::Engine").orElseThrow();
         Element engine = this.architecture("Architecture::car::engine");
         String engineId = engine.getElementId();
@@ -132,7 +134,9 @@ public class SysMLTextualDraftMergerTest {
         new SysMLModelEdits(this.live.get(1)).rename("Architecture::car::engine", "motor");
         this.typedPart("Architecture::car", "seat", "Definitions::Seat");
 
-        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+        var preparation = this.merger.prepare(this.snapshot, this.current, DOCUMENT, shown, this.text(ALICE));
+        assertThat(preparation.blockingDiagnostics()).isEmpty();
+        var session = preparation.session().orElseThrow();
 
         assertThat(session.pendingConflicts()).isEmpty();
         assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
@@ -193,6 +197,27 @@ public class SysMLTextualDraftMergerTest {
         assertThat(this.typeOf("Architecture::car::spareTyre")).isSameAs(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Rim").orElseThrow());
         assertThat(this.architecture("Architecture::car::engine")).isSameAs(engine);
         assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Saving a textual addition preserves model data absent from the source text")
+    public void preservesModelDataAbsentFromText() {
+        Resource document = this.live.get(1);
+        var root = (Element) document.getContents().getFirst();
+        var annotation = EcoreFactory.eINSTANCE.createEAnnotation();
+        annotation.setSource("model-only");
+        root.getEAnnotations().add(annotation);
+        var origin = SysMLTextualDocuments.snapshot(this.current);
+        String shown = this.documents.serialize(document);
+        String edited = shown.replace("part engine : Engine;", "part engine : Engine; part spareEngine : Engine;");
+
+        var preparation = this.merger.prepare(origin, this.current, DOCUMENT, shown, edited);
+        assertThat(preparation.blockingDiagnostics()).isEmpty();
+        var session = preparation.session().orElseThrow();
+        assertThat(session.pendingConflicts()).isEmpty();
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        assertThat(root.getEAnnotations()).contains(annotation);
+        assertThat(this.typeOf("Architecture::car::spareEngine")).isSameAs(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Engine").orElseThrow());
     }
 
     @DisplayName("GIVEN a text with a syntax error or an unresolved reference, WHEN Alice saves, THEN the merge is refused with the diagnostics and nothing changes")

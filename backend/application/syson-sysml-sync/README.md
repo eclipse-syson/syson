@@ -59,12 +59,12 @@ report.isComplete(); // true once no conflict is pending and no draft change is 
 ## Merging the text of a textual editor
 
 `SysMLTextualDraftMerger` is the entry point for the textual editor of SysON (see ADR-004): it takes the snapshot of
-the project taken when the editor showed the document, the editing context's resource set and the new text of the
-document.
+the project taken when the editor showed the document, the editing context's resource set, the text originally
+displayed and the new text of the document.
 
 ```java
 SysMLTextualDraftMerger merger = new SysMLTextualDraftMerger(parser); // SysON's parsing service, see SysMLDraftParser
-SysMLMergePreparation preparation = merger.prepare(snapshot, editingContextResourceSet, documentUri, text);
+SysMLMergePreparation preparation = merger.prepare(snapshot, editingContextResourceSet, documentUri, baseText, text);
 if (preparation.isBlocked()) {
     // Syntax errors, unresolved references...: show preparation.blockingDiagnostics(), keep the draft.
 } else {
@@ -76,6 +76,8 @@ if (preparation.isBlocked()) {
 - The text is imported in the context of the snapshot, where it replaces the edited document: an unchanged reference
   keeps its target even if the current model renamed it since. The snapshot may leave out the standard libraries,
   which are then taken from the current resource set.
+- Changes between the two parsed texts are applied to a copy of the snapshot before the final comparison. This
+  keeps model details that the serializer omits from the text.
 - The snapshot shares the identifiers of the current model, which relates the elements of both exactly, whatever
   changed in the current model. When nothing changed, the snapshot can be the current resource set itself; a current
   model left unchanged since the snapshot simply has no changes to report.
