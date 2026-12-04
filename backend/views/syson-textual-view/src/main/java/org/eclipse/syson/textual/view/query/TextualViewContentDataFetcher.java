@@ -29,7 +29,7 @@ import graphql.schema.DataFetchingEnvironment;
  * @author cbrun
  */
 @QueryDataFetcher(type = "EditingContext", field = "textualViewContent")
-public class TextualViewContentDataFetcher implements IDataFetcherWithFieldCoordinates<CompletableFuture<String>> {
+public class TextualViewContentDataFetcher implements IDataFetcherWithFieldCoordinates<CompletableFuture<TextualViewContentPayload>> {
 
     private final IEditingContextDispatcher dispatcher;
 
@@ -41,7 +41,7 @@ public class TextualViewContentDataFetcher implements IDataFetcherWithFieldCoord
     }
 
     @Override
-    public CompletableFuture<String> get(DataFetchingEnvironment environment) {
+    public CompletableFuture<TextualViewContentPayload> get(DataFetchingEnvironment environment) {
         if (!this.enabled) {
             return CompletableFuture.completedFuture(null);
         }
@@ -49,7 +49,6 @@ public class TextualViewContentDataFetcher implements IDataFetcherWithFieldCoord
         var input = new TextualViewContentInput(UUID.randomUUID(), UUID.fromString(representationId));
         return this.dispatcher.dispatchQuery(environment.getSource(), input)
                 .ofType(TextualViewContentPayload.class)
-                .map(TextualViewContentPayload::text)
                 .toFuture();
     }
 }

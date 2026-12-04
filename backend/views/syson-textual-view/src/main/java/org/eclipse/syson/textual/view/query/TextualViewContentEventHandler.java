@@ -21,6 +21,7 @@ import org.eclipse.sirius.components.collaborative.api.ChangeDescription;
 import org.eclipse.sirius.components.collaborative.api.IEditingContextEventHandler;
 import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.core.api.IIdentityService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
@@ -49,7 +50,10 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
 
     private final IObjectSearchService objectSearchService;
 
-    public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService) {
+    private final IIdentityService identityService;
+
+    public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService) {
+        this.identityService = Objects.requireNonNull(identityService);
         this.metadataSearchService = Objects.requireNonNull(metadataSearchService);
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
     }
@@ -99,6 +103,6 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
                 .map(Element.class::cast)
                 .map(serializer::serialize)
                 .collect(Collectors.joining("\n"));
-        return new TextualViewContentPayload(request.id(), text);
+        return new TextualViewContentPayload(request.id(), this.identityService.getId(resource.get()), text);
     }
 }

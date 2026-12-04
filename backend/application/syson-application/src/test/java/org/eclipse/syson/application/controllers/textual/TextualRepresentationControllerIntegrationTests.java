@@ -97,10 +97,10 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         String representationId = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
         var result = this.graphQLRequestor.execute("""
                 query readDocument($context: ID!, $view: ID!) {
-                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) } }
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { text documentId } } }
                 }
                 """, Map.of("context", editingContextId, "view", representationId));
-        String text = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent");
+        String text = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.text");
         assertThat(text).contains("PartDefinition", "AllocationDefinition");
     }
 

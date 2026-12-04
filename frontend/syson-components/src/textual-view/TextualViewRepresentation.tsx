@@ -13,13 +13,14 @@
 
 import { gql, useQuery } from '@apollo/client';
 import {
+  useSelection,
   RepresentationComponentProps,
   RepresentationLoadingIndicator,
   WorkbenchMainRepresentationHandle,
 } from '@eclipse-sirius/sirius-components-core';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useImperativeHandle } from 'react';
+import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle } from 'react';
 
 const TextualViewEditor = lazy(() =>
   import('./TextualViewEditor').then(({ TextualViewEditor }) => ({ default: TextualViewEditor }))
@@ -31,14 +32,14 @@ const getTextualViewContent = gql`
   query getTextualViewContent($editingContextId: ID!, $representationId: ID!) {
     viewer {
       editingContext(editingContextId: $editingContextId) {
-        textualViewContent(representationId: $representationId)
+        textualViewContent(representationId: $representationId) { documentId text }
       }
     }
   }
 `;
 
 interface TextualViewContentData {
-  viewer: { editingContext: { textualViewContent: string | null } | null };
+  viewer: { editingContext: { textualViewContent: { documentId: string; text: string } | null } | null };
 }
 
 export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationHandle, RepresentationComponentProps>(
@@ -50,6 +51,13 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       variables: { editingContextId, representationId },
       fetchPolicy: 'network-only',
     });
+    const content = data?.viewer.editingContext?.textualViewContent;
+    const { selection, setSelection } = useSelection();
+    useEffect(() => {
+      if (content && selection.entries.length === 1 && selection.entries[0]?.id === representationId) {
+        setSelection({ entries: [{ id: content.documentId }] });
+      }
+    }, [content, representationId, selection, setSelection]);
     useImperativeHandle(
       ref,
       () => {
@@ -64,7 +72,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     if (loading) {
       return <RepresentationLoadingIndicator />;
     }
-    const text = data?.viewer.editingContext?.textualViewContent;
+    const text = content?.text;
     if (error || text == null) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
     }

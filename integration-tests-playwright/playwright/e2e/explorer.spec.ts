@@ -39,14 +39,19 @@ test.describe('explorer', () => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
     const openEditor = async () => {
-      await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+      await explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]').getByTestId('SysMLv2.sysml-more').click();
       await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
     };
     await openEditor();
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
     const editorUrl = page.url();
+    const document = explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]');
+    await page.reload();
+    await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
+    await page.getByTestId('explorer-reveal-selection-button').click();
+    await expect(document).toHaveAttribute('data-testid', 'selected');
     await openEditor();
-    await expect(page).toHaveURL(editorUrl);
+    await expect(page).toHaveURL((url) => url.pathname === new URL(editorUrl).pathname);
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
   });
 

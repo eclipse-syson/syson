@@ -4,5 +4,10 @@ type TextualViewDescription implements RepresentationDescription {
 }
 
 extend type EditingContext {
-  textualViewContent(representationId: ID!): String
+  textualViewContent(representationId: ID!): TextualViewContent
+}
+
+type TextualViewContent {
+  documentId: ID!
+  text: String!
 }

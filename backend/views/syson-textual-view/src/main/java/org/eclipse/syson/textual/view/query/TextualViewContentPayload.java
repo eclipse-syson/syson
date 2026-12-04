@@ -21,5 +21,5 @@ import org.eclipse.sirius.components.core.api.IPayload;
  *
  * @author cbrun
  */
-public record TextualViewContentPayload(UUID id, String text) implements IPayload {
+public record TextualViewContentPayload(UUID id, String documentId, String text) implements IPayload {
 }
