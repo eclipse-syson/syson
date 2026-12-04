@@ -23,6 +23,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import { ForwardedRef, forwardRef, JSX, lazy, Suspense, useEffect, useImperativeHandle, useState } from 'react';
 
+import { TextualDraftValidation, useTextualDraftValidation } from './TextualDraftValidation';
 import { useTextualDraft } from './useTextualDraft';
 import { TextualElementRange } from './TextualViewEditor.types';
 
@@ -100,6 +101,12 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       fetchPolicy: 'no-cache',
     });
     const revision = revisions?.viewer.editingContext?.textualDocumentRevision;
+    const validation = useTextualDraftValidation({
+      editingContextId,
+      documentId: content?.documentId,
+      text: draft?.text,
+      revision: revision === undefined ? content?.revision : revision,
+    });
     const pendingRefresh =
       !!content && revision !== undefined && (draft ? draft.revision : content.revision) !== revision;
     useEffect(() => {
@@ -145,37 +152,52 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     }
     return (
       <Box sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {dirty && (
-          <Alert
-            severity="info"
-            role="status"
-            action={
-              <Button
-                color="inherit"
-                onClick={() => {
-                  if (changeDraft(null)) {
-                    setDiscardCount((count) => count + 1);
-                  }
-                }}>
-                Discard draft
-              </Button>
-            }>
-            Local draft
-          </Alert>
-        )}
-        {draftError && <Alert severity="warning">{draftError}</Alert>}
-        {key && !writable && !draftError && (
-          <Alert severity="info" role="status">
-            Read-only. This document is open for editing in another browser tab. Close that editor to edit here.
-          </Alert>
-        )}
-        {pendingRefresh && (
-          <Alert severity="info" role="status">
-            {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
-          </Alert>
-        )}
-        {revisionError && <Alert severity="warning">Unable to check for model changes.</Alert>}
-        {revealMissing && <Alert severity="warning">The declaration could not be located in the displayed text.</Alert>}
+        <Box
+          role="group"
+          aria-label="Textual editor status"
+          sx={{
+            flex: '0 0 36px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.5,
+            px: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+            typography: 'caption',
+            color: 'text.secondary',
+            whiteSpace: 'nowrap',
+            overflowX: 'auto',
+            '& > *': { flexShrink: 0 },
+          }}>
+          <span>{dirty ? 'Local draft' : writable ? 'Saved' : 'Read-only'}</span>
+          {draft && <TextualDraftValidation result={validation} />}
+          {pendingRefresh && (
+            <Box component="span" role="status" sx={{ color: 'warning.dark' }}>
+              {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
+            </Box>
+          )}
+          {draftError && <span role="alert">{draftError}</span>}
+          {key && !writable && !draftError && (
+            <span role="status">
+              This document is open for editing in another browser tab. Close that editor to edit here.
+            </span>
+          )}
+          {revisionError && <span role="alert">Unable to check for model changes.</span>}
+          {revealMissing && <span role="status">The declaration could not be located in the displayed text.</span>}
+          {dirty && (
+            <Button
+              size="small"
+              color="inherit"
+              sx={{ ml: 'auto' }}
+              onClick={() => {
+                if (changeDraft(null)) {
+                  setDiscardCount((count) => count + 1);
+                }
+              }}>
+              Discard draft
+            </Button>
+          )}
+        </Box>
         <Box
           sx={{ flex: 1, minHeight: 0 }}
           onKeyDown={(event) => {
@@ -188,6 +210,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             <TextualViewEditor
               key={`${content.documentId}:${writable}:${discardCount}`}
               draft={draft}
+              diagnostics={draft && Array.isArray(validation) ? validation : undefined}
               onDraftChange={changeDraft}
               readOnly={!writable}
               revision={content.revision}

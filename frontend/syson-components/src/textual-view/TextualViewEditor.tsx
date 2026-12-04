@@ -67,11 +67,37 @@ export const TextualViewEditor = ({
   elementRanges,
   documentId,
   draft,
+  diagnostics,
   onDraftChange,
   readOnly,
   revision,
 }: TextualViewEditorProps): JSX.Element => {
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!model) {
+      return;
+    }
+    const markers: monaco.editor.IMarkerData[] = [];
+    for (const message of diagnostics ?? []) {
+      const match = /^line (\d+):(\d+): /.exec(message);
+      if (match) {
+        const line = Number(match[1]);
+        // ANTLR counts code points, whereas Monaco columns count UTF-16 code units.
+        const prefix = Array.from(model.getLineContent(line)).slice(0, Number(match[2])).join('');
+        const column = prefix.length + 1;
+        markers.push({
+          message,
+          severity: monaco.MarkerSeverity.Error,
+          startLineNumber: line,
+          startColumn: column,
+          endLineNumber: line,
+          endColumn: model.getWordAtPosition({ lineNumber: line, column })?.endColumn ?? column + 1,
+        });
+      }
+    }
+    monaco.editor.setModelMarkers(model, 'sysml-draft', markers);
+  }, [editor, diagnostics]);
   const applyingRefresh = useRef(false);
   const dirty = draft !== null;
   const displayed = useRef({

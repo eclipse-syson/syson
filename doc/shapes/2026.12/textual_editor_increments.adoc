@@ -41,9 +41,9 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 
 == Validate and communicate changes
 
-* [ ] On each edit disable Save immediately. Show validation pending, then checking after one second without another edit. Reject invalid SysML syntax and show its diagnostic.
-* [ ] Enter syntactically valid text containing an unresolved reference. Keep Save disabled and identify the unresolved reference. Correct it and verify again.
-* [ ] Change any element in the open document from a diagram or another session. Immediately show the model-change indicator alongside the draft validation status, preserve text and selection, disable Save and schedule revalidation after one second of inactivity.
+* [x] Show validation pending as soon as the draft changes. Check syntax and references after one second without another edit. Keep a fixed-height status bar above the text and open diagnostic details on request.
+* [x] Revalidate when the open document revision changes. Keep the model-change indicator visible alongside validation and preserve local edits.
+* [ ] Disable Save immediately on a text or model change and throughout validation.
 * [ ] Deliver validation results out of order. Only a result for the current text and latest known document revision can enable Save, and only if syntax is valid, every reference resolves and no blocking diagnostic remains.
 
 == Apply an explicit save

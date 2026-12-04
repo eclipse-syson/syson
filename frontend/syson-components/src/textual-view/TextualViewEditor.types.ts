@@ -25,6 +25,7 @@ export interface TextualDraft {
 
 export interface TextualViewEditorProps {
   draft: TextualDraft | null;
+  diagnostics?: string[];
   onDraftChange: (draft: TextualDraft | null) => void;
   readOnly: boolean;
   revision: string | null;

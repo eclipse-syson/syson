@@ -115,7 +115,9 @@ test.describe('explorer', () => {
       await other.goto(page.url());
       const otherLines = other.locator('.monaco-editor .view-lines');
       await expect(otherLines).toContainText('package Package1');
-      await expect(other.getByText('Read-only. This document is open for editing in another browser tab. Close that editor to edit here.')).toBeVisible();
+      const status = other.getByRole('group', { name: 'Textual editor status' });
+      await expect(status.getByText('Read-only', { exact: true })).toBeVisible();
+      await expect(status.getByText('This document is open for editing in another browser tab. Close that editor to edit here.')).toBeVisible();
       const otherExplorer = new PlaywrightExplorer(other);
       await expect(otherExplorer.explorerLocator.locator('[data-treeitemlabel="SysMLv2.sysml"]')).toBeVisible();
       if (!(await otherExplorer.explorerLocator.locator('[data-treeitemlabel="Package1"]').isVisible())) {
@@ -128,6 +130,7 @@ test.describe('explorer', () => {
       await expect(page.getByText('Model changed. Your local edits are preserved.')).toBeVisible();
       await expect(lines).toHaveText('X');
       await page.getByTestId('close-representation-tab-SysMLv2.sysml').click();
+      await expect(status.getByText('Read-only', { exact: true })).toHaveCount(0);
       await expect(otherLines).toHaveText('X');
       await other.reload();
       await expect(otherLines).toHaveText('X');
@@ -140,6 +143,44 @@ test.describe('explorer', () => {
     } finally {
       await other.close();
     }
+  });
+
+  test('Validate syntax and references while preserving the model', async ({ page }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const lines = page.locator('.monaco-editor .view-lines');
+    const editor = page.locator('.monaco-editor');
+    await expect(lines).toContainText('package Package1');
+    const originalBounds = await editor.boundingBox();
+    const statusBar = await page.getByRole('group', { name: 'Textual editor status' }).boundingBox();
+    expect(statusBar!.y + statusBar!.height).toBeLessThanOrEqual(originalBounds!.y);
+    const problems = page.getByRole('button', { name: /^\d+ problems?$/i });
+    const checkProblem = async (message: RegExp) => {
+      await problems.click({ timeout: 15000 });
+      await expect(page.getByRole('dialog', { name: 'Draft diagnostics' })).toContainText(message);
+      expect(await editor.boundingBox()).toEqual(originalBounds);
+      await page.keyboard.press('Escape');
+    };
+    const replaceText = async (text: string) => {
+      await lines.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.insertText(text);
+      await expect(page.getByText('Validation pending', { exact: true })).toBeVisible();
+    };
+    await replaceText('package P {');
+    const syntaxMarker = editor.locator('.squiggly-error');
+    await expect(syntaxMarker.first()).toBeVisible({ timeout: 15000 });
+    await checkProblem(/syntax|line|missing|expect/i);
+    await replaceText('package P { part x : MissingType; }');
+    await checkProblem(/MissingType/);
+    await expect(syntaxMarker).toHaveCount(0);
+    await replaceText('package P { part def T; part x : T; }');
+    await expect(page.getByText('Draft syntax and references are valid.')).toBeVisible({ timeout: 15000 });
+    expect(await editor.boundingBox()).toEqual(originalBounds);
+    await expect(explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]')).toBeVisible();
   });
 
   test('Reveal an unchanged declaration below a local textual edit', async ({ page }) => {
