@@ -19,6 +19,7 @@ import org.eclipse.emf.common.notify.impl.AdapterImpl;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
+import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.syson.sysml.parser.DanglingLink;
 
 /**
@@ -40,6 +41,24 @@ public final class ImportedReferenceText extends AdapterImpl {
         this.omgFeature = link.reference();
         this.expectedType = link.eClass();
         this.names = List.copyOf(link.targets());
+    }
+
+    /** Captures the same text as another spelling, for an owner of the same type. */
+    private ImportedReferenceText(ImportedReferenceText spelling) {
+        this.sourceFeature = spelling.sourceFeature;
+        this.omgFeature = spelling.omgFeature;
+        this.expectedType = spelling.expectedType;
+        this.names = spelling.names;
+    }
+
+    /** Tells whether this text spells the targets of the given reference of its owner. */
+    boolean spells(EStructuralFeature feature) {
+        return this.sourceFeature == feature;
+    }
+
+    /** Duplicates this spelling for another owner of the same type, which an adapter cannot share. */
+    ImportedReferenceText copy() {
+        return new ImportedReferenceText(this);
     }
 
     /** Rebinds the captured spelling to the current serialization's OMG copy. */

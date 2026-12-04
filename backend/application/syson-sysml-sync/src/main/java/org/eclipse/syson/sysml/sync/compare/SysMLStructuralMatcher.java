@@ -1,0 +1,851 @@
+/*******************************************************************************
+ * Copyright (c) 2026 Obeo.
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License v2.0
+ * which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Obeo - initial API and implementation
+ *******************************************************************************/
+package org.eclipse.syson.sysml.sync.compare;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.eclipse.emf.common.util.Monitor;
+import org.eclipse.emf.compare.Comparison;
+import org.eclipse.emf.compare.match.eobject.IEObjectMatcher;
+import org.eclipse.emf.compare.match.eobject.IdentifierEObjectMatcher;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.InternalEObject;
+import org.eclipse.emf.ecore.EReference;
+import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Relationship;
+import org.eclipse.syson.sysml.SysmlPackage;
+
+/**
+ * Matches the three versions of a SysML document through its structure, the way a reader relates two versions of a
+ * text.
+ * <p>
+ * Elements sharing their identifier are the same element: a snapshot of the current model taken when the draft started
+ * is related to the current model this way, whatever changed since. The draft, imported from text, has new identifiers
+ * and is related to the other versions through its structure.
+ * </p>
+ * <p>
+ * A named element is the same element when it has the same metaclass and the same path of names, or, once moved, when
+ * it is the only element of its metaclass with that name. A membership or another relationship owning a single element
+ * follows the element it owns: a position in a list of members means nothing. An anonymous element, such as the value
+ * of an attribute or the typing of a feature, is the same element when it is the only one of its metaclass at that
+ * place in matched owners, whatever its content: this also relates an element renamed in one version to its origin.
+ * Anonymous siblings of the same metaclass are told apart by their content. The remaining elements are not related:
+ * guessing would pair unrelated additions made on both sides, such as two new attribute values in different places.
+ * </p>
+ *
+ * @author cbrun
+ */
+final class SysMLStructuralMatcher implements IEObjectMatcher {
+
+    private static final int SIDES = 3;
+
+    private static final int ORIGIN = 2;
+
+    @Override
+    public void createMatches(Comparison comparison, Iterator<? extends EObject> left, Iterator<? extends EObject> right, Iterator<? extends EObject> origin,
+            Monitor monitor) {
+        List<EObject> leftObjects = toList(left);
+        List<EObject> rightObjects = toList(right);
+        List<EObject> originObjects = toList(origin);
+        Map<EObject, String> identifiers = new Tuples(List.of(leftObjects, rightObjects, originObjects)).identifiers();
+        new IdentifierEObjectMatcher(identifiers::get).createMatches(comparison, leftObjects.iterator(), rightObjects.iterator(),
+                originObjects.iterator(), monitor);
+    }
+
+    private static List<EObject> toList(Iterator<? extends EObject> objects) {
+        List<EObject> list = new ArrayList<>();
+        objects.forEachRemaining(list::add);
+        return list;
+    }
+
+    /**
+     * Relates the elements of the versions of one document, giving the elements of each tuple a shared identifier.
+     *
+     * @author cbrun
+     */
+    private static final class Tuples {
+
+        private final List<List<EObject>> sides;
+
+        private final List<Set<EObject>> members = new ArrayList<>();
+
+        private final Map<EObject, EObject[]> tupleOf = new IdentityHashMap<>();
+
+        private final List<EObject[]> tuples = new ArrayList<>();
+
+        private final Map<EObject[], Integer> tupleIds = new IdentityHashMap<>();
+
+        private final Map<Integer, Map<EObject, List<EStructuralFeature.Setting>>> usages = new HashMap<>();
+
+        Tuples(List<List<EObject>> sides) {
+            this.sides = sides;
+            for (List<EObject> side : sides) {
+                Set<EObject> set = Collections.newSetFromMap(new IdentityHashMap<>());
+                set.addAll(side);
+                this.members.add(set);
+            }
+        }
+
+        /**
+         * Computes the identifiers: elements of the same tuple share one, the other elements have their own.
+         */
+        Map<EObject, String> identifiers() {
+            this.matchIdentifiers();
+            this.matchRoots();
+            this.matchNamedElementsByPath();
+            this.matchMovedNamedElements();
+            this.matchOwningRelationships();
+            this.matchUniqueChildren();
+            Map<EObject, String> identifiers = new IdentityHashMap<>();
+            for (int index = 0; index < this.tuples.size(); index++) {
+                for (EObject object : this.tuples.get(index)) {
+                    if (object != null) {
+                        identifiers.put(object, "sysml-structure-" + index);
+                    }
+                }
+            }
+            int unmatched = 0;
+            for (List<EObject> side : this.sides) {
+                for (EObject object : side) {
+                    if (!identifiers.containsKey(object)) {
+                        identifiers.put(object, "sysml-unmatched-" + unmatched++);
+                    }
+                }
+            }
+            return identifiers;
+        }
+
+        /**
+         * Relates the elements of the versions that share their identifier, such as the current model and a snapshot of
+         * it taken when the draft started: whatever changed in the current model, they are the same element.
+         * <p>
+         * A draft imported from text has new identifiers, and is related to the other versions by the next phases.
+         * </p>
+         */
+        private void matchIdentifiers() {
+            Map<String, EObject[]> byIdentifier = new LinkedHashMap<>();
+            Set<String> ambiguous = new HashSet<>();
+            for (int side = 0; side < SIDES; side++) {
+                for (EObject object : this.sides.get(side)) {
+                    if (object instanceof Element element && element.getElementId() != null) {
+                        EObject[] group = byIdentifier.computeIfAbsent(element.getElementId(), ignored -> new EObject[SIDES]);
+                        if (group[side] != null) {
+                            ambiguous.add(element.getElementId());
+                        }
+                        group[side] = object;
+                    }
+                }
+            }
+            ambiguous.forEach(byIdentifier::remove);
+            byIdentifier.values().forEach(this::relate);
+        }
+
+        /**
+         * Relates the root of each version: a document has a single root namespace.
+         */
+        private void matchRoots() {
+            EObject[] roots = new EObject[SIDES];
+            for (int side = 0; side < SIDES; side++) {
+                Set<EObject> sideMembers = this.members.get(side);
+                List<EObject> sideRoots = this.sides.get(side).stream().filter(object -> !sideMembers.contains(object.eContainer())).toList();
+                if (sideRoots.size() == 1) {
+                    roots[side] = sideRoots.get(0);
+                }
+            }
+            this.relate(roots);
+        }
+
+        /**
+         * Relates named elements having the same metaclass and the same path of names in their version.
+         */
+        private void matchNamedElementsByPath() {
+            List<Map<String, EObject>> byPath = new ArrayList<>();
+            for (int side = 0; side < SIDES; side++) {
+                byPath.add(this.uniqueKeys(side, this::path));
+            }
+            this.matchByKeys(byPath);
+        }
+
+        /**
+         * Relates the named elements left alone, which can have moved, when they are the only unmatched element of
+         * their metaclass with their name in each version, possibly completing a tuple that misses one version.
+         */
+        private void matchMovedNamedElements() {
+            List<Map<String, EObject>> byName = new ArrayList<>();
+            for (int side = 0; side < SIDES; side++) {
+                byName.add(this.uniqueKeys(side, object -> {
+                    String key = null;
+                    if (!this.tupleOf.containsKey(object)) {
+                        key = this.nameKey(object);
+                    }
+                    return key;
+                }));
+            }
+            for (EObject[] tuple : List.copyOf(this.tuples)) {
+                String key = this.nameKey(this.referenceOf(tuple));
+                for (int side = 0; side < SIDES && key != null; side++) {
+                    EObject moved = byName.get(side).get(key);
+                    if (tuple[side] == null && moved != null && !this.tupleOf.containsKey(moved)) {
+                        tuple[side] = moved;
+                        this.tupleOf.put(moved, tuple);
+                    }
+                }
+            }
+            this.matchByKeys(byName);
+        }
+
+        private String nameKey(EObject object) {
+            String key = null;
+            if (object instanceof Element element && element.getDeclaredName() != null) {
+                key = element.eClass().getName() + ":" + element.getDeclaredName();
+            }
+            return key;
+        }
+
+        /**
+         * Relates the relationships owning a single element to the relationships owning the matched versions of that
+         * element.
+         */
+        private void matchOwningRelationships() {
+            for (EObject[] tuple : List.copyOf(this.tuples)) {
+                EObject[] owners = new EObject[SIDES];
+                for (int side = 0; side < SIDES; side++) {
+                    if (tuple[side] != null && tuple[side].eContainer() instanceof Relationship relationship
+                            && relationship.getOwnedRelatedElement().size() == 1 && this.members.get(side).contains(relationship)) {
+                        owners[side] = relationship;
+                    }
+                }
+                this.relate(owners);
+            }
+        }
+
+        /**
+         * Relates, under matched owners and level by level, the children that are the only unmatched child of their
+         * metaclass in their containment feature.
+         */
+        private void matchUniqueChildren() {
+            int matched;
+            do {
+                // A renamed element is recognized by its content, which can refer to elements related later on: the
+                // owners are visited again until no element is related any more.
+                matched = this.tupleOf.size();
+                Deque<EObject[]> owners = new ArrayDeque<>(this.tuples);
+                while (!owners.isEmpty()) {
+                    EObject[] owner = owners.pop();
+                    for (EReference feature : this.containmentFeatures(owner)) {
+                        this.matchChildren(owner, feature, this::signature, false, true, owners);
+                        // Relationships owning a named element follow that element: they compete for a place last,
+                        // which relates a renamed element to its origin.
+                        this.matchChildren(owner, feature, this::anonymousType, true, false, owners);
+                        this.matchChildren(owner, feature, child -> child.eClass().getName(), true, false, owners);
+                        this.matchRenamedChildren(owner, feature, owners);
+                        this.completeChildren(owner, feature, owners);
+                    }
+                }
+            } while (this.tupleOf.size() > matched);
+        }
+
+        /**
+         * Relates an unmatched named child of the origin to the only unmatched child of each other version that can be
+         * its renamed version, when no other origin child claims that candidate.
+         * <p>
+         * Both versions can rename elements at the same place, such as {@code Helmet} renamed {@code Cap} in one
+         * version and {@code Hat} in the other: the renamed elements kept their content.
+         * </p>
+         */
+        private void matchRenamedChildren(EObject[] owner, EReference feature, Deque<EObject[]> owners) {
+            List<EObject[]> proposals = this.unmatchedChildren(owner, ORIGIN, feature).stream()
+                    .filter(original -> this.namedElementOf(original) != null)
+                    .map(original -> this.renamedVersions(owner, feature, original))
+                    .toList();
+            Map<EObject, Long> claims = proposals.stream().flatMap(proposal -> Arrays.stream(proposal, 0, ORIGIN)).filter(Objects::nonNull)
+                    .collect(Collectors.groupingBy(Function.identity(), IdentityHashMap::new, Collectors.counting()));
+            for (EObject[] proposal : proposals) {
+                for (int side = 0; side < ORIGIN; side++) {
+                    if (proposal[side] != null && claims.get(proposal[side]) > 1) {
+                        proposal[side] = null;
+                    }
+                }
+                EObject[] related = this.relate(proposal);
+                if (related != null) {
+                    owners.add(related);
+                }
+            }
+        }
+
+        /**
+         * Proposes, for an unmatched named child of the origin, the only unmatched child of each other version that can
+         * be its renamed version.
+         */
+        private EObject[] renamedVersions(EObject[] owner, EReference feature, EObject original) {
+            EObject[] proposal = new EObject[SIDES];
+            proposal[ORIGIN] = original;
+            for (int side = 0; side < ORIGIN; side++) {
+                List<EObject> named = this.unmatchedChildren(owner, side, feature).stream()
+                        .filter(candidate -> candidate.eClass() == original.eClass() && this.namedElementOf(candidate) != null).toList();
+                List<EObject> same = this.sameElements(named, side, proposal);
+                if (same.size() == 1) {
+                    proposal[side] = same.get(0);
+                }
+            }
+            return proposal;
+        }
+
+        /**
+         * Completes the tuples of an owner's children that miss one version with the unmatched children of that version,
+         * queuing the completed tuples as owners to visit.
+         * <p>
+         * Two versions can agree on a child while the third one changed it: an element renamed only in the current
+         * model while the draft adds a sibling, or a value changed on one side only. The two agreeing versions are
+         * related by their path or content first. A child of the third version then completes their tuple when it has
+         * the same content, in order among identical ones, or else when it is the only candidate of its metaclass at
+         * that place.
+         * </p>
+         */
+        private void completeChildren(EObject[] owner, EReference feature, Deque<EObject[]> owners) {
+            for (int side = 0; side < SIDES; side++) {
+                this.completeChildrenByContent(owner, feature, side, owners);
+                this.completeChildrenByType(owner, feature, side, owners);
+            }
+        }
+
+        /**
+         * Completes the tuples missing a version with the unmatched children of that version having the same content.
+         */
+        private void completeChildrenByContent(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners) {
+            Map<String, List<EObject[]>> partialByContent = new LinkedHashMap<>();
+            for (EObject[] tuple : this.childTuples(owner, feature)) {
+                if (tuple[side] == null) {
+                    partialByContent.computeIfAbsent(this.signature(this.referenceOf(tuple)), ignored -> new ArrayList<>()).add(tuple);
+                }
+            }
+            Map<String, List<EObject>> candidatesByContent = new HashMap<>();
+            for (EObject child : this.unmatchedChildren(owner, side, feature)) {
+                candidatesByContent.computeIfAbsent(this.signature(child), ignored -> new ArrayList<>()).add(child);
+            }
+            partialByContent.forEach((content, partial) -> {
+                List<EObject> candidates = candidatesByContent.getOrDefault(content, List.of());
+                for (int index = 0; index < Math.min(partial.size(), candidates.size()); index++) {
+                    this.complete(partial.get(index), side, candidates.get(index), owners);
+                }
+            });
+        }
+
+        /**
+         * Completes the tuples missing a version with an unmatched child of their metaclass in that version: for a named
+         * element, the only candidate that can be its renamed version and that no other tuple claims; for an anonymous
+         * element, the only anonymous candidate when it is the only anonymous tuple missing that version.
+         */
+        private void completeChildrenByType(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners) {
+            List<EObject[]> partial = this.childTuples(owner, feature).stream().filter(tuple -> tuple[side] == null).toList();
+            List<EObject> candidates = this.unmatchedChildren(owner, side, feature);
+            Map<EObject, List<EObject[]>> claims = new LinkedHashMap<>();
+            Map<Object, List<EObject[]>> anonymousByType = new HashMap<>();
+            for (EObject[] tuple : partial) {
+                EObject reference = this.referenceOf(tuple);
+                if (this.namedElementOf(reference) == null) {
+                    anonymousByType.computeIfAbsent(reference.eClass(), ignored -> new ArrayList<>()).add(tuple);
+                } else {
+                    List<EObject> named = candidates.stream()
+                            .filter(candidate -> candidate.eClass() == reference.eClass() && this.namedElementOf(candidate) != null).toList();
+                    List<EObject> same = this.sameElements(named, side, tuple);
+                    if (same.size() == 1) {
+                        claims.computeIfAbsent(same.get(0), ignored -> new ArrayList<>()).add(tuple);
+                    }
+                }
+            }
+            claims.forEach((candidate, claiming) -> {
+                if (claiming.size() == 1) {
+                    this.complete(claiming.get(0), side, candidate, owners);
+                }
+            });
+            anonymousByType.forEach((type, anonymousTuples) -> {
+                List<EObject> anonymous = candidates.stream()
+                        .filter(candidate -> candidate.eClass() == type && this.namedElementOf(candidate) == null && !this.tupleOf.containsKey(candidate))
+                        .toList();
+                if (anonymousTuples.size() == 1 && anonymous.size() == 1) {
+                    this.complete(anonymousTuples.get(0), side, anonymous.get(0), owners);
+                }
+            });
+        }
+
+        private void complete(EObject[] tuple, int side, EObject child, Deque<EObject[]> owners) {
+            tuple[side] = child;
+            this.tupleOf.put(child, tuple);
+            owners.add(tuple);
+        }
+
+        /**
+         * Gives the element of a tuple other versions are compared to: its origin version if any.
+         */
+        private EObject referenceOf(EObject[] tuple) {
+            EObject reference = tuple[ORIGIN];
+            if (reference == null) {
+                reference = Arrays.stream(tuple).filter(Objects::nonNull).findFirst().orElseThrow();
+            }
+            return reference;
+        }
+
+        /**
+         * Lists the distinct tuples of the children of an owner's versions in one containment feature.
+         */
+        private Set<EObject[]> childTuples(EObject[] owner, EReference feature) {
+            Set<EObject[]> childTuples = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (int side = 0; side < SIDES; side++) {
+                if (owner[side] != null && owner[side].eClass().getEAllContainments().contains(feature)) {
+                    for (EObject child : children(owner[side], feature)) {
+                        EObject[] tuple = this.tupleOf.get(child);
+                        if (tuple != null) {
+                            childTuples.add(tuple);
+                        }
+                    }
+                }
+            }
+            return childTuples;
+        }
+
+        /**
+         * Tells whether a candidate left at a place can be the version of a tuple's element.
+         * <p>
+         * An anonymous element can, when it is the only candidate: a value or a typing changed in one version stays the
+         * value or the typing of its owner. A named element must have kept its content apart from its own name: a user
+         * replacing an element by another one in a single edit, such as deleting {@code basket} and adding
+         * {@code motor} in its place, has not renamed it. The renamed element has the same content apart from its
+         * name, or, when it was also edited, still holds some of the original content or is referred to in its place.
+         * </p>
+         */
+        private boolean isSameElement(EObject candidate, int side, EObject[] tuple) {
+            EObject named = this.namedElementOf(candidate);
+            EObject reference = this.referenceOf(tuple);
+            EObject namedReference = this.namedElementOf(reference);
+            // A named element and an anonymous one, such as a state and a transition, never stand for each other.
+            boolean same = (named == null) == (namedReference == null);
+            if (same && named != null) {
+                same = this.shape(candidate, candidate, named).equals(this.shape(reference, reference, namedReference))
+                        || this.holdsContentOf(candidate, reference) || this.isReferencedInstead(candidate, side, tuple);
+            }
+            return same;
+        }
+
+        /**
+         * Tells whether a candidate holds an element related to an element held by another version's element, such as
+         * the attributes kept by a definition renamed and edited in the same version.
+         */
+        private boolean holdsContentOf(EObject candidate, EObject reference) {
+            boolean holds = false;
+            Iterator<EObject> contents = candidate.eAllContents();
+            while (contents.hasNext() && !holds) {
+                EObject[] tuple = this.tupleOf.get(contents.next());
+                holds = tuple != null && Arrays.stream(tuple).anyMatch(other -> other != null && EcoreUtil.isAncestor(reference, other));
+            }
+            return holds;
+        }
+
+        /**
+         * Keeps the candidates that can be the version of a tuple's element, preferring among look-alike candidates the
+         * ones referred to in place of that element.
+         */
+        private List<EObject> sameElements(List<EObject> candidates, int side, EObject[] tuple) {
+            List<EObject> same = candidates.stream().filter(candidate -> this.isSameElement(candidate, side, tuple)).toList();
+            if (same.size() > 1) {
+                same = same.stream().filter(candidate -> this.isReferencedInstead(candidate, side, tuple)).toList();
+            }
+            return same;
+        }
+
+        /**
+         * Tells whether elements related in all versions refer to a candidate where they refer to the element of a
+         * tuple in another version, such as the typing of a part now referring to the renamed definition.
+         * <p>
+         * This tells a renamed element apart from additions having the same content, such as empty definitions.
+         * </p>
+         */
+        private boolean isReferencedInstead(EObject candidate, int side, EObject[] tuple) {
+            EObject target = Objects.requireNonNullElse(this.namedElementOf(candidate), candidate);
+            boolean referenced = false;
+            for (int other = 0; other < SIDES && !referenced; other++) {
+                if (tuple[other] != null) {
+                    EObject previous = Objects.requireNonNullElse(this.namedElementOf(tuple[other]), tuple[other]);
+                    for (EStructuralFeature.Setting setting : this.usages(other).getOrDefault(previous, List.of())) {
+                        EObject[] referrer = this.tupleOf.get(setting.getEObject());
+                        referenced = referenced || referrer != null && referrer[side] != null && this.refersTo(referrer[side], setting.getEStructuralFeature(), target);
+                    }
+                }
+            }
+            return referenced;
+        }
+
+        private boolean refersTo(EObject referrer, EStructuralFeature feature, EObject target) {
+            Object value = referrer.eGet(feature, false);
+            boolean refers = value == target;
+            if (value instanceof List<?> list) {
+                refers = list.contains(target);
+            }
+            return refers;
+        }
+
+        /**
+         * Indexes the references between the elements of a version by their target.
+         */
+        private Map<EObject, List<EStructuralFeature.Setting>> usages(int side) {
+            return this.usages.computeIfAbsent(side, ignored -> {
+                Map<EObject, List<EStructuralFeature.Setting>> index = new IdentityHashMap<>();
+                for (EObject object : this.sides.get(side)) {
+                    for (EReference reference : object.eClass().getEAllReferences()) {
+                        if (isStoredContent(reference) && !reference.isContainment() && object.eIsSet(reference)) {
+                            this.index(object, reference, index);
+                        }
+                    }
+                }
+                return index;
+            });
+        }
+
+        private void index(EObject object, EReference reference, Map<EObject, List<EStructuralFeature.Setting>> index) {
+            Object value = object.eGet(reference, false);
+            List<?> targets = List.of(value);
+            if (value instanceof List<?> list) {
+                targets = list;
+            }
+            for (Object target : targets) {
+                index.computeIfAbsent((EObject) target, ignored -> new ArrayList<>()).add(((InternalEObject) object).eSetting(reference));
+            }
+        }
+
+        /**
+         * Gives the named element a child stands for: itself, or the named element a relationship owns.
+         */
+        private EObject namedElementOf(EObject child) {
+            EObject named = null;
+            if (this.isIdentifiedByMember(child)) {
+                named = ((Relationship) child).getOwnedRelatedElement().get(0);
+            } else if (child instanceof Element element && element.getDeclaredName() != null) {
+                named = element;
+            }
+            return named;
+        }
+
+        /**
+         * Describes the content of an element like {@link #signature(EObject)}, leaving out the names of one of its
+         * elements. References name their targets independently of renames: an element of the described content by
+         * its metaclass, a related element by its tuple, and other elements by their path.
+         */
+        private String shape(EObject object, EObject root, EObject renamed) {
+            StringBuilder builder = new StringBuilder(object.eClass().getName()).append('{');
+            Set<EObject> computed = SysMLFeatureFilter.derivedRedefinitions(object.eClass());
+            computed.addAll(SysMLFeatureFilter.redefinedByReferences(object.eClass()));
+            for (EStructuralFeature feature : object.eClass().getEAllStructuralFeatures()) {
+                boolean name = object == renamed && (feature == SysmlPackage.eINSTANCE.getElement_DeclaredName()
+                        || feature == SysmlPackage.eINSTANCE.getElement_DeclaredShortName());
+                if (!name && isStoredContent(feature) && !computed.contains(feature) && object.eIsSet(feature)) {
+                    builder.append(feature.getName()).append('=');
+                    Object value = object.eGet(feature, false);
+                    List<?> values = List.of(value);
+                    if (value instanceof List<?> list) {
+                        values = list;
+                    }
+                    for (Object item : values) {
+                        builder.append(this.shapeOfValue(feature, item, root, renamed)).append(',');
+                    }
+                    builder.append(';');
+                }
+            }
+            return builder.append('}').toString();
+        }
+
+        private String shapeOfValue(EStructuralFeature feature, Object item, EObject root, EObject renamed) {
+            String shape;
+            if (feature instanceof EReference reference && reference.isContainment()) {
+                shape = this.shape((EObject) item, root, renamed);
+            } else if (item instanceof EObject target && EcoreUtil.isAncestor(root, target)) {
+                shape = "#" + target.eClass().getName();
+            } else if (item instanceof EObject target && this.tupleOf.containsKey(target)) {
+                shape = "@" + this.tupleIds.get(this.tupleOf.get(target));
+            } else if (item instanceof EObject target) {
+                shape = Objects.requireNonNullElse(this.path(target), target.eClass().getName());
+            } else {
+                shape = String.valueOf(item);
+            }
+            return shape;
+        }
+
+        /**
+         * Relates the children of an owner having the same key in each version, queuing the new tuples as owners to
+         * visit.
+         *
+         * @param needsOrigin
+         *            whether a child must exist in the origin when its owner does: two additions are not the same
+         *            element because they took the same place.
+         * @param inOrder
+         *            whether the children sharing a key in a version are related in order, rather than left alone.
+         */
+        private void matchChildren(EObject[] owner, EReference feature, Function<EObject, String> keyOf, boolean needsOrigin, boolean inOrder,
+                Deque<EObject[]> owners) {
+            for (EObject[] children : this.childrenByKey(owner, feature, keyOf, inOrder)) {
+                boolean related = !needsOrigin || owner[ORIGIN] == null || children[ORIGIN] != null;
+                EObject[] tuple = null;
+                if (related) {
+                    tuple = this.relate(children);
+                }
+                if (tuple != null) {
+                    owners.add(tuple);
+                }
+            }
+        }
+
+        /**
+         * Keys a child by its metaclass unless it is a relationship identified by the named element it owns.
+         */
+        private String anonymousType(EObject child) {
+            String type = null;
+            if (!this.isIdentifiedByMember(child)) {
+                type = child.eClass().getName();
+            }
+            return type;
+        }
+
+        private boolean isIdentifiedByMember(EObject object) {
+            return object instanceof Relationship relationship && relationship.getOwnedRelatedElement().size() == 1
+                    && relationship.getOwnedRelatedElement().get(0).getDeclaredName() != null;
+        }
+
+        /**
+         * Describes the content of an element: its metaclass, stored values, the elements it refers to and the content
+         * of its children. Identical anonymous siblings, such as two transitions between the same states, are told
+         * apart by what they refer to.
+         * <p>
+         * Referenced elements are named independently of renames, as in {@link #shape(EObject, EObject, EObject)}: the
+         * content of an element is the same in a version where an element it refers to, or one of its ancestors, was
+         * renamed.
+         * </p>
+         */
+        private String signature(EObject object) {
+            return this.shape(object, object, null);
+        }
+
+        /**
+         * Tells whether a feature holds content a user writes, rather than derived values, identifiers or the owner.
+         */
+        private static boolean isStoredContent(EStructuralFeature feature) {
+            boolean container = feature instanceof EReference reference && reference.isContainer();
+            return !feature.isDerived() && !feature.isTransient() && !container && feature != SysmlPackage.eINSTANCE.getElement_ElementId();
+        }
+
+        /**
+         * Groups, per key, the unmatched children of an owner's versions in one containment feature.
+         * <p>
+         * Children sharing a key in a version are grouped in order when {@code inOrder} is set, left out otherwise.
+         * Identical anonymous siblings, such as the two implicit parameters of a transition, have the same content:
+         * relating them in order gives the same model as any other pairing.
+         * </p>
+         */
+        private List<EObject[]> childrenByKey(EObject[] owner, EReference feature, Function<EObject, String> keyOf, boolean inOrder) {
+            Map<String, List<List<EObject>>> byKey = new LinkedHashMap<>();
+            for (int side = 0; side < SIDES; side++) {
+                for (EObject child : this.unmatchedChildren(owner, side, feature)) {
+                    String key = keyOf.apply(child);
+                    if (key != null) {
+                        byKey.computeIfAbsent(key, ignored -> List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>())).get(side).add(child);
+                    }
+                }
+            }
+            List<EObject[]> groups = new ArrayList<>();
+            for (List<List<EObject>> children : byKey.values()) {
+                int count = children.stream().mapToInt(List::size).max().orElse(0);
+                if (inOrder || count == 1) {
+                    for (int index = 0; index < count; index++) {
+                        groups.add(this.group(children, index));
+                    }
+                }
+            }
+            return groups;
+        }
+
+        /**
+         * Groups the children found at a given rank in each version.
+         */
+        private EObject[] group(List<List<EObject>> children, int index) {
+            EObject[] group = new EObject[SIDES];
+            for (int side = 0; side < SIDES; side++) {
+                if (index < children.get(side).size()) {
+                    group[side] = children.get(side).get(index);
+                }
+            }
+            return group;
+        }
+
+        /**
+         * Lists the children of one version of an owner in a containment feature that are not matched yet.
+         */
+        private List<EObject> unmatchedChildren(EObject[] owner, int side, EReference feature) {
+            List<EObject> unmatched = List.of();
+            if (owner[side] != null && owner[side].eClass().getEAllContainments().contains(feature)) {
+                unmatched = children(owner[side], feature).stream()
+                        .filter(child -> !this.tupleOf.containsKey(child) && this.members.get(side).contains(child))
+                        .toList();
+            }
+            return unmatched;
+        }
+
+        private List<EReference> containmentFeatures(EObject[] owner) {
+            List<EReference> features = new ArrayList<>();
+            for (EObject object : owner) {
+                if (object != null) {
+                    object.eClass().getEAllContainments().stream().filter(feature -> !features.contains(feature)).forEach(features::add);
+                }
+            }
+            return features;
+        }
+
+        private static List<EObject> children(EObject owner, EReference feature) {
+            List<EObject> children = new ArrayList<>();
+            Object value = owner.eGet(feature, false);
+            if (value instanceof List<?> list) {
+                list.stream().filter(EObject.class::isInstance).map(EObject.class::cast).forEach(children::add);
+            } else if (value instanceof EObject child) {
+                children.add(child);
+            }
+            return children;
+        }
+
+        /**
+         * Indexes the elements of a version by a key, leaving out the keys shared by several elements of that version.
+         */
+        private Map<String, EObject> uniqueKeys(int side, Function<EObject, String> keyOf) {
+            Map<String, EObject> byKey = new HashMap<>();
+            Set<String> ambiguous = new HashSet<>();
+            for (EObject object : this.sides.get(side)) {
+                String key = keyOf.apply(object);
+                if (key != null && byKey.put(key, object) != null) {
+                    ambiguous.add(key);
+                }
+            }
+            ambiguous.forEach(byKey::remove);
+            return byKey;
+        }
+
+        private void matchByKeys(List<Map<String, EObject>> byKey) {
+            Set<String> keys = new LinkedHashSet<>();
+            byKey.forEach(map -> keys.addAll(map.keySet()));
+            for (String key : keys) {
+                EObject[] tuple = new EObject[SIDES];
+                for (int side = 0; side < SIDES; side++) {
+                    tuple[side] = byKey.get(side).get(key);
+                }
+                this.relate(tuple);
+            }
+        }
+
+        /**
+         * Gives the path of names of a named element, made of the metaclasses and names of its named ancestors.
+         */
+        private String path(EObject object) {
+            String path = null;
+            if (object instanceof Element element && element.getDeclaredName() != null) {
+                StringBuilder builder = new StringBuilder();
+                EObject current = object;
+                while (current != null) {
+                    if (current instanceof Element ancestor && ancestor.getDeclaredName() != null) {
+                        builder.insert(0, "/" + ancestor.eClass().getName() + ":" + ancestor.getDeclaredName());
+                    }
+                    current = current.eContainer();
+                }
+                path = builder.toString();
+            }
+            return path;
+        }
+
+        /**
+         * Relates elements of at least two versions having the same metaclass, either as a new tuple or by completing
+         * the tuple some of them already belong to.
+         * <p>
+         * A tuple is only completed in its empty places: an element related to another element of its own version is
+         * never related again.
+         * </p>
+         *
+         * @return the new or completed tuple, or {@code null} if nothing was related.
+         */
+        private EObject[] relate(EObject[] proposal) {
+            int present = 0;
+            Object type = null;
+            boolean consistent = true;
+            EObject[] existing = null;
+            for (int side = 0; side < SIDES; side++) {
+                EObject object = proposal[side];
+                if (object != null) {
+                    present++;
+                    consistent = consistent && (type == null || type == object.eClass());
+                    type = object.eClass();
+                    EObject[] tuple = this.tupleOf.get(object);
+                    if (tuple != null) {
+                        consistent = consistent && (existing == null || existing == tuple);
+                        existing = tuple;
+                    }
+                }
+            }
+            EObject[] related = null;
+            if (consistent && present >= 2 && existing == null) {
+                related = proposal;
+                this.tupleIds.put(proposal, this.tuples.size());
+                this.tuples.add(proposal);
+                Arrays.stream(proposal).filter(Objects::nonNull).forEach(object -> this.tupleOf.put(object, proposal));
+            } else if (consistent && present >= 2) {
+                related = this.completeWith(existing, proposal);
+            }
+            return related;
+        }
+
+        /**
+         * Puts the elements of a proposal that are not related yet in the empty places of a tuple, if they all fit.
+         */
+        private EObject[] completeWith(EObject[] tuple, EObject[] proposal) {
+            boolean fits = true;
+            boolean completed = false;
+            for (int side = 0; side < SIDES; side++) {
+                if (proposal[side] != null && tuple[side] != proposal[side]) {
+                    fits = fits && tuple[side] == null;
+                    completed = true;
+                }
+            }
+            EObject[] related = null;
+            if (fits && completed) {
+                for (int side = 0; side < SIDES; side++) {
+                    if (proposal[side] != null && tuple[side] == null) {
+                        tuple[side] = proposal[side];
+                        this.tupleOf.put(proposal[side], tuple);
+                    }
+                }
+                related = tuple;
+            }
+            return related;
+        }
+    }
+}

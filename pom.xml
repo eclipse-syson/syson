@@ -64,10 +64,25 @@
 				<updatePolicy>always</updatePolicy>
 			</snapshots>
 		</repository>
+		<repository>
+			<id>github-emf-compare</id>
+			<url>https://maven.pkg.github.com/eclipse-emf-compare/emf-compare</url>
+			<releases>
+				<enabled>false</enabled>
+			</releases>
+			<snapshots>
+				<enabled>true</enabled>
+			</snapshots>
+		</repository>
 	</repositories>
 
 	<dependencyManagement>
 		<dependencies>
+			<dependency>
+				<groupId>org.eclipse.emf.compare</groupId>
+				<artifactId>org.eclipse.emf.compare</artifactId>
+				<version>3.5.3-20261028.160018-3</version>
+			</dependency>
 			<dependency>
 				<groupId>org.antlr</groupId>
 				<artifactId>antlr4-runtime</artifactId>
@@ -268,6 +283,11 @@
 			<dependency>
 				<groupId>org.eclipse.syson</groupId>
 				<artifactId>syson-sysml-serializer</artifactId>
+				<version>${syson.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.syson</groupId>
+				<artifactId>syson-sysml-sync</artifactId>
 				<version>${syson.version}</version>
 			</dependency>
 		</dependencies>
