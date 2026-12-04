@@ -31,5 +31,6 @@ export interface TextualViewEditorProps {
   elementRanges: TextualElementRange[];
   documentId: string;
   text: string;
-  reveal: { offset: number } | null;
+  reveal: { text: string; offset: number | null } | null;
+  onRevealMissing: (missing: boolean) => void;
 }

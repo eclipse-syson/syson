@@ -32,7 +32,8 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 * [x] Type or paste into editable text. Mark the draft as modified, keep its original model revision, and suspend replacement by generated text. Read-only resources and workbenches stay read-only.
 * [ ] Keep a clean document read-only when the serializer reports blocking diagnostics.
 * [x] Undo and redo local edits while the editor has focus. Exhausting local undo leaves the model untouched.
-* [ ] Reveal B while editing A. Navigate within the draft and preserve edits. Use the missing-declaration behavior when B cannot be located.
+* [x] Reveal an unchanged declaration before or after a local edit. Navigate within the draft and preserve edits. If the declaration line cannot be mapped, show the missing-declaration message.
+* [ ] Resolve declarations inside modified text from draft validation results.
 * [x] In standard SysON, restore the local draft for the project and document in the same browser profile when the editor reopens.
 * [x] Explicitly discard the draft and reopen. Only current model text is shown.
 * [ ] For an authenticated deployment, scope drafts by user and clear them on explicit logout.

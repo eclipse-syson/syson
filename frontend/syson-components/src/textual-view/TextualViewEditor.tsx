@@ -24,19 +24,46 @@ import { TextualElementRange, TextualViewEditorProps } from './TextualViewEditor
 globalThis.MonacoEnvironment ??= { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
-const declarationAt = (model: monaco.editor.ITextModel, position: monaco.IPosition, ranges: TextualElementRange[]) => {
+// Keep offsets only where the complete line still belongs to an unchanged prefix or suffix.
+function correspondingOffset(from: string, to: string, offset: number): number | null {
+  if (from === to) {
+    return offset;
+  }
+  const lineStart = offset === 0 ? 0 : from.lastIndexOf('\n', offset - 1) + 1;
+  const newline = from.indexOf('\n', offset);
+  const samePrefix = to.startsWith(from.slice(0, newline < 0 ? from.length : newline + 1));
+  const sameSuffix = to.endsWith(from.slice(lineStart));
+  if (samePrefix && sameSuffix && from.length !== to.length) {
+    return null;
+  }
+  if (samePrefix) {
+    return offset;
+  }
+  return sameSuffix ? offset + to.length - from.length : null;
+}
+
+const declarationAt = (
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+  ranges: TextualElementRange[],
+  rangeText?: string
+) => {
   // Treat the indentation and end of a non-empty line as part of the declaration on that line.
   const firstColumn = model.getLineFirstNonWhitespaceColumn(position.lineNumber);
   const lastColumn = model.getLineLastNonWhitespaceColumn(position.lineNumber);
   const column = firstColumn ? Math.max(firstColumn, Math.min(position.column, lastColumn - 1)) : position.column;
   const offset = model.getOffsetAt({ lineNumber: position.lineNumber, column });
+  const sourceOffset = rangeText === undefined ? offset : correspondingOffset(model.getValue(), rangeText, offset);
   // The serializer closes nested ranges before their parents.
-  return ranges.find((range) => range.start <= offset && offset < range.end);
+  return sourceOffset === null
+    ? undefined
+    : ranges.find((range) => range.start <= sourceOffset && sourceOffset < range.end);
 };
 
 export const TextualViewEditor = ({
   text,
   reveal,
+  onRevealMissing,
   elementRanges,
   documentId,
   draft,
@@ -51,6 +78,7 @@ export const TextualViewEditor = ({
     text: draft?.baseText ?? text,
     revision: draft ? draft.revision : revision,
     elementRanges,
+    rangeText: text,
   });
   useLayoutEffect(() => {
     const model = editor?.getModel();
@@ -73,7 +101,7 @@ export const TextualViewEditor = ({
       editor.setScrollTop(editor.getTopForLineNumber(target.lineNumber) - top);
       applyingRefresh.current = false;
     }
-    displayed.current = { text, revision, elementRanges };
+    displayed.current = { text, revision, elementRanges, rangeText: text };
   }, [editor, text, revision, elementRanges, dirty]);
   const { selection, setSelection } = useSelection();
   useEffect(() => {
@@ -85,7 +113,12 @@ export const TextualViewEditor = ({
       if (!model || applyingRefresh.current) {
         return;
       }
-      const range = declarationAt(model, position, displayed.current.elementRanges);
+      const range = declarationAt(
+        model,
+        position,
+        displayed.current.elementRanges,
+        dirty ? displayed.current.rangeText : undefined
+      );
       const id = range?.elementId ?? documentId;
       if (selection.entries.length !== 1 || selection.entries[0]?.id !== id) {
         setSelection({ entries: [{ id }] });
@@ -101,15 +134,18 @@ export const TextualViewEditor = ({
       cursor.dispose();
       mouse.dispose();
     };
-  }, [editor, elementRanges, documentId, selection, setSelection]);
+  }, [editor, dirty, elementRanges, documentId, selection, setSelection]);
   useEffect(() => {
-    const position = reveal && editor?.getModel()?.getPositionAt(reveal.offset);
-    if (editor && position) {
+    const model = editor?.getModel();
+    if (editor && model && reveal) {
+      const offset = reveal.offset === null ? null : correspondingOffset(reveal.text, model.getValue(), reveal.offset);
+      const position = model.getPositionAt(offset ?? 0);
       editor.setPosition(position);
       editor.revealPositionInCenter(position);
       editor.focus();
+      onRevealMissing(offset === null);
     }
-  }, [editor, reveal]);
+  }, [editor, reveal, onRevealMissing]);
   return (
     <Editor
       onMount={setEditor}

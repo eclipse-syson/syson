@@ -142,6 +142,27 @@ test.describe('explorer', () => {
     }
   });
 
+  test('Reveal an unchanged declaration below a local textual edit', async ({ page }) => {
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    const showIn = async (label: string) => {
+      await explorer.explorerLocator.getByTestId(`${label}-more`).click();
+      await page.getByTestId('toolSection-Show in').click();
+      await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    };
+    await showIn('Package1');
+    const editor = page.locator('.monaco-editor');
+    await expect(editor.locator('.active-line-number')).toHaveText('1');
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Discard draft' })).toBeVisible();
+    await showIn('view1 [GeneralView]');
+    await expect(editor.locator('.active-line-number')).toHaveText('3');
+    await page.keyboard.press('ArrowUp');
+    await page.getByTestId('explorer-reveal-selection-button').click();
+    await expect(explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]')).toHaveAttribute('data-testid', 'selected');
+  });
+
   test('Refresh the open textual editor after a rename in Details', async ({ page, browser }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);

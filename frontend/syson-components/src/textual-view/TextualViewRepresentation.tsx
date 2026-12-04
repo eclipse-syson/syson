@@ -112,13 +112,14 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       });
     }, [dirty, pendingRefresh, revision, refetch]);
     const { selection, setSelection } = useSelection();
-    const [reveal, setReveal] = useState<{ offset: number; missing: boolean } | null>(null);
+    const [reveal, setReveal] = useState<{ text: string; offset: number | null } | null>(null);
+    const [revealMissing, setRevealMissing] = useState(false);
     useEffect(() => {
       if (content && selection.entries.length === 1 && selection.entries[0]?.id === representationId) {
         const entry = selection.entries[0];
         if ('revealElementId' in entry && typeof entry.revealElementId === 'string') {
           const range = content.elementRanges.find((range) => range.elementId === entry.revealElementId);
-          setReveal({ offset: range?.start ?? 0, missing: !range });
+          setReveal({ text: content.text, offset: range?.start ?? null });
           setSelection({ entries: [{ id: range?.elementId ?? content.documentId }] });
           return;
         }
@@ -174,9 +175,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
           </Alert>
         )}
         {revisionError && <Alert severity="warning">Unable to check for model changes.</Alert>}
-        {reveal?.missing && (
-          <Alert severity="warning">The declaration could not be located in the generated text.</Alert>
-        )}
+        {revealMissing && <Alert severity="warning">The declaration could not be located in the displayed text.</Alert>}
         <Box
           sx={{ flex: 1, minHeight: 0 }}
           onKeyDown={(event) => {
@@ -194,6 +193,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               revision={content.revision}
               text={content.text}
               reveal={reveal}
+              onRevealMissing={setRevealMissing}
               elementRanges={content.elementRanges}
               documentId={content.documentId}
             />
