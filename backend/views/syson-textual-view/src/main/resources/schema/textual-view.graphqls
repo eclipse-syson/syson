@@ -4,7 +4,7 @@ type TextualViewDescription implements RepresentationDescription {
 }
 
 extend type EditingContext {
-  textualDraftDiagnostics(documentId: ID!, text: String!): [String!]
+  textualDraftDiagnostics(documentId: ID!, text: String!, snapshotId: ID): [String!]
   textualDocumentRevision(documentId: ID!): String
   textualViewContent(representationId: ID!): TextualViewContent
 }
@@ -23,3 +23,17 @@ type TextualElementRange {
   start: Int!
   end: Int!
 }
+
+extend type Mutation {
+  saveTextualDraft(input: SaveTextualDraftInput!): SaveTextualDraftPayload!
+}
+
+input SaveTextualDraftInput {
+  id: ID!
+  editingContextId: String!
+  documentId: ID!
+  snapshotId: ID!
+  text: String!
+}
+
+union SaveTextualDraftPayload = ErrorPayload | SuccessPayload

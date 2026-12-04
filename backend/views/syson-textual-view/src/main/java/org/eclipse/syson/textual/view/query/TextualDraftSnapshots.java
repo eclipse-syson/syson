@@ -56,8 +56,41 @@ public class TextualDraftSnapshots {
         return this.snapshots.getIfPresent(new Key(contextId, documentId, id));
     }
 
-    /** The model snapshot and its representation as shown in the editor. */
-    public record Snapshot(ResourceSet resources, String baseText) {
+    /** Access is serialized by the editing context dispatcher. */
+    public static final class Snapshot {
+        private final ResourceSet resources;
+
+        private final String baseText;
+
+        private UUID savedRequest;
+
+        private String savedText;
+
+        Snapshot(ResourceSet resources, String baseText) {
+            this.resources = resources;
+            this.baseText = baseText;
+        }
+
+        public ResourceSet resources() {
+            return this.resources;
+        }
+
+        public String baseText() {
+            return this.baseText;
+        }
+
+        public UUID savedRequest() {
+            return this.savedRequest;
+        }
+
+        public boolean confirms(SaveTextualDraftInput input) {
+            return input.id().equals(this.savedRequest) && input.text().equals(this.savedText);
+        }
+
+        public void saved(SaveTextualDraftInput input) {
+            this.savedRequest = input.id();
+            this.savedText = input.text();
+        }
     }
 
     /** Binds a snapshot token to its document and editing context. */

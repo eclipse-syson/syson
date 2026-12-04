@@ -82,16 +82,21 @@ public class SysMLParsingService {
      * @return the converted content and diagnostics
      */
     public SysMLParsingResult parseAndLink(ResourceSet context, Element parent, InputStream input) {
-        return this.parseAndLink(context.getResources(), parent, input);
+        return this.parseAndLink(context.getResources(), parent, input, false);
     }
 
     /** Validates replacement text against the other documents and libraries in its editing context. */
     public SysMLParsingResult parseDocumentDraft(Resource document, InputStream input) {
         var context = document.getResourceSet().getResources().stream().filter(resource -> resource != document).toList();
-        return this.parseAndLink(context, null, input);
+        return this.parseAndLink(context, null, input, true);
     }
 
-    private SysMLParsingResult parseAndLink(List<Resource> context, Element parent, InputStream input) {
+    /** Validates replacement text with a linking context that already excludes the replaced document. */
+    public SysMLParsingResult parseDocumentDraft(ResourceSet linkingContext, InputStream input) {
+        return this.parseAndLink(linkingContext.getResources(), null, input, true);
+    }
+
+    private SysMLParsingResult parseAndLink(List<Resource> context, Element parent, InputStream input, boolean requireCleanSyntax) {
         List<Message> messages = new ArrayList<>();
         Map<Namespace, Set<Namespace>> importsToAdd = new LinkedHashMap<>();
         Namespace result = null;
@@ -103,7 +108,9 @@ public class SysMLParsingService {
             ISysMLParseResult<?> parsed = new SysMLModelParser().parseRootNamespace(new SysMLImportLexer(CharStreams.fromString(text)));
             this.addDiagnostics(parsed.diagnostic(), messages);
             if (parsed.model() instanceof org.omg.sysml.lang.sysml.Namespace parsedRoot) {
-                result = this.linkAndConvert(context, parent, parsedRoot, parsed, messages, importsToAdd);
+                if (!requireCleanSyntax || messages.isEmpty()) {
+                    result = this.linkAndConvert(context, parent, parsedRoot, parsed, messages, importsToAdd);
+                }
             } else {
                 messages.add(new Message("Unable to parse the input into a SysML v2 model.", MessageLevel.ERROR));
             }

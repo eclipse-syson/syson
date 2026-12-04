@@ -342,6 +342,22 @@ public class SysMLParsingServiceTests {
         assertThat(result.messages()).anySatisfy(message -> assertThat(message.body()).contains("line 3:0: extraneous input '}' expecting"));
     }
 
+    @Test
+    @DisplayName("A draft with a recoverable syntax error is refused before resolving its references")
+    public void skipsLinkingForMalformedDrafts() {
+        var context = this.context();
+        String text = "part p : Missing;\n}";
+        var input = new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+
+        var draft = this.parsingService.parseDocumentDraft(context, input);
+        var imported = this.parse(context, null, text);
+
+        assertThat(draft.root()).isNull();
+        assertThat(draft.messages()).singleElement().satisfies(message -> assertThat(message.body()).startsWith("line 2:"));
+        assertThat(imported.root()).isNotNull();
+        assertThat(imported.messages()).anyMatch(message -> message.body().contains("Unable to resolve name 'Missing'"));
+    }
+
     /**
      * Concurrent workspaces must never resolve names against another project's copy.
      */
