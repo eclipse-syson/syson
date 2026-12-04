@@ -106,6 +106,10 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 
 ** Repeated previews now resolve standard library elements from the current editing context and avoid retaining old copies of the libraries.
 
+* In export:
+
+** The _Batmobile_ example exported as SysML text keeps its view filter and can be imported again without errors.
+
 == Improvements
 
 * In diagrams:

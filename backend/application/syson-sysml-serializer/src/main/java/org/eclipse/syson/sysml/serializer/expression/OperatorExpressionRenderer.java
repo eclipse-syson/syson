@@ -652,7 +652,15 @@ final class OperatorExpressionRenderer {
 
     /** Returns the rendered type of the first typed parameter, which holds the metaclass of {@code @} / {@code @@}. */
     private String metadataAccessType(final OperatorExpression expression) {
-        return this.firstRenderedFeatureType(this.navigation.parameterFeatures(expression).stream());
+        String type = this.firstRenderedFeatureType(this.navigation.parameterFeatures(expression).stream());
+        if (type.isBlank()) {
+            // Older models, including Batmobile, store the test type in an ordinary feature membership.
+            type = this.navigation.featureMembershipElements(expression).stream()
+                    .map(this::firstFeatureTypeName)
+                    .filter(name -> !name.isBlank())
+                    .findFirst().orElse("");
+        }
+        return type;
     }
 
     /** Returns the rendered type of the return parameter, which holds the target type of {@code as} / {@code meta}. */
