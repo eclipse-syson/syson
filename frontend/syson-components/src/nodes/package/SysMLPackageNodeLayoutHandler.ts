@@ -23,7 +23,6 @@ import {
   computeNodesBox,
   computePreviousPosition,
   computePreviousSize,
-  getBorderNodeExtent,
   getChildNodePosition,
   getDefaultOrMinHeight,
   getDefaultOrMinWidth,
@@ -33,7 +32,7 @@ import {
   getNorthBorderNodeFootprintWidth,
   getSouthBorderNodeFootprintWidth,
   getWestBorderNodeFootprintHeight,
-  setBorderNodesPosition,
+  updateBorderNodesLayout,
 } from '@eclipse-sirius/sirius-components-diagrams';
 import { Dimensions, Node, Rect } from '@xyflow/react';
 import { SysMLPackageNodeData } from './SysMLPackageNode.types';
@@ -83,6 +82,9 @@ export class SysMLPackageNodeLayoutHandler implements INodeLayoutHandler<SysMLPa
     forceDimensions?: ForcedDimensions
   ) {
     layoutEngine.layoutNodes(previousDiagram, visibleNodes, directChildren, newlyAddedNodes);
+    const previousNodesById = new Map(
+      (previousDiagram?.nodes ?? []).map((previousNode) => [previousNode.id, previousNode])
+    );
 
     const headerHeightFootprint: number = getHeaderHeightFootprint(node.data.insideLabel, 'TOP', borderWidth);
     const borderNodes: Node<NodeData, DiagramNodeType>[] = directChildren.filter((node) => node.data.isBorderNode);
@@ -92,7 +94,7 @@ export class SysMLPackageNodeLayoutHandler implements INodeLayoutHandler<SysMLPa
 
     // Update children position to be under the label and at the right padding.
     directNodesChildren.forEach((child, index) => {
-      const previousNode = (previousDiagram?.nodes ?? []).find((prevNode) => prevNode.id === child.id);
+      const previousNode = previousNodesById.get(child.id);
       const previousPosition = computePreviousPosition(previousNode, child);
       const createdNode = newlyAddedNodes.find((n) => n.id === child.id);
 
@@ -141,12 +143,12 @@ export class SysMLPackageNodeLayoutHandler implements INodeLayoutHandler<SysMLPa
     const northBorderNodeFootprintWidth: number = getNorthBorderNodeFootprintWidth(
       visibleNodes,
       borderNodes,
-      previousDiagram
+      previousNodesById
     );
     const southBorderNodeFootprintWidth: number = getSouthBorderNodeFootprintWidth(
       visibleNodes,
       borderNodes,
-      previousDiagram
+      previousNodesById
     );
 
     const nodeMinComputeWidth: number =
@@ -164,12 +166,12 @@ export class SysMLPackageNodeLayoutHandler implements INodeLayoutHandler<SysMLPa
     const eastBorderNodeFootprintHeight: number = getEastBorderNodeFootprintHeight(
       visibleNodes,
       borderNodes,
-      previousDiagram
+      previousNodesById
     );
     const westBorderNodeFootprintHeight: number = getWestBorderNodeFootprintHeight(
       visibleNodes,
       borderNodes,
-      previousDiagram
+      previousNodesById
     );
 
     const nodeMinComputeHeight: number =
@@ -184,9 +186,7 @@ export class SysMLPackageNodeLayoutHandler implements INodeLayoutHandler<SysMLPa
     const nodeWidth: number = forceDimensions?.width ?? getDefaultOrMinWidth(nodeMinComputeWidth, node);
     const nodeHeight: number = getDefaultOrMinHeight(nodeMinComputeHeight, node);
 
-    const previousNode: Node<NodeData, DiagramNodeType> | undefined = (previousDiagram?.nodes ?? []).find(
-      (prevNode) => prevNode.id === node.id
-    );
+    const previousNode = previousNodesById.get(node.id);
     const previousDimensions: Dimensions = computePreviousSize(previousNode, node);
     if (node.data.resizedByUser && !forceDimensions?.width) {
       if (nodeMinComputeWidth > previousDimensions.width) {
@@ -208,11 +208,7 @@ export class SysMLPackageNodeLayoutHandler implements INodeLayoutHandler<SysMLPa
       node.height = nodeHeight;
     }
 
-    // Update border nodes positions
-    borderNodes.forEach((borderNode) => {
-      borderNode.extent = getBorderNodeExtent(node, borderNode);
-    });
-    setBorderNodesPosition(borderNodes, node, previousDiagram);
+    updateBorderNodesLayout(node, borderNodes, previousNodesById);
   }
 
   private handleLeafNode(

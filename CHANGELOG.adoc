@@ -51,8 +51,10 @@ For fixed messages, keep using the existing `ValidationRule` constructor, which 
 
 === Dependency update
 
-- [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.2].
+- [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.3].
 - [releng] Update to https://github.com/react/react/releases#release-v19.2.8[React 19.2.8]
+- [releng] Update to https://github.com/spring-projects/spring-boot/releases/tag/v4.1.3[Spring Boot 4.1.3].
+- [releng] Update to https://github.com/eclipse-sirius/sirius-emf-json[EMFJson 2.5.6-SNAPSHOT].
 - [releng] Update to notistack 3.0.2
 - [releng] Update to react-draggable 4.7.1
 - [releng] Update to https://github.com/ObeoNetwork/react-trello/releases/tag/v2.5.2[@obeonetwork/react-trello 2.5.2]
@@ -104,12 +106,13 @@ Allow individual rules to supply a complete contextual diagnostic through `IVali
 Provide `AbstractDynamicValidationRule` as an abstract base class whose subclasses implement this method while reusing the rule metadata.
 The validator reports a generic diagnostic including the element containment path when a rule returns an empty message result.
 - https://github.com/eclipse-syson/syson/issues/2675[#2675] [import] Integer overflow during value conversion
-
 - https://github.com/eclipse-syson/syson/issues/2700[#2700] [validation] Align `checkFeatureParameterRedefinition` with the KerML textual constraint to prevent false parameter-redefinition warnings on attribute values and multiplicities.
 Check membership in the owner's directed non-result parameter list before computing the position, and restrict the checked direct supertypes to `Behavior` or `Step`.
 Preserve the exemption for explicitly mapped invocation inputs and the absence of a requirement when a parent has no corresponding parameter position.
 Document the differences from the published KerML 1.0 OCL, including OMG issue KERML11-6, and the matching corrected formulation in the KerML 1.1 Beta 2 draft.
 - https://github.com/eclipse-syson/syson/issues/2664[#2664] [import] Record parenthesized interface connector ends in the SysML parser, including connectors with exactly two ends.
+- https://github.com/eclipse-syson/syson/issues/2673[#2673] [import] Fix uploads that produced empty documents for SysML models containing long sequence literals.
+Raise the JSON nesting limit from 255 to 500 and report an upload error if the model exceeds it.
 
 === Improvements
 

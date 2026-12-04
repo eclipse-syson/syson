@@ -14,7 +14,11 @@ package org.eclipse.syson.application.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.eclipse.emf.ecore.resource.Resource;
@@ -39,6 +43,37 @@ public class SysONResourceLoaderTest {
     private static final String TARGET_ELEMENT_ID = "11111111-1111-4111-8111-111111111111";
 
     private static final String IMPORT_ELEMENT_ID = "22222222-2222-4222-8222-222222222222";
+
+    /**
+     * Verifies that project documents can exceed EMFJson's default nesting limit.
+     *
+     * @throws IOException
+     *             if saving the nested packages fails
+     */
+    @Test
+    void loadsDeeplyNestedPackages() throws IOException {
+        ResourceSet resourceSet = new ResourceSetImpl();
+        resourceSet.getPackageRegistry().put(SysmlPackage.eNS_URI, SysmlPackage.eINSTANCE);
+        JsonResource source = this.createResource(resourceSet, UUID.randomUUID());
+
+        var parent = SysmlFactory.eINSTANCE.createPackage();
+        source.getContents().add(parent);
+        for (int i = 0; i < 60; i++) {
+            var membership = SysmlFactory.eINSTANCE.createOwningMembership();
+            var child = SysmlFactory.eINSTANCE.createPackage();
+            parent.getOwnedRelationship().add(membership);
+            membership.getOwnedRelatedElement().add(child);
+            parent = child;
+        }
+
+        var output = new ByteArrayOutputStream();
+        source.save(output, Map.of());
+        var loadedResource = new SysONResourceLoader(List.of())
+                .toResource(resourceSet, UUID.randomUUID().toString(), "Nested.sysml", output.toString(StandardCharsets.UTF_8), false, false);
+
+        assertThat(loadedResource).isPresent();
+        assertThat(loadedResource.orElseThrow().getAllContents()).toIterable().hasSize(121);
+    }
 
     @Test
     @DisplayName("GIVEN a parent-relative cross-document reference, WHEN loading a flat document URI, THEN the reference is resolved")
