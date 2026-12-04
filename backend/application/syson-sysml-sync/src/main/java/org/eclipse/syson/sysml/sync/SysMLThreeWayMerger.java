@@ -84,7 +84,8 @@ public final class SysMLThreeWayMerger {
             blocking.addAll(errors(comparison.getDiagnostic()));
             if (blocking.isEmpty()) {
                 ResourceSet currentResourceSet = current.stream().map(Resource::getResourceSet).filter(Objects::nonNull).findFirst().orElse(null);
-                session = Optional.of(new SysMLMergeSession(comparison, new SysMLExternalReferences(currentResourceSet)));
+                ResourceSet originResourceSet = origin.stream().map(Resource::getResourceSet).filter(Objects::nonNull).findFirst().orElse(null);
+                session = Optional.of(new SysMLMergeSession(comparison, new SysMLExternalReferences(currentResourceSet, originResourceSet)));
             }
         }
         return new SysMLMergePreparation(blocking, session);

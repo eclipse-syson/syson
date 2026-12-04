@@ -46,6 +46,8 @@ final class SysMLExternalReferences {
 
     private final ResourceSet current;
 
+    private final ResourceSet origin;
+
     private final Map<Resource, Map<String, EObject>> elementsById = new IdentityHashMap<>();
 
     /**
@@ -54,7 +56,8 @@ final class SysMLExternalReferences {
      * @param current
      *            the resource set of the current documents, or {@code null} when they are in none.
      */
-    SysMLExternalReferences(ResourceSet current) {
+    SysMLExternalReferences(ResourceSet current, ResourceSet origin) {
+        this.origin = origin;
         this.current = current;
     }
 
@@ -73,6 +76,8 @@ final class SysMLExternalReferences {
             Resource currentResource = this.current.getResource(resource.getURI(), false);
             if (currentResource != null && currentResource != resource) {
                 counterpart = Optional.ofNullable(this.find(currentResource, target));
+            } else if (currentResource == null && this.origin != null && resource.getResourceSet() == this.origin) {
+                counterpart = Optional.empty();
             }
         }
         return counterpart;

@@ -164,6 +164,14 @@ public class SysMLTextualDraftMergerTest {
         assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
     }
 
+    @Test
+    @DisplayName("A draft reference to a deleted document conflicts with its removal")
+    public void refusesReferencesIntoDeletedDocuments() {
+        this.current.getResources().remove(this.live.get(0));
+        var session = this.prepare(this.snapshot, ALICE);
+        assertThat(session.pendingConflicts()).anySatisfy(conflict -> assertThat(conflict.description()).contains("Definitions::Battery"));
+    }
+
     @DisplayName("GIVEN an editor showing the model again after each save, WHEN Alice saves twice and Bob only changes the model before the first save, THEN both saves merge and elements keep their identity")
     @Test
     public void savesSeveralTimesFromNewSnapshots() {
