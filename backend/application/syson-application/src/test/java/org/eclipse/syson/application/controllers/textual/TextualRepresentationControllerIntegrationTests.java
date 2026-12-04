@@ -97,10 +97,15 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
                 TextualViewDescription.ID, DOCUMENT_ID, "textual representation"));
         String representationId = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
         var result = this.graphQLRequestor.execute("""
-                query readDocument($context: ID!, $view: ID!) {
-                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { text documentId elementRanges { elementId start end } } } }
+                query readDocument($context: ID!, $view: ID!, $document: ID!) {
+                  viewer { editingContext(editingContextId: $context) {
+                    textualDocumentRevision(documentId: $document)
+                    textualViewContent(representationId: $view) { text revision documentId elementRanges { elementId start end } }
+                  } }
                 }
-                """, Map.of("context", editingContextId, "view", representationId));
+                """, Map.of("context", editingContextId, "view", representationId, "document", DOCUMENT_ID));
+        String revision = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualDocumentRevision");
+        assertThat(revision).isNotBlank().isEqualTo((String) JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.revision"));
         String text = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.text");
         assertThat(text).contains("PartDefinition", "AllocationDefinition");
         List<Map<String, Object>> ranges = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.elementRanges[?(@.elementId == '"

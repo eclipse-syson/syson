@@ -52,7 +52,11 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
 
     private final IIdentityService identityService;
 
-    public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService) {
+    private final TextualDocumentRevisionService revisionService;
+
+    public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService,
+            TextualDocumentRevisionService revisionService) {
+        this.revisionService = Objects.requireNonNull(revisionService);
         this.identityService = Objects.requireNonNull(identityService);
         this.metadataSearchService = Objects.requireNonNull(metadataSearchService);
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
@@ -97,6 +101,8 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
         if (resource.isEmpty()) {
             return new ErrorPayload(request.id(), "The textual view document is unavailable.");
         }
+        String documentId = this.identityService.getId(resource.get());
+        String revision = this.revisionService.getRevision(editingContext.getId(), documentId);
         var serializer = new SysONTextSerializer();
         var text = new StringBuilder();
         var ranges = new ArrayList<TextualViewContentPayload.ElementRange>();
@@ -110,6 +116,6 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
                         ranges.add(new TextualViewContentPayload.ElementRange(this.identityService.getId(source), base + start, base + end))));
             }
         }
-        return new TextualViewContentPayload(request.id(), this.identityService.getId(resource.get()), text.toString(), ranges);
+        return new TextualViewContentPayload(request.id(), documentId, revision, text.toString(), ranges);
     }
 }
