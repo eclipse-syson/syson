@@ -11,6 +11,7 @@ extend type EditingContext {
 
 type TextualViewContent {
   documentId: ID!
+  snapshotId: ID
   revision: String
   readOnly: Boolean!
   text: String!

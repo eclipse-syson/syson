@@ -55,10 +55,13 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
 
     private final TextualDocumentRevisionService revisionService;
 
+    private final TextualDraftSnapshots snapshots;
+
     private final IReadOnlyObjectPredicate readOnlyObjectPredicate;
 
     public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService,
-            TextualDocumentRevisionService revisionService, IReadOnlyObjectPredicate readOnlyObjectPredicate) {
+            TextualDocumentRevisionService revisionService, IReadOnlyObjectPredicate readOnlyObjectPredicate, TextualDraftSnapshots snapshots) {
+        this.snapshots = Objects.requireNonNull(snapshots);
         this.readOnlyObjectPredicate = Objects.requireNonNull(readOnlyObjectPredicate);
         this.revisionService = Objects.requireNonNull(revisionService);
         this.identityService = Objects.requireNonNull(identityService);
@@ -88,7 +91,8 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
     }
 
     /**
-     * Serializes the document shown by the textual view.
+     * Serializes the document shown by the textual view and, when it can be edited, captures the snapshot its drafts
+     * are merged from.
      */
     private IPayload content(IEditingContext editingContext, TextualViewContentInput request) {
         var resource = this.metadataSearchService.findMetadataById(AggregateReference.to(UUID.fromString(editingContext.getId())), request.representationId())
@@ -120,6 +124,12 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
                         ranges.add(new TextualViewContentPayload.ElementRange(this.identityService.getId(source), base + start, base + end))));
             }
         }
-        return new TextualViewContentPayload(request.id(), documentId, revision, this.readOnlyObjectPredicate.test(resource.get()), text.toString(), ranges);
+        String baseText = text.toString();
+        boolean readOnly = this.readOnlyObjectPredicate.test(resource.get());
+        String snapshotId = null;
+        if (!readOnly) {
+            snapshotId = this.snapshots.capture(editingContext.getId(), documentId, resource.get(), baseText);
+        }
+        return new TextualViewContentPayload(request.id(), documentId, revision, snapshotId, readOnly, baseText, ranges);
     }
 }
