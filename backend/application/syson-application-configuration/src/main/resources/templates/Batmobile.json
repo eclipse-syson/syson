@@ -4755,7 +4755,7 @@
                                                 "eClass": "sysml:FeatureTyping",
                                                 "data": {
                                                   "elementId": "ef300488-1c65-49bb-8e98-f0410481daea",
-                                                  "type": "sysml:DataType kermllibrary:///b2c6dd37-2084-3ce4-9ce2-580fdf30629c#b352ded6-38ba-4e7e-ae55-9299cb0cc6d0",
+                                                  "type": "sysml:DataType kermllibrary:///b2c6dd37-2084-3ce4-9ce2-580fdf30629c#76028d3d-69a4-5e12-9002-ce403e0244bd",
                                                   "typedFeature": "77b244e3-fec5-4ef3-9d43-523bc20969bc"
                                                 }
                                               }
@@ -4801,7 +4801,7 @@
                                                 "eClass": "sysml:FeatureTyping",
                                                 "data": {
                                                   "elementId": "742d51c2-fe4a-4a8a-a076-0553033459e6",
-                                                  "type": "sysml:DataType kermllibrary:///b2c6dd37-2084-3ce4-9ce2-580fdf30629c#b352ded6-38ba-4e7e-ae55-9299cb0cc6d0",
+                                                  "type": "sysml:DataType kermllibrary:///b2c6dd37-2084-3ce4-9ce2-580fdf30629c#76028d3d-69a4-5e12-9002-ce403e0244bd",
                                                   "typedFeature": "aa315a52-ae21-4550-803a-77c22cd62ffd"
                                                 }
                                               }

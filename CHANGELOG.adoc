@@ -63,6 +63,8 @@ The derived stakeholder list on a requirement usage now identifies its owning EM
 - https://github.com/eclipse-syson/syson/issues/2658[#2658] [diagrams] Ensure undoing _add existing elements_ does not remove unsynchronized nodes that shouldn't be removed.
 - https://github.com/eclipse-syson/syson/issues/2631[#2631] [import] Syntax error in a nested body leaves the context stack unbalanced (AssertionError / wrong root type)
 - https://github.com/eclipse-syson/syson/issues/2632[#2632] [import] Unparsable top-level input is silently dropped (rootNamespace does not consume EOF)
+- https://github.com/eclipse-syson/syson/issues/2213[#2213] [export] Keep the type tested by a `@` metadata access expression in textual export when an older model, such as the _Batmobile_ example, stores it in an ordinary feature membership: the view filter of _Batmobile_ is no longer lost.
+The template now references `ScalarValues::String` through its stable identifier, so that the exported text imports again without diagnostics.
 
 === Improvements
 

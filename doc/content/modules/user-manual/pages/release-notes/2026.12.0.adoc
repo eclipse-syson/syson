@@ -53,6 +53,10 @@ Return parameters match independently of input order.
 ** A nesting graphical edge is displayed only for a locally owned _Stakeholder_, preventing an inherited _Stakeholder_ from being shown as locally contained.
 ** Undoing the `Add existing elements` tool doesn't remove graphical nodes that were present before applying the tool anymore.
 
+* In export:
+
+** The _Batmobile_ example exported as SysML text keeps its view filter and can be imported again without errors.
+
 == Improvements
 
 * In diagrams:
