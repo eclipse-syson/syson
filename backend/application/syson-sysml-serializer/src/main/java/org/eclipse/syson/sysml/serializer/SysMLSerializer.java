@@ -15,6 +15,7 @@ package org.eclipse.syson.sysml.serializer;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.serializer.model.SerializerModelQueries;
 import org.eclipse.syson.sysml.serializer.names.NameRenderer;
+import org.eclipse.syson.sysml.serializer.output.ElementRangeConsumer;
 import org.eclipse.syson.sysml.serializer.output.HtmlTextOutput;
 import org.eclipse.syson.sysml.serializer.output.StringTextOutput;
 import org.eclipse.syson.sysml.serializer.output.TextOutput;
@@ -95,6 +96,17 @@ public final class SysMLSerializer {
             return "";
         }
         return this.render(request, new StringTextOutput(request.options().formatting()));
+    }
+
+    /** Serializes a document and reports the ranges of its emitted elements. */
+    public String serializeWithElementRanges(SerializationRequest request, ElementRangeConsumer<Element> consumer) {
+        if (request.root() == null) {
+            return "";
+        }
+        var output = StringTextOutput.withElementTrace(request.options().formatting());
+        String text = this.render(request, output);
+        output.forEachElementRange(consumer);
+        return text;
     }
 
     /**

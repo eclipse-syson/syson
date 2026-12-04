@@ -12,9 +12,9 @@
  *******************************************************************************/
 package org.eclipse.syson.textual.view.query;
 
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.sirius.components.collaborative.api.ChangeDescription;
@@ -98,11 +98,18 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
             return new ErrorPayload(request.id(), "The textual view document is unavailable.");
         }
         var serializer = new SysONTextSerializer();
-        String text = resource.get().getContents().stream()
-                .filter(Element.class::isInstance)
-                .map(Element.class::cast)
-                .map(serializer::serialize)
-                .collect(Collectors.joining("\n"));
-        return new TextualViewContentPayload(request.id(), this.identityService.getId(resource.get()), text);
+        var text = new StringBuilder();
+        var ranges = new ArrayList<TextualViewContentPayload.ElementRange>();
+        for (var root : resource.get().getContents()) {
+            if (root instanceof Element element) {
+                if (!text.isEmpty()) {
+                    text.append('\n');
+                }
+                int base = text.length();
+                text.append(serializer.serializeWithElementRanges(element, (source, start, end) ->
+                        ranges.add(new TextualViewContentPayload.ElementRange(this.identityService.getId(source), base + start, base + end))));
+            }
+        }
+        return new TextualViewContentPayload(request.id(), this.identityService.getId(resource.get()), text.toString(), ranges);
     }
 }

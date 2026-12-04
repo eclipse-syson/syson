@@ -12,6 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.textual.view.query;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.eclipse.sirius.components.core.api.IPayload;
@@ -21,5 +22,9 @@ import org.eclipse.sirius.components.core.api.IPayload;
  *
  * @author cbrun
  */
-public record TextualViewContentPayload(UUID id, String documentId, String text) implements IPayload {
+public record TextualViewContentPayload(UUID id, String documentId, String text, List<ElementRange> elementRanges) implements IPayload {
+
+    /** Half-open UTF-16 range in the returned text for an explorer element. */
+    public record ElementRange(String elementId, int start, int end) {
+    }
 }

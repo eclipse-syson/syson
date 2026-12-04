@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -97,11 +98,14 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         String representationId = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
         var result = this.graphQLRequestor.execute("""
                 query readDocument($context: ID!, $view: ID!) {
-                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { text documentId } } }
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { text documentId elementRanges { elementId start end } } } }
                 }
                 """, Map.of("context", editingContextId, "view", representationId));
         String text = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.text");
         assertThat(text).contains("PartDefinition", "AllocationDefinition");
+        List<Map<String, Object>> ranges = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.elementRanges[?(@.elementId == '"
+                + GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID + "')]");
+        assertThat(ranges).singleElement().satisfies(range -> assertThat(text.substring((int) range.get("start"), (int) range.get("end")).stripTrailing()).isEqualTo("ref part 'part';"));
     }
 
     @Test

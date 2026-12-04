@@ -10,4 +10,11 @@ extend type EditingContext {
 type TextualViewContent {
   documentId: ID!
   text: String!
+  elementRanges: [TextualElementRange!]!
+}
+
+type TextualElementRange {
+  elementId: ID!
+  start: Int!
+  end: Int!
 }
