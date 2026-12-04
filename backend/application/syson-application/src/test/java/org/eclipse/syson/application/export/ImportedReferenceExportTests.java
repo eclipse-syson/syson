@@ -20,7 +20,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -33,11 +35,13 @@ import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.syson.application.configuration.SysONDefaultLibrariesConfiguration;
 import org.eclipse.syson.application.configuration.SysONLoadDefaultLibrariesOnApplicationStartConfiguration;
+import org.eclipse.syson.application.sysmlv2.SysONDefaultResourceProvider;
 import org.eclipse.syson.diagram.common.view.services.ShowDiagramsIconsService;
 import org.eclipse.syson.diagram.common.view.services.ViewLabelService;
 import org.eclipse.syson.diagram.services.DiagramQueryLabelService;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Dependency;
+import org.eclipse.syson.sysml.ElementFilterMembership;
 import org.eclipse.syson.sysml.FeatureTyping;
 import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.Membership;
@@ -59,6 +63,23 @@ import org.springframework.http.MediaType;
  * @author arichard
  */
 class ImportedReferenceExportTests {
+
+    @Test
+    void reimportsBatmobileTemplateWithItsViewFilter() {
+        var resources = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        var resourceProvider = new SysONDefaultResourceProvider(List.of());
+        var document = resourceProvider.getEmptyResource(UUID.randomUUID(), "Batmobile.sysml");
+        resources.getResources().add(document);
+        resourceProvider.loadBatmobileResource(document);
+
+        String text = this.download(document);
+        assertThat(text).containsPattern("filter @[^;]*PartUsage;").contains("problemStatement : ScalarValues::String");
+        var parsed = new SysMLParsingService().parseDocumentDraft(document, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+        assertThat(parsed.messages()).isEmpty();
+        assertThat(parsed.root()).isNotNull();
+        assertThat(EMFUtils.allContainedObjectOfType(parsed.root(), ElementFilterMembership.class))
+                .anyMatch(filter -> "Part list".equals(filter.getOwningRelatedElement().getDeclaredName()));
+    }
 
     /** Unresolved names and UTF-8 identifiers survive export while the imported objects are loaded. */
     @Test
