@@ -17,6 +17,7 @@ import java.util.List;
 import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IEditingContextRepresentationDescriptionProvider;
 import org.eclipse.sirius.components.representations.IRepresentationDescription;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
  * @author gcoutable
  */
 @Service
+@ConditionalOnProperty(name = "org.eclipse.syson.experimental.textual.representation.enabled", havingValue = "true")
 public class TextualViewDescriptionProvider implements IEditingContextRepresentationDescriptionProvider {
 
     @Override
