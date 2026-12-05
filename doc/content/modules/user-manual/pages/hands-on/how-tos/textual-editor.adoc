@@ -1,0 +1,234 @@
+= Textual editor
+
+The steps below follow an example: a part `driver` is added to a `Vehicle` with the xref:features/textual-editor.adoc[textual editor].
+Read xref:features/textual-editor.adoc#how-it-works[how the textual editor works] to understand why it sometimes refuses an edit or a save.
+
+[#open-model]
+== Open a model in the textual editor
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+To open a model as text, follow these steps:
+
+. Click the {explorer-menu} next to the model in the {explorer}.
+. Click `Open in Textual Editor`.
++
+image::hands-on-textual-editor-open-menu.png[Open in Textual Editor]
+
+The textual editor opens in a new tab named after the model.
+Each model has one tab: opening the same model again activates its tab.
+
+[#show-element]
+== Show an element in the textual editor
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+To go to the declaration of an element, follow these steps:
+
+. Click the {explorer-menu} next to the element in the {explorer}.
+. Select `Show in`.
+. Click `Textual Editor`.
++
+image::hands-on-textual-editor-show-in.png[Show in Textual Editor]
+
+The textual editor opens the model that holds the element, if it is not open yet, and puts the caret on the declaration of the element (1).
+
+image::hands-on-textual-editor-reveal.png[Declaration revealed in the textual editor]
+
+[#select-element]
+== Select the element under the caret
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+The element under the caret becomes the selected element:
+
+. Put the caret on a declaration (1).
+The {details} view shows the element (4).
+. Click `Reveal selected elements` (2), at the top of the {explorer}, to show the element in the {explorer} too (3).
+
+image::hands-on-textual-editor-caret-selection.png[Element under the caret selected in the Explorer and in the Details view]
+
+[#edit-text]
+== Edit the text
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+To change the model as text, follow these steps:
+
+. Type in the textual editor.
+Here, a part definition `Driver` is added after `Wheel`.
+. The status bar shows `Local draft` and `Validation pending`.
++
+image::hands-on-textual-editor-draft-pending.png[Local draft waiting for its check]
++
+. One second after you stop typing, {product} checks the draft and the status bar shows `Validating draft…`.
+Here, a part `driver` is added to `Vehicle`: its declaration is not finished yet, and its type, `Pilot`, does not exist.
++
+image::hands-on-textual-editor-draft-validating.png[Check of the draft running]
+
+Your browser stores the draft as you type: reloading the page, or opening the model again later, brings it back.
+
+Within the text, `Ctrl+Z` and `Ctrl+Shift+Z` (`Cmd+Z` and `Cmd+Shift+Z` on macOS) undo and redo your typing.
+When you undo all your edits, the status bar shows `Saved` again.
+
+[#fix-problems]
+== Fix the problems of a draft
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+When the check finds problems, a red button in the status bar tells how many.
+To fix them, follow these steps:
+
+. Click the red button to read the problems.
+Syntax errors are also underlined in red in the text (1).
++
+image::hands-on-textual-editor-draft-syntax.png[Syntax error and unknown name]
++
+. Fix the text.
+Here, the `;` missing at the end of line 7 is added.
+. Click the red button again to read the remaining problems.
+Problems other than syntax errors are not underlined in the text.
+Here, no element named `Pilot` exists.
++
+image::hands-on-textual-editor-draft-diagnostics.png[Unknown name]
++
+. Fix the text.
+Here, `Pilot` is replaced by `Driver`.
+
+Once the check finds no problem, the status bar shows `Draft syntax and references are valid.` and the `Save` button appears.
+
+image::hands-on-textual-editor-draft-valid.png[Valid draft]
+
+[NOTE]
+====
+A syntax error is underlined where {product} noticed it, which can be just after the mistake itself.
+Here, the `;` missing at the end of line 7 is reported on the `}` of line 8: until then, the declaration could still have gone on.
+====
+
+[NOTE]
+====
+{product} looks names up in the whole project, the other models and the libraries included, the way it does when it uploads a {sysmlv2} textual file.
+`ScalarValues::Real`, for example, comes from the standard libraries.
+====
+
+[#save-draft]
+== Save a draft
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+To save a draft into the model, follow these steps:
+
+. Wait for the status bar to show `Draft syntax and references are valid.`
+. Click `Save`, or press `Ctrl+S` (`Cmd+S` on macOS).
+. While {product} saves, the status bar shows `Saving…` and the text cannot be edited.
++
+image::hands-on-textual-editor-saving.png[Saving the draft]
++
+. Once the draft is saved, the status bar shows `Saved`.
+
+The new elements appear in the {explorer}, in the {details} view and in diagrams.
+
+image::hands-on-textual-editor-saved.png[Saved elements in the Explorer]
+
+Pressing `Ctrl+S` while the draft is being checked shows `Save queued`: the save starts as soon as the check passes.
+
+[NOTE]
+====
+After a save, {product} writes the text again from the model:
+
+* The text takes the layout of {product}, whatever the layout of your draft.
+* `//` notes are not kept, because they are not part of the model.
+To keep a comment, write a `doc` or a `comment` instead.
+* The caret goes back to the start of the text.
+====
+
+[#undo-save]
+== Undo a save
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+A save is a single change of the model.
+To undo it, follow these steps:
+
+. Click an element in the {explorer}.
+. Press `Ctrl+Z` (`Cmd+Z` on macOS).
+
+All the changes of the save are undone at once.
+
+image::hands-on-textual-editor-undone.png[Save undone from the Explorer]
+
+[#discard-draft]
+== Discard a draft
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+To drop your edits, click `Discard draft`, at the right of the status bar.
+The textual editor shows the current text of the model again.
+
+[#resolve-conflict]
+== Resolve a conflict
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+A xref:features/textual-editor.adoc#conflicts[conflict] happens when you and someone else changed the same element.
+Here, the draft renames the part `engine` to `motor`, while someone renamed it `powerUnit` in the {details} view.
+
+To resolve a conflict, follow these steps:
+
+. Click the red button in the status bar to read the conflict.
+It names the element both changes apply to.
++
+image::hands-on-textual-editor-conflict-diagnostics.png[Conflict description]
++
+. Make your draft agree with the model.
+Here, the part is renamed `powerUnit` in the text.
+. The conflict disappears and the `Save` button appears again.
++
+image::hands-on-textual-editor-conflict-resolved.png[Draft agreeing with the model]
++
+. Click `Save`.
+
+You can also <<discard-draft,discard your draft>> and make your change again on the current text.
+
+The check is made again when you save.
+If the model changed between the last check and your save, the save may be refused with `Conflicting model change: …`.
+Your draft is kept: resolve the conflict the same way.
+
+[#recover-draft]
+== Save a draft whose original snapshot is unavailable
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+To find your changes, {product} keeps on the server the version of the model your draft started from.
+This version is lost when the server restarts, or when the users of the server opened many models since.
+The check then reports `The original model snapshot is unavailable. Copy your draft before discarding it.`
+
+image::hands-on-textual-editor-snapshot-unavailable.png[Original snapshot unavailable]
+
+To save your changes anyway, follow these steps:
+
+. Copy the parts of the text you changed.
+. Click `Discard draft`.
+. Make your changes again on the current text.
+. Click `Save`.
+
+[WARNING]
+====
+Do not paste your whole old draft over the current text: you would undo the changes others made since your draft started.
+====
+
+[#confirm-save]
+== Confirm a save whose answer was lost
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+When the answer of a save does not come back, for example because of a network failure, {product} does not know whether the save was applied.
+The status bar shows `Save confirmation unavailable. Your draft is kept.` and the text cannot be edited.
+
+image::hands-on-textual-editor-confirm-save.png[Save answer lost]
+
+To complete the save, click `Confirm save`.
+The textual editor also does it when the browser gets back online.
+
+A save is never applied twice: if it was applied, the draft is cleared; otherwise, the save is checked and applied like any other.
+In the example above, `Model changed. Your local edits are preserved.` shows that the save was in fact applied: `Confirm save` only clears the draft.

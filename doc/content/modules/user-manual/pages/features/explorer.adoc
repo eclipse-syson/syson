@@ -36,12 +36,14 @@ This menu provides functionalities based on the selected item:
 ** xref:hands-on/how-tos/model-management.adoc#create-model[Create a new model].
 ** xref:hands-on/how-tos/model-management.adoc#create-element[Create a new child element].
 ** xref:hands-on/how-tos/model-management.adoc#download-model[Download the model].
+** xref:hands-on/how-tos/textual-editor.adoc#open-model[Open the model in the textual editor], when the experimental xref:features/textual-editor.adoc[textual editor] is enabled.
 ** xref:hands-on/how-tos/explorer.adoc#expand-all[Expand the entire model].
 ** xref:hands-on/how-tos/model-management.adoc#rename-model[Rename the model].
 ** xref:hands-on/how-tos/model-management.adoc#delete-model[Delete the model].
 * For Semantic Elements, users can:
 ** xref:hands-on/how-tos/model-management.adoc#create-element[Create a new child element].
 ** xref:hands-on/how-tos/representation-operations.adoc#create-representation[Create a new representation].
+** xref:hands-on/how-tos/textual-editor.adoc#show-element[Show the element in the textual editor], when the experimental xref:features/textual-editor.adoc[textual editor] is enabled.
 ** xref:hands-on/how-tos/explorer.adoc#expand-all[Expand all child elements].
 ** xref:hands-on/how-tos/explorer.adoc#collapse-all[Collapse all child elements].
 ** xref:hands-on/how-tos/model-management.adoc#rename-element[Rename the element].
