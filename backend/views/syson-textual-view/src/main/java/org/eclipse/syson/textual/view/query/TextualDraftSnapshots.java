@@ -23,6 +23,7 @@ import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.sync.SysMLTextualDraftMerger.Baseline;
 import org.eclipse.syson.sysml.util.ElementUtil;
 import org.springframework.stereotype.Service;
 
@@ -60,7 +61,7 @@ public class TextualDraftSnapshots {
     public static final class Snapshot {
         private final ResourceSet resources;
 
-        private final String baseText;
+        private final Baseline baseline;
 
         private UUID savedRequest;
 
@@ -68,15 +69,15 @@ public class TextualDraftSnapshots {
 
         Snapshot(ResourceSet resources, String baseText) {
             this.resources = resources;
-            this.baseText = baseText;
+            this.baseline = new Baseline(baseText);
         }
 
         public ResourceSet resources() {
             return this.resources;
         }
 
-        public String baseText() {
-            return this.baseText;
+        public Baseline baseline() {
+            return this.baseline;
         }
 
         public UUID savedRequest() {
