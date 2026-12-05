@@ -98,7 +98,7 @@ public class SysMLMetamodelCopier extends EcoreUtil.Copier {
     @Override
     protected void copyAttribute(EAttribute attribute, EObject source, EObject target) {
         EStructuralFeature targetFeature = this.getTarget(attribute);
-        if (targetFeature != null) {
+        if (targetFeature != null && !this.isComputedByTarget(targetFeature, target)) {
             if (attribute.getEAttributeType() instanceof EEnum) {
                 // Enum defaults and their numeric values differ between the two metamodels.
                 Object value = source.eGet(attribute, false);
@@ -117,6 +117,19 @@ public class SysMLMetamodelCopier extends EcoreUtil.Copier {
                 }
             }
         }
+    }
+
+    /**
+     * Tells whether the target computes a value that the source stores, and refuses to set it. SysML derives whether a
+     * usage may vary in time from where it is declared: the OMG metamodel computes it, while SysON stores it and lets
+     * users set it. No notation shows it, so the text loses nothing.
+     *
+     * @param targetFeature the feature of the target receiving the value
+     * @param target the copy
+     * @return whether the value must not be copied
+     */
+    private boolean isComputedByTarget(EStructuralFeature targetFeature, EObject target) {
+        return target instanceof org.omg.sysml.lang.sysml.Usage && targetFeature == org.omg.sysml.lang.sysml.SysMLPackage.Literals.FEATURE__IS_VARIABLE;
     }
 
     /** Wires stored references without resolving the source targets. */
