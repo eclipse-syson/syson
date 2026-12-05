@@ -166,7 +166,7 @@ public class TextualDraftValidationHandler implements IEditingContextEventHandle
      * with the current model.
      */
     private List<String> merge(Resource document, TextualDraftSnapshots.Snapshot snapshot, String text, boolean save) {
-        var preparation = this.merger.prepare(snapshot.resources(), document.getResourceSet(), document.getURI(), snapshot.baseText(), text);
+        var preparation = this.merger.prepareWithBaseline(snapshot.resources(), document.getResourceSet(), document.getURI(), snapshot.baseline(), text);
         List<String> messages = preparation.blockingDiagnostics();
         var session = preparation.session();
         if (session.isPresent()) {

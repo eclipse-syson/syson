@@ -18,6 +18,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EcoreFactory;
@@ -146,6 +147,35 @@ public class SysMLTextualDraftMergerTest {
         assertThat(engine.getElementId()).isEqualTo(engineId);
         assertThat(this.typeOf("Architecture::car::motor")).isSameAs(engineDefinition);
         assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Valid drafts reuse the parsed original and check for conflicts with the latest model")
+    public void reusesTheParsedOriginalAndChecksCurrentConflicts() {
+        String shown = this.documents.serialize(this.live.get(1));
+        var baseline = new SysMLTextualDraftMerger.Baseline(shown);
+        var originalParses = new AtomicInteger();
+        var cachingMerger = new SysMLTextualDraftMerger((context, text) -> {
+            if (shown.equals(text)) {
+                originalParses.incrementAndGet();
+            }
+            return this.parser.parse(context, text);
+        });
+
+        var invalid = cachingMerger.prepareWithBaseline(this.snapshot, this.current, DOCUMENT, baseline, this.text("syntax-error"));
+        assertThat(invalid.isBlocked()).isTrue();
+        assertThat(originalParses.get()).isZero();
+
+        var initial = cachingMerger.prepareWithBaseline(this.snapshot, this.current, DOCUMENT, baseline, this.text(ALICE));
+        assertThat(initial.session().orElseThrow().pendingConflicts()).isEmpty();
+        assertThat(originalParses.get()).isOne();
+
+        new SysMLModelEdits(this.live.get(1)).rename("Architecture::car::wheels", "rims");
+        String edited = this.text(ALICE).replace("part tyres", "part tires");
+        var concurrent = cachingMerger.prepareWithBaseline(this.snapshot, this.current, DOCUMENT, baseline, edited);
+        assertThat(concurrent.session().orElseThrow().pendingConflicts()).hasSize(1);
+        assertThat(originalParses.get()).isOne();
+        assertThat(this.architecture("Architecture::car::rims").getDeclaredName()).isEqualTo("rims");
     }
 
     @DisplayName("GIVEN Bob deleted an element of another document that Alice's new text refers to, WHEN she saves, THEN it is a conflict only keeping the current model settles")

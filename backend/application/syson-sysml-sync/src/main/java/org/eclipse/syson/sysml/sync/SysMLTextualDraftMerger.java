@@ -22,6 +22,7 @@ import java.util.Set;
 import org.eclipse.emf.common.util.BasicEList;
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
@@ -89,7 +90,7 @@ public final class SysMLTextualDraftMerger {
      * @see #prepare(ResourceSet, ResourceSet, URI, String, String)
      */
     public SysMLMergePreparation prepare(ResourceSet snapshot, ResourceSet current, URI document, String text) {
-        return this.prepare(snapshot, current, document, null, text);
+        return this.prepareWithBaseline(snapshot, current, document, null, text);
     }
 
     /**
@@ -98,6 +99,15 @@ public final class SysMLTextualDraftMerger {
      * Apply only changes between the two parsed texts to a copy of the snapshot before comparing against the live model.
      */
     public SysMLMergePreparation prepare(ResourceSet snapshot, ResourceSet current, URI document, String baseText, String text) {
+        Baseline baseline = null;
+        if (baseText != null) {
+            baseline = new Baseline(baseText);
+        }
+        return this.prepareWithBaseline(snapshot, current, document, baseline, text);
+    }
+
+    /** Prepares a draft using the parsed baseline for its snapshot, when available. */
+    public SysMLMergePreparation prepareWithBaseline(ResourceSet snapshot, ResourceSet current, URI document, Baseline baseline, String text) {
         List<String> blocking = new ArrayList<>();
         Resource origin = snapshot.getResource(document, false);
         Resource currentDocument = current.getResource(document, false);
@@ -119,7 +129,7 @@ public final class SysMLTextualDraftMerger {
                 Resource draft = new ResourceImpl(document);
                 draft.getContents().add(parsed.root());
                 new ResourceSetImpl().getResources().add(draft);
-                preparation = this.compare(context, origin, currentDocument, draft, baseText);
+                preparation = this.compare(context, origin, currentDocument, draft, baseline);
             }
         }
         if (preparation == null) {
@@ -132,35 +142,37 @@ public final class SysMLTextualDraftMerger {
      * Compares the imported draft with the current document: through the changes between the base text and the draft
      * when the base text is known, else directly from the snapshot of the document.
      */
-    private SysMLMergePreparation compare(ResourceSet context, Resource origin, Resource current, Resource draft, String baseText) {
+    private SysMLMergePreparation compare(ResourceSet context, Resource origin, Resource current, Resource draft, Baseline baseline) {
         SysMLMergePreparation preparation;
-        if (baseText == null) {
+        if (baseline == null) {
             preparation = this.merger.prepare(List.of(origin), List.of(current), List.of(draft));
         } else {
-            preparation = this.prepareTextualChanges(context, origin, current, draft, baseText);
+            preparation = this.prepareTextualChanges(context, origin, current, draft, baseline);
         }
         return preparation;
     }
 
-    private SysMLMergePreparation prepareTextualChanges(ResourceSet context, Resource origin, Resource current, Resource draft, String baseText) {
-        SysMLParsedDraft base = this.parser.parse(context, baseText);
+    private SysMLMergePreparation prepareTextualChanges(ResourceSet context, Resource origin, Resource current, Resource draft, Baseline baseline) {
+        SysMLParsedDraft base = baseline.parse(this.parser, context);
         if (!base.blockingDiagnostics().isEmpty() || base.root() == null) {
             List<String> messages = new ArrayList<>();
             messages.add("The original document could not be reparsed safely.");
             messages.addAll(base.blockingDiagnostics());
             return new SysMLMergePreparation(messages, Optional.empty());
         }
-        Resource parsedOrigin = new ResourceImpl(origin.getURI());
-        new ResourceSetImpl().getResources().add(parsedOrigin);
-        parsedOrigin.getContents().add(base.root());
-
-        Resource candidate = new ResourceImpl(origin.getURI());
-        new ResourceSetImpl().getResources().add(candidate);
-        var copier = new EcoreUtil.Copier(false, true);
-        candidate.getContents().addAll(copier.copyAll(origin.getContents()));
-        copier.copyReferences();
+        Resource parsedOrigin = this.copyDocument(origin.getURI(), List.of(base.root()));
+        Resource candidate = this.copyDocument(origin.getURI(), origin.getContents());
         var projection = this.merger.prepare(List.of(parsedOrigin), List.of(candidate), List.of(draft));
         return projection.session().map(session -> this.applyToSnapshot(origin, current, candidate, session)).orElse(projection);
+    }
+
+    private Resource copyDocument(URI uri, List<? extends EObject> contents) {
+        Resource copy = new ResourceImpl(uri);
+        new ResourceSetImpl().getResources().add(copy);
+        var copier = new EcoreUtil.Copier(false, true);
+        copy.getContents().addAll(copier.copyAll(contents));
+        copier.copyReferences();
+        return copy;
     }
 
     private SysMLMergePreparation applyToSnapshot(Resource origin, Resource current, Resource candidate, SysMLMergeSession session) {
@@ -203,5 +215,39 @@ public final class SysMLTextualDraftMerger {
                 return new BasicEList<>(context);
             }
         };
+    }
+
+    /**
+     * Keeps the parsed original text for one document snapshot. Callers serialize access with the editing context.
+     *
+     * @author cbrun
+     */
+    public static final class Baseline {
+
+        private final String text;
+
+        private List<Resource> resources;
+
+        private SysMLParsedDraft parsed;
+
+        public Baseline(String text) {
+            this.text = text;
+        }
+
+        private SysMLParsedDraft parse(SysMLDraftParser parser, ResourceSet context) {
+            var linkingResources = context.getResources();
+            SysMLParsedDraft result = this.parsed;
+            if (result == null || !linkingResources.equals(this.resources)) {
+                result = parser.parse(context, this.text);
+                if (result.root() != null && result.blockingDiagnostics().isEmpty()) {
+                    this.parsed = result;
+                    this.resources = List.copyOf(linkingResources);
+                } else {
+                    this.parsed = null;
+                    this.resources = null;
+                }
+            }
+            return result;
+        }
     }
 }
