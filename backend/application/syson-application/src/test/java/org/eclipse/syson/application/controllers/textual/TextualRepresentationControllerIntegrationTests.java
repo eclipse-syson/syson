@@ -41,6 +41,8 @@ import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.GeneralViewWithTopNodesTestProjectData;
 import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.eclipse.syson.textual.view.description.TextualViewDescription;
 import org.junit.jupiter.api.BeforeEach;
@@ -134,10 +136,57 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
     }
 
     @Test
+    @DisplayName("A text SysON cannot read back reports its syntax errors and gets no snapshot to edit it from")
+    public void reportUnreadableText() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        // An import without target, which no editor creates, is serialized without the name the syntax requires.
+        BiFunction<IEditingContext, IInput, IPayload> function = (editingContext, input) -> {
+            this.objectSearchService.getObject(editingContext, GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID)
+                    .filter(Element.class::isInstance)
+                    .map(Element.class::cast)
+                    .map(Element::getOwningNamespace)
+                    .ifPresent(namespace -> namespace.getOwnedRelationship().add(SysmlFactory.eINSTANCE.createMembershipImport()));
+            return new SuccessPayload(input.id());
+        };
+        var inputId = UUID.randomUUID();
+        var changeDescription = new ChangeDescription(ChangeKind.SEMANTIC_CHANGE, context, () -> inputId);
+        assertThat(this.executeEditingContextFunctionRunner.execute(new ExecuteEditingContextFunctionInput(inputId, context, function, changeDescription)).block())
+                .isInstanceOf(SuccessPayload.class);
+        var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID, DOCUMENT_ID, "textual representation"));
+        String view = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
+
+        var result = this.graphQLRequestor.execute("""
+                query content($context: ID!, $view: ID!) {
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { snapshotId text syntaxErrors } } }
+                }
+                """, Map.of("context", context, "view", view));
+
+        String path = "$.data.viewer.editingContext.textualViewContent.";
+        assertThat((String) JsonPath.read(result.data(), path + "text")).contains("import ;");
+        assertThat((List<String>) JsonPath.read(result.data(), path + "syntaxErrors")).anyMatch(error -> error.startsWith("line "));
+        assertThat((String) JsonPath.read(result.data(), path + "snapshotId")).isNull();
+    }
+
+    @Test
+    @DisplayName("The reason a textual view cannot be read is returned as a GraphQL error")
+    public void reportUnavailableView() {
+        var result = this.graphQLRequestor.execute("""
+                query content($context: ID!, $view: ID!) {
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { text } } }
+                }
+                """, Map.of("context", GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID, "view", UUID.randomUUID().toString()));
+
+        assertThat(result.errors()).singleElement().satisfies(error -> assertThat(error.getMessage()).contains("unavailable"));
+        assertThat((Object) JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent")).isNull();
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
     @DisplayName("Save rejects invalid syntax, unresolved references and an unavailable ancestor")
     public void rejectInvalidSave() {
-        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
-        var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID, DOCUMENT_ID, "textual representation"));
+        String context = SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID;
+        var creation = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID,
+                SimpleProjectElementsTestProjectData.DOCUMENT_ID, "textual representation"));
         String view = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
         String query = """
                 query content($context: ID!, $view: ID!) {
@@ -166,11 +215,12 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         String view = JsonPath.read(creation.data(), "$.data.createRepresentation.representation.id");
         String query = """
                 query content($context: ID!, $view: ID!) {
-                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { snapshotId text } } }
+                  viewer { editingContext(editingContextId: $context) { textualViewContent(representationId: $view) { snapshotId text syntaxErrors } } }
                 }
                 """;
         var variables = Map.<String, Object>of("context", context, "view", view);
         var original = this.graphQLRequestor.execute(query, variables);
+        assertThat((List<String>) JsonPath.read(original.data(), "$.data.viewer.editingContext.textualViewContent.syntaxErrors")).isEmpty();
         String snapshot = JsonPath.read(original.data(), "$.data.viewer.editingContext.textualViewContent.snapshotId");
         String text = JsonPath.read(original.data(), "$.data.viewer.editingContext.textualViewContent.text");
         int end = text.lastIndexOf('}');
@@ -200,8 +250,8 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
                 mutation save($input: SaveTextualDraftInput!) {
                   saveTextualDraft(input: $input) { __typename ... on ErrorPayload { messages { body } } }
                 }
-                """, Map.of("input", Map.of("id", UUID.randomUUID().toString(), "editingContextId", GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID,
-                        "documentId", DOCUMENT_ID, "snapshotId", snapshot, "text", text)));
+                """, Map.of("input", Map.of("id", UUID.randomUUID().toString(), "editingContextId", SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID,
+                        "documentId", SimpleProjectElementsTestProjectData.DOCUMENT_ID, "snapshotId", snapshot, "text", text)));
         assertThat((String) JsonPath.read(result.data(), "$.data.saveTextualDraft.__typename")).isEqualTo("ErrorPayload");
         return JsonPath.read(result.data(), "$.data.saveTextualDraft.messages[0].body");
     }

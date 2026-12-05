@@ -96,6 +96,23 @@ public class SysMLParsingService {
         return this.parseAndLink(linkingContext.getResources(), null, input, true);
     }
 
+    /**
+     * Reports what prevents reading a text back as SysML, without linking it. Much cheaper than an import, it lets a
+     * producer of SysML text check that the text can be imported again.
+     *
+     * @param text the SysML text
+     * @return the syntax errors of the text, located by line and column when the parser locates them
+     */
+    public List<Message> checkSyntax(String text) {
+        List<Message> messages = new ArrayList<>();
+        try {
+            this.parse(text, messages);
+        } catch (IllegalArgumentException | IllegalStateException | NullPointerException exception) {
+            messages.add(this.failure(exception));
+        }
+        return List.copyOf(messages);
+    }
+
     private SysMLParsingResult parseAndLink(List<Resource> context, Element parent, InputStream input, boolean requireCleanSyntax) {
         List<Message> messages = new ArrayList<>();
         Map<Namespace, Set<Namespace>> importsToAdd = new LinkedHashMap<>();
@@ -105,22 +122,43 @@ public class SysMLParsingService {
             if (parent != null && !this.isTerminated(text)) {
                 text += "\n;";
             }
-            ISysMLParseResult<?> parsed = new SysMLModelParser().parseRootNamespace(new SysMLImportLexer(CharStreams.fromString(text)));
-            this.addDiagnostics(parsed.diagnostic(), messages);
-            if (parsed.model() instanceof org.omg.sysml.lang.sysml.Namespace parsedRoot) {
-                if (!requireCleanSyntax || messages.isEmpty()) {
-                    result = this.linkAndConvert(context, parent, parsedRoot, parsed, messages, importsToAdd);
-                }
-            } else {
-                messages.add(new Message("Unable to parse the input into a SysML v2 model.", MessageLevel.ERROR));
+            ISysMLParseResult<?> parsed = this.parse(text, messages);
+            if (parsed.model() instanceof org.omg.sysml.lang.sysml.Namespace parsedRoot && (!requireCleanSyntax || messages.isEmpty())) {
+                result = this.linkAndConvert(context, parent, parsedRoot, parsed, messages, importsToAdd);
             }
         } catch (IOException | IllegalArgumentException | IllegalStateException | NullPointerException exception) {
-            messages.add(new Message("Unable to import SysML v2: " + exception.getMessage(), MessageLevel.ERROR));
+            messages.add(this.failure(exception));
         }
         if (result == null) {
             importsToAdd.clear();
         }
         return new SysMLParsingResult(result, List.copyOf(messages), Map.copyOf(importsToAdd));
+    }
+
+    /**
+     * Parses a text into an unlinked model, collecting its syntax errors.
+     *
+     * @param text the SysML text
+     * @param messages the collected diagnostics, including the absence of a parsed namespace
+     * @return the parser result
+     */
+    private ISysMLParseResult<?> parse(String text, List<Message> messages) {
+        ISysMLParseResult<?> parsed = new SysMLModelParser().parseRootNamespace(new SysMLImportLexer(CharStreams.fromString(text)));
+        this.addDiagnostics(parsed.diagnostic(), messages);
+        if (!(parsed.model() instanceof org.omg.sysml.lang.sysml.Namespace)) {
+            messages.add(new Message("Unable to parse the input into a SysML v2 model.", MessageLevel.ERROR));
+        }
+        return parsed;
+    }
+
+    /**
+     * Reports an exception interrupting the import, which the parser and the linker raise on some malformed input.
+     *
+     * @param exception the exception
+     * @return the error message
+     */
+    private Message failure(Exception exception) {
+        return new Message("Unable to import SysML v2: " + exception.getMessage(), MessageLevel.ERROR);
     }
 
     /**

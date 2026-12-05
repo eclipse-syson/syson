@@ -16,6 +16,7 @@ type TextualViewContent {
   readOnly: Boolean!
   text: String!
   elementRanges: [TextualElementRange!]!
+  syntaxErrors: [String!]!
 }
 
 type TextualElementRange {

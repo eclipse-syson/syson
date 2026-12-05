@@ -18,11 +18,13 @@ import java.util.UUID;
 import org.eclipse.sirius.components.core.api.IPayload;
 
 /**
- * Serialized document displayed by a textual view.
+ * Serialized document displayed by a textual view. Syntax errors in the text are serializer defects: they prevent
+ * editing the document as text, since SysON cannot read its text back.
  *
  * @author cbrun
  */
-public record TextualViewContentPayload(UUID id, String documentId, String revision, String snapshotId, boolean readOnly, String text, List<ElementRange> elementRanges) implements IPayload {
+public record TextualViewContentPayload(UUID id, String documentId, String revision, String snapshotId, boolean readOnly, String text, List<ElementRange> elementRanges,
+        List<String> syntaxErrors) implements IPayload {
 
     /** Half-open UTF-16 range in the returned text for an explorer element. */
     public record ElementRange(String elementId, int start, int end) {

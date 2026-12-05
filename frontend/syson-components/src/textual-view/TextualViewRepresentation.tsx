@@ -70,6 +70,7 @@ const getTextualViewContent = gql`
             start
             end
           }
+          syntaxErrors
         }
       }
     }
@@ -109,6 +110,7 @@ interface TextualViewContentData {
         readOnly: boolean;
         text: string;
         elementRanges: TextualElementRange[];
+        syntaxErrors: string[];
       } | null;
     } | null;
   };
@@ -120,15 +122,18 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     ref: ForwardedRef<WorkbenchMainRepresentationHandle>
   ): JSX.Element => {
     const [discardCount, setDiscardCount] = useState(0);
-    const { data, loading, error, refetch } = useQuery<TextualViewContentData>(getTextualViewContent, {
+    const { data, previousData, loading, error, refetch } = useQuery<TextualViewContentData>(getTextualViewContent, {
       variables: { editingContextId, representationId },
       fetchPolicy: 'network-only',
     });
-    const content = data?.viewer.editingContext?.textualViewContent;
+    // A failed refresh keeps the last text on screen, with the reason of the failure.
+    const content = (data ?? previousData)?.viewer.editingContext?.textualViewContent;
     const key =
       content && !content.readOnly && !readOnly ? `syson.textualDraft/${editingContextId}/${content.documentId}` : null;
     const { draft, writable, error: draftError, changeDraft } = useTextualDraft(key);
     const dirty = draft !== null;
+    // The changes made from a text that SysON cannot read back could never be saved: the server gives it no snapshot.
+    const unreadable = !draft && !!content?.syntaxErrors.length;
     const { data: revisions, error: revisionError } = useQuery<{
       viewer: { editingContext: { textualDocumentRevision: string | null } | null };
     }>(getTextualDocumentRevision, {
@@ -309,9 +314,9 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             overflowX: 'auto',
             '& > *': { flexShrink: 0 },
           }}>
-          <span>{dirty ? 'Local draft' : writable ? 'Saved' : 'Read-only'}</span>
+          <span>{dirty ? 'Local draft' : writable && !unreadable ? 'Saved' : 'Read-only'}</span>
           {draft && !draft.saveId && <TextualDraftValidation result={validation} />}
-          {pendingRefresh && (
+          {pendingRefresh && (dirty || !error) && (
             <Box component="span" role="status" sx={{ color: 'warning.dark' }}>
               {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
             </Box>
@@ -323,7 +328,6 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             </span>
           )}
           {revisionError && <span role="alert">Unable to check for model changes.</span>}
-          {error && <span role="alert">Unable to refresh the text.</span>}
           {revealMissing && <span role="status">The declaration could not be located in the displayed text.</span>}
           {dirty && !draft?.snapshotId && (
             <span role="alert">Original snapshot unavailable. Copy your draft before discarding it.</span>
@@ -360,6 +364,17 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             </Button>
           )}
         </Box>
+        {error && (
+          <Alert severity="warning" sx={{ flex: '0 0 auto', borderRadius: 0 }}>
+            The text may be out of date. {error.message}
+          </Alert>
+        )}
+        {unreadable && (
+          <Alert severity="error" sx={{ flex: '0 0 auto', borderRadius: 0 }}>
+            SysON cannot read back the text it wrote for this document, so the text cannot be edited. Edit the model in
+            another representation, and please report this problem. First error: {content.syntaxErrors[0]}
+          </Alert>
+        )}
         <Box
           sx={{ flex: 1, minHeight: 0 }}
           onKeyDown={(event) => {
@@ -372,7 +387,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             <TextualViewEditor
               key={`${content.documentId}:${writable}:${discardCount}`}
               draft={draft}
-              diagnostics={draft && Array.isArray(validation) ? validation : undefined}
+              diagnostics={draft ? (Array.isArray(validation) ? validation : undefined) : content.syntaxErrors}
               onDraftChange={(value) => {
                 if (!inFlight.current) {
                   setSaveError(null);
@@ -380,7 +395,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 }
               }}
               snapshotId={content.snapshotId}
-              readOnly={!writable || saving || !!draft?.saveId}
+              readOnly={!writable || saving || !!draft?.saveId || unreadable}
               revision={content.revision}
               text={content.text}
               reveal={reveal}

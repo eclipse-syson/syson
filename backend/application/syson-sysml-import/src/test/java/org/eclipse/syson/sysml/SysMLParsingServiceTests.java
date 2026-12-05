@@ -359,6 +359,17 @@ public class SysMLParsingServiceTests {
     }
 
     /**
+     * A producer of SysML text can check that the text reads back without paying for its linking.
+     */
+    @Test
+    @DisplayName("GIVEN a text, WHEN checking its syntax, THEN only its syntax errors are reported, at their location")
+    public void checksSyntaxWithoutLinking() {
+        assertThat(this.parsingService.checkSyntax("package P { part p : Missing; }")).isEmpty();
+        assertThat(this.parsingService.checkSyntax("package P {\n    private import ;\n}"))
+                .anySatisfy(message -> assertThat(message.body()).startsWith("line 2:"));
+    }
+
+    /**
      * Concurrent workspaces must never resolve names against another project's copy.
      */
     @DisplayName("GIVEN concurrent editing contexts, WHEN importing identical names, THEN each reference targets its own project")

@@ -102,6 +102,7 @@ Downstream callers can migrate from the deprecated `SysMLElementSerializer` to `
 - https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Open a SysML document from its explorer context menu, or reveal an element with _Show in > Textual Editor_, and edit the document as text in the experimental textual editor.
 The edits are kept as a local draft, which is validated against the editing context as it changes.
 _Save_ merges a valid draft into the current model: the changes made concurrently by other users are kept, and a draft that conflicts with them is refused and kept.
+When SysON cannot write a document as text, or cannot read back the text it wrote, the editor shows why and keeps the text read-only.
 The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`.
 
 - https://github.com/eclipse-syson/syson/issues/2654[#2654] [services] Add `redefineFeatureChain` to materialize and reuse local SysML usages along a selected path.
