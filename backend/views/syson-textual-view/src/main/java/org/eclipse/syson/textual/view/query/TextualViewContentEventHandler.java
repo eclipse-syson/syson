@@ -13,6 +13,7 @@
 package org.eclipse.syson.textual.view.query;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -26,9 +27,11 @@ import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.core.api.IReadOnlyObjectPredicate;
+import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.metamodel.services.textual.SysONTextSerializer;
+import org.eclipse.syson.sysml.services.SysMLParsingService;
 import org.eclipse.syson.textual.view.description.TextualViewDescription;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +41,8 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Sinks;
 
 /**
- * Serializes all SysML roots of the resource containing the textual view target.
+ * Serializes all SysML roots of the resource containing the textual view target, and reports the syntax errors of the
+ * text, which make it impossible to edit.
  *
  * @author cbrun
  */
@@ -59,8 +63,11 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
 
     private final IReadOnlyObjectPredicate readOnlyObjectPredicate;
 
+    private final SysMLParsingService parsingService;
+
     public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService,
-            TextualDocumentRevisionService revisionService, IReadOnlyObjectPredicate readOnlyObjectPredicate, TextualDraftSnapshots snapshots) {
+            TextualDocumentRevisionService revisionService, IReadOnlyObjectPredicate readOnlyObjectPredicate, TextualDraftSnapshots snapshots, SysMLParsingService parsingService) {
+        this.parsingService = Objects.requireNonNull(parsingService);
         this.snapshots = Objects.requireNonNull(snapshots);
         this.readOnlyObjectPredicate = Objects.requireNonNull(readOnlyObjectPredicate);
         this.revisionService = Objects.requireNonNull(revisionService);
@@ -81,10 +88,12 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
             IPayload payload;
             try {
                 payload = this.content(editingContext, request);
-            } catch (RuntimeException exception) {
+            } catch (RuntimeException | StackOverflowError exception) {
                 // The editing context never answers an input whose handler fails, which would leave the view loading.
+                // The serializer recurses through the model: a malformed model can exhaust the stack.
                 this.logger.warn("Unable to serialize the document of a textual view", exception);
-                payload = new ErrorPayload(input.id(), "The textual view document could not be serialized.");
+                String reason = Objects.requireNonNullElse(exception.getMessage(), exception.getClass().getSimpleName());
+                payload = new ErrorPayload(input.id(), "SysON could not produce the text of this document: " + reason);
             }
             payloadSink.tryEmitValue(payload);
         }
@@ -92,7 +101,8 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
 
     /**
      * Serializes the document shown by the textual view and, when it can be edited, captures the snapshot its drafts
-     * are merged from.
+     * are merged from. A text with syntax errors gets no snapshot: SysON could not read it back to merge any change
+     * made from it.
      */
     private IPayload content(IEditingContext editingContext, TextualViewContentInput request) {
         var resource = this.metadataSearchService.findMetadataById(AggregateReference.to(UUID.fromString(editingContext.getId())), request.representationId())
@@ -125,11 +135,12 @@ public class TextualViewContentEventHandler implements IEditingContextEventHandl
             }
         }
         String baseText = text.toString();
+        List<String> syntaxErrors = this.parsingService.checkSyntax(baseText).stream().map(Message::body).toList();
         boolean readOnly = this.readOnlyObjectPredicate.test(resource.get());
         String snapshotId = null;
-        if (!readOnly) {
+        if (!readOnly && syntaxErrors.isEmpty()) {
             snapshotId = this.snapshots.capture(editingContext.getId(), documentId, resource.get(), baseText);
         }
-        return new TextualViewContentPayload(request.id(), documentId, revision, snapshotId, readOnly, baseText, ranges);
+        return new TextualViewContentPayload(request.id(), documentId, revision, snapshotId, readOnly, baseText, ranges, syntaxErrors);
     }
 }

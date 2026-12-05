@@ -34,6 +34,7 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 * In textual representation:
 
 ** Choose *Open in Textual Editor* from a document's explorer context menu to edit a local SysML draft. Reopening the document in the same browser profile restores the draft. *Discard draft* returns to the current model text. Changes to the draft are local to the browser.
+** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
 ** The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`
 
 == Bug fixes
