@@ -27,6 +27,7 @@ import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
+import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
@@ -88,7 +89,17 @@ public class EditExpressionEventHandler implements IEditingContextEventHandler {
             var optionalParent = this.getExpressionParent(emfEditingContext, editExpressionInput.elementId());
             var optionalExpression = this.getExpression(emfEditingContext, editExpressionInput.elementId());
 
-            if (optionalParent.isPresent() && optionalExpression.isPresent()) {
+            var target = this.objectSearchService.getObject(editingContext, editExpressionInput.elementId());
+            if (target.orElse(null) instanceof ContextualFeatureChain path) {
+                var result = new ContextualFeatureChainExpressionUpdater(this.expressionEditor).updateExpression(emfEditingContext, path,
+                        editExpressionInput.newExpressionText(), editExpressionInput.properties());
+                if (result.createdExpression() != null) {
+                    changeDescription = new ChangeDescription(ChangeKind.SEMANTIC_CHANGE, editingContext.getId(), input);
+                    payload = new EditExpressionSuccessPayload(input.id(), this.identityService.getId(result.createdExpression()), result.messages());
+                } else {
+                    payload = new ErrorPayload(input.id(), result.messages());
+                }
+            } else if (optionalParent.isPresent() && optionalExpression.isPresent()) {
                 var parentElement = optionalParent.get();
                 if (parentElement instanceof Relationship relationship && !(parentElement instanceof Feature)) {
                     parentElement = relationship.getOwningRelatedElement();

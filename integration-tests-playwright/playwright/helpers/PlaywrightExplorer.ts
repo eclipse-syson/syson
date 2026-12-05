@@ -47,7 +47,7 @@ export class PlaywrightExplorer {
     await this.explorerLocator.getByTestId(`${treeItemLabel}-more`).click();
     const contextMenu = this.page.getByTestId('Palette');
     await expect(contextMenu).toBeVisible();
-    await contextMenu.getByTestId('new-representation').click();
+    await contextMenu.getByTestId('palette-tool-section').getByTestId('new-representation').click();
 
     const dialog = this.page.locator('[aria-labelledby="dialog-title"]');
     await expect(dialog).toBeVisible();
@@ -74,8 +74,7 @@ export class PlaywrightExplorer {
 
   async expandAll(treeItemLabel: string) {
     await this.explorerLocator.getByTestId(`${treeItemLabel}-more`).click();
-    await this.page.getByTestId('expand-all').isVisible();
-    await this.page.getByTestId('expand-all').click();
+    await this.page.getByTestId('palette-tool-section').getByTestId('expand-all').click();
   }
 
   async collapseAll(treeItemLabel: string) {
@@ -113,7 +112,7 @@ export class PlaywrightExplorer {
     const submitButton = 'insert-textual-sysmlv2-submit';
     const closeButton = 'new-object-from-text-close';
 
-    await this.page.getByTestId(menu).click({ force: true });
+    await this.page.getByTestId('Palette').getByTestId('palette-tool-section').getByTestId(menu).click({ force: true });
     await expect(this.page.getByTestId(textarea)).toBeAttached();
     await expect(this.page.getByTestId(submitButton)).toBeAttached();
     await expect(this.page.getByTestId(submitButton)).toBeDisabled();
@@ -124,6 +123,11 @@ export class PlaywrightExplorer {
     await this.page.getByTestId(submitButton).click();
 
     await expect(this.page.getByTestId(submitButton)).toBeDisabled();
+    await expect(
+      this.page
+        .getByTestId('insert-textual-sysmlv2-modal')
+        .getByText(/The new object has been (successfully|partially) created/)
+    ).toBeVisible();
 
     await this.page.getByTestId(closeButton).click();
   }

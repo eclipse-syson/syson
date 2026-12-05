@@ -100,13 +100,23 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     List.of(model.get(Feature.class, "Example::PD1::attr1_2")),
                     List.of(partPD2, model.get(Feature.class, "Example::PD2::attr2_1")),
                     List.of(partPD3, model.get(Feature.class, "Example::PD3::attr3_1")),
-                    List.of(partPD3, variation, model.get(Feature.class, "Example::AbstractVariant::commonAttr")));
+                    List.of(partPD3, variation, model.get(Feature.class, "Example::AbstractVariant::commonAttr")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p3")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a2"), model.get(Feature.class, "Example::A2::p11")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a2"), model.get(Feature.class, "Example::A2::p12")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p3")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A2::p11")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A2::p12")));
         });
     }
 
     /**
      * The first configured occurrence uses its local replacements and the selected variant's attributes while retaining
-     * unrelated inherited attributes. The terminal predicate must accept shorthand ReferenceUsage redefinitions too.
+     * unrelated inherited attributes. Local attribute redefinitions retain their AttributeUsage metaclass.
      */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
@@ -116,14 +126,24 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
             var partPD3 = model.get(Feature.class, "Example::part1::partPD3");
             var variation = model.get(Feature.class, "Example::part1::partPD3::variantPart");
             var replacement = model.get(Feature.class, "Example::part1::partPD3::variantPart::attrVar1");
-            assertThat(replacement).isNotInstanceOf(AttributeUsage.class);
+            assertThat(replacement).isInstanceOf(AttributeUsage.class);
 
-            // The replacement identity must survive terminal selection even though its metaclass is ReferenceUsage.
+            // Terminal selection retains the explicitly declared local attribute's identity.
             var chains = this.service.getAllFeatureChains(model.get(Type.class, "Example::part1"), this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
             assertThat(chains).containsExactly(
                     List.of(partPD3, variation, replacement),
                     List.of(partPD3, variation, model.get(Feature.class, "Example::AbstractVariant::commonAttr")),
                     List.of(partPD3, model.get(Feature.class, "Example::PD3::attr3_1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p3")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a2"), model.get(Feature.class, "Example::A2::p11")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a2"), model.get(Feature.class, "Example::A2::p12")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p3")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A2::p11")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A2::p12")),
                     List.of(model.get(Feature.class, "Example::PD1::attr1_1")),
                     List.of(model.get(Feature.class, "Example::PD1::attr1_2")),
                     List.of(model.get(Feature.class, "Example::PD1::partPD2"), model.get(Feature.class, "Example::PD2::attr2_1")));
@@ -136,7 +156,7 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
      */
     @Test
     @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
-    @DisplayName("GIVEN nested shorthand redefinitions, WHEN querying the second occurrence, THEN original feature identities are hidden at every level")
+    @DisplayName("GIVEN nested explicit redefinitions, WHEN querying the second occurrence, THEN original feature identities are hidden at every level")
     public void secondConfiguredOccurrence() {
         this.checkModel(model -> {
             var partPD2 = model.get(Feature.class, "Example::part2::partPD2");
@@ -152,6 +172,16 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     List.of(partPD3, variation, model.get(Feature.class, "Example::part2::partPD3::variantPart::commonAttr")),
                     List.of(partPD3, variation, model.get(Feature.class, "Example::part2::partPD3::variantPart::attr1Var2")),
                     List.of(partPD3, variation, model.get(Feature.class, "Example::part2::partPD3::variantPart::attr2Var2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a1"), model.get(Feature.class, "Example::A1::p3")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a2"), model.get(Feature.class, "Example::A2::p11")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a2"), model.get(Feature.class, "Example::A2::p12")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p1")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p2")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A1::p3")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A2::p11")),
+                    List.of(partPD3, model.get(Feature.class, "Example::PD3::a12"), model.get(Feature.class, "Example::A2::p12")),
                     List.of(model.get(Feature.class, "Example::PD1::attr1_2")));
         });
     }
@@ -177,7 +207,20 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD3",
                     "partPD3.attr3_1",
                     "partPD3.variantPart",
-                    "partPD3.variantPart.commonAttr");
+                    "partPD3.variantPart.commonAttr",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p3",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p12",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p12");
         });
     }
 
@@ -200,6 +243,19 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD3.variantPart.attrVar1",
                     "partPD3.variantPart.commonAttr",
                     "partPD3.attr3_1",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p3",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p12",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p12",
                     "attr1_1",
                     "attr1_2",
                     "partPD2",
@@ -230,6 +286,19 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD3.variantPart.commonAttr",
                     "partPD3.variantPart.attr1Var2",
                     "partPD3.variantPart.attr2Var2",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p3",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p12",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p12",
                     "attr1_2");
         });
     }
@@ -251,7 +320,20 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
                     "partPD2.attr2_1",
                     "partPD3.attr3_1",
                     "partPD3.variantPart",
-                    "partPD3.variantPart.commonAttr");
+                    "partPD3.variantPart.commonAttr",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p3",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p12",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p12");
         });
     }
 
@@ -271,6 +353,19 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
                     "partPD3.variantPart.commonAttr",
                     "partPD3.attr3_1",
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p3",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p12",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p12",
                     "attr1_1",
                     "attr1_2",
                     "partPD2",
@@ -292,6 +387,19 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
 
             // Selection removes local results without pruning their inherited descendants.
             assertThat(chains).extracting(chain -> chain.stream().map(Feature::getName).collect(Collectors.joining("."))).containsExactly(
+                    "partPD3.a1",
+                    "partPD3.a1.p1",
+                    "partPD3.a1.p2",
+                    "partPD3.a1.p3",
+                    "partPD3.a2",
+                    "partPD3.a2.p11",
+                    "partPD3.a2.p12",
+                    "partPD3.a12",
+                    "partPD3.a12.p1",
+                    "partPD3.a12.p2",
+                    "partPD3.a12.p3",
+                    "partPD3.a12.p11",
+                    "partPD3.a12.p12",
                     "attr1_2");
         });
     }
@@ -398,7 +506,7 @@ public class AccessibleFeatureChainsIntegrationTests extends AbstractIntegration
             var context = model.get(Type.class, "Example::part2");
             var all = this.service.getAllFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition, 100);
             // Other tests fix the complete expected sequence; this checks pagination after both predicates.
-            assertThat(all).hasSize(7);
+            assertThat(all).hasSize(17);
             try (var chains = this.service.streamFeatureChains(context, this.outsideStandardLibraries, this::isAttributeOrRedefinition)) {
                 assertThat(chains.skip(2).limit(3).toList()).containsExactlyElementsOf(all.subList(2, 5));
             }

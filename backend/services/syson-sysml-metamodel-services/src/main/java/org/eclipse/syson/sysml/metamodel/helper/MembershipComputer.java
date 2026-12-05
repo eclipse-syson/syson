@@ -53,9 +53,24 @@ public class MembershipComputer<T extends Element> {
 
     private final T sourceElement;
 
+    private final boolean keepRedefined;
+
     public MembershipComputer(T sourceElement, EList<? extends Namespace> excluded) {
+        this(sourceElement, excluded, false);
+    }
+
+    private MembershipComputer(T sourceElement, EList<? extends Namespace> excluded, boolean keepRedefined) {
         this.visited = excluded.stream().collect(toSet());
         this.sourceElement = sourceElement;
+        this.keepRedefined = keepRedefined;
+    }
+
+    /**
+     * Collects inherited memberships from ancestor declarations to more specific declarations, including
+     * sources hidden by redefinition. Use these candidates for ordering effective memberships.
+     */
+    public static List<Membership> inheritedMembershipsInDeclarationOrder(Type type) {
+        return new MembershipComputer<>(type, new BasicEList<>(), true).inheritedMemberships();
     }
 
     public EList<Membership> visibleMemberships(boolean isRecursive, boolean includeAll, boolean includeProtectedInherited) {
@@ -99,9 +114,14 @@ public class MembershipComputer<T extends Element> {
 
         if (self instanceof Type type) {
 
-            this.inheritedMemberships(type).stream()
+            List<Membership> inherited = this.inheritedMemberships(type).stream()
                     .filter(rel -> includeAll || (includeProtectedInherited && rel.getVisibility() == VisibilityKind.PROTECTED) || rel.getVisibility() == VisibilityKind.PUBLIC)
-                    .forEach(directMemberships::add);
+                    .toList();
+            if (this.keepRedefined) {
+                directMemberships.addAll(0, inherited);
+            } else {
+                directMemberships.addAll(inherited);
+            }
 
         }
 
@@ -134,7 +154,7 @@ public class MembershipComputer<T extends Element> {
      * Collects inherited memberships, removing semantic redefinitions rather than same-name features.
      *
      * @param self the inheriting type
-     * @return the inherited memberships after redefinition removal
+     * @return the inherited memberships, keeping redefined sources only when computing declaration order
      */
     private <T extends Namespace> EList<Membership> inheritedMemberships(Type self) {
         this.visited.add(self);
@@ -160,7 +180,11 @@ public class MembershipComputer<T extends Element> {
                 // Also inherit protected memberships
                 .filter(rel -> rel.getVisibility() != VisibilityKind.PRIVATE)
                 .forEach(candidates::add);
-        Membership[] data = self.removeRedefinedFeatures(candidates).toArray(Membership[]::new);
+        EList<Membership> inherited = candidates;
+        if (!this.keepRedefined) {
+            inherited = self.removeRedefinedFeatures(candidates);
+        }
+        Membership[] data = inherited.toArray(Membership[]::new);
         return new EcoreEList.UnmodifiableEList<>((InternalEObject) self, SysmlPackage.eINSTANCE.getType_InheritedMembership(), data.length, data);
     }
 

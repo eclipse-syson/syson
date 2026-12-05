@@ -64,6 +64,10 @@ final class FeatureMembershipChanges {
         owner.getOwnedRelationship().add(insertion, membership);
     }
 
+    public List<FeatureMembership> getCreatedMemberships() {
+        return List.copyOf(this.created);
+    }
+
     /**
      * Detaches the memberships recorded by this operation that are still contained by a type.
      * Reverse insertion order removes nested additions before their newly created owners.
