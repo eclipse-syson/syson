@@ -391,7 +391,10 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 this.completeChildrenByKey(owner, feature, side, owners, this::signature, true);
                 this.completeChildrenByKey(owner, feature, side, owners, this::references, false);
                 this.completeChildrenByKey(owner, feature, side, owners, this::placedReferences, false);
-                this.completeChildrenByType(owner, feature, side, owners);
+                List<EObject> candidates = this.unmatchedChildren(owner, side, feature);
+                if (!candidates.isEmpty()) {
+                    this.completeChildrenByType(owner, feature, side, owners, candidates);
+                }
             }
         }
 
@@ -409,15 +412,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             if (unmatched.isEmpty()) {
                 return;
             }
-            Map<String, List<EObject[]>> partialByKey = new LinkedHashMap<>();
-            for (EObject[] tuple : this.childTuples(owner, feature)) {
-                if (tuple[side] == null) {
-                    String key = keyOf.apply(this.referenceOf(tuple));
-                    if (key != null) {
-                        partialByKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(tuple);
-                    }
-                }
-            }
+            var partialByKey = this.incompleteChildrenByKey(this.childTuples(owner, feature), side, keyOf);
             if (partialByKey.isEmpty()) {
                 return;
             }
@@ -438,16 +433,25 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             });
         }
 
+        private Map<String, List<EObject[]>> incompleteChildrenByKey(Set<EObject[]> childTuples, int side, Function<EObject, String> keyOf) {
+            Map<String, List<EObject[]>> partialByKey = new LinkedHashMap<>();
+            for (EObject[] tuple : childTuples) {
+                if (tuple[side] == null) {
+                    String key = keyOf.apply(this.referenceOf(tuple));
+                    if (key != null) {
+                        partialByKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(tuple);
+                    }
+                }
+            }
+            return partialByKey;
+        }
+
         /**
          * Completes the tuples missing a version with an unmatched child of their metaclass in that version: for a named
          * element, the only candidate that can be its renamed version and that no other tuple claims; for an anonymous
          * element, the only anonymous candidate when it is the only anonymous tuple missing that version.
          */
-        private void completeChildrenByType(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners) {
-            List<EObject> candidates = this.unmatchedChildren(owner, side, feature);
-            if (candidates.isEmpty()) {
-                return;
-            }
+        private void completeChildrenByType(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners, List<EObject> candidates) {
             List<EObject[]> partial = this.childTuples(owner, feature).stream().filter(tuple -> tuple[side] == null).toList();
             Map<EObject, List<EObject[]>> claims = new LinkedHashMap<>();
             Map<Object, List<EObject[]>> anonymousByType = new HashMap<>();
@@ -873,6 +877,19 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             if (sidesWithCandidates < 2) {
                 return List.of();
             }
+            List<EObject[]> groups = new ArrayList<>();
+            for (List<List<EObject>> children : this.unmatchedChildrenByKey(unmatchedBySide, keyOf).values()) {
+                int count = children.stream().mapToInt(List::size).max().orElse(0);
+                if (inOrder || count == 1) {
+                    for (int index = 0; index < count; index++) {
+                        groups.add(this.group(children, index));
+                    }
+                }
+            }
+            return groups;
+        }
+
+        private Map<String, List<List<EObject>>> unmatchedChildrenByKey(List<List<EObject>> unmatchedBySide, Function<EObject, String> keyOf) {
             Map<String, List<List<EObject>>> byKey = new LinkedHashMap<>();
             for (int side = 0; side < SIDES; side++) {
                 for (EObject child : unmatchedBySide.get(side)) {
@@ -882,16 +899,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                     }
                 }
             }
-            List<EObject[]> groups = new ArrayList<>();
-            for (List<List<EObject>> children : byKey.values()) {
-                int count = children.stream().mapToInt(List::size).max().orElse(0);
-                if (inOrder || count == 1) {
-                    for (int index = 0; index < count; index++) {
-                        groups.add(this.group(children, index));
-                    }
-                }
-            }
-            return groups;
+            return byKey;
         }
 
         /**
