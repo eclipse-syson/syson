@@ -315,6 +315,64 @@ test.describe('explorer', () => {
     await expect(lines).toContainText('package SavedTwice');
   });
 
+  test('Keep the caret line and the scroll after saving or discarding a draft', async ({ page }) => {
+    test.setTimeout(60000);
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('toolSection-Show in').click();
+    await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
+    const editor = page.locator('.monaco-editor');
+    const lines = editor.locator('.view-lines');
+    await expect(lines).toContainText('package Package1');
+    const caretLine = editor.locator('.active-line-number');
+    const discard = page.getByRole('button', { name: 'Discard draft' });
+    const firstVisibleLine = () =>
+      editor.evaluate((element) => {
+        const top = element.getBoundingClientRect().top;
+        const numbers = [...element.querySelectorAll('.line-numbers')]
+          .filter((number) => number.getBoundingClientRect().top >= top - 1 && number.textContent)
+          .map((number) => Number(number.textContent));
+        return Math.min(...numbers);
+      });
+    const expectSameView = async (line: string | null, firstLine: number) => {
+      await expect(discard).toHaveCount(0, { timeout: 15000 });
+      await expect(caretLine).toHaveText(line!);
+      // At the end of the text, Monaco can shorten the scroll range by its horizontal scrollbar until it measures the new lines.
+      expect(Math.abs((await firstVisibleLine()) - firstLine)).toBeLessThanOrEqual(1);
+      await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.monaco-editor'))).toBe(true);
+    };
+
+    await lines.click();
+    await page.keyboard.press('Control+End');
+    // Firefox inserts the line breaks of an inserted text twice: the lines are typed one by one.
+    for (let index = 1; index <= 120; index++) {
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText(`part def P${index};`);
+    }
+    await expect(caretLine).toHaveText('123');
+    const line = await caretLine.textContent();
+    const firstLine = await firstVisibleLine();
+    expect(firstLine).toBeGreaterThan(1);
+    await page.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 15000 });
+    await expectSameView(line, firstLine);
+
+    // SysON writes the edited line again with its own layout.
+    await lines.getByText(/P110;$/).click();
+    const editedLine = await caretLine.textContent();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    await page.keyboard.insertText('part   def    Renamed  ;');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible({ timeout: 15000 });
+    await page.keyboard.press('Control+s');
+    await expectSameView(editedLine, firstLine);
+    await expect(editor.locator('.view-line').filter({ hasText: /^part\sdef\sRenamed;$/ })).toHaveCount(1);
+
+    await page.keyboard.insertText(' ');
+    await discard.click();
+    await expectSameView(editedLine, firstLine);
+  });
+
   test('Recheck conflicts and preserve independent changes at save time', async ({ page }) => {
     test.setTimeout(60000);
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');

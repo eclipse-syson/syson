@@ -42,6 +42,67 @@ function correspondingOffset(from: string, to: string, offset: number): number |
   return sameSuffix ? offset + to.length - from.length : null;
 }
 
+const indentation = (line: string): number => line.length - line.trimStart().length;
+
+// Finds where a line of an edited text went in the text SysON wrote from it, whose layout may differ.
+function correspondingLine(from: string[], to: string[], index: number): number {
+  const key = (line: string) => line.trim();
+  let prefix = 0;
+  while (prefix <= index && prefix < to.length && key(from[prefix]!) === key(to[prefix]!)) {
+    prefix++;
+  }
+  if (index < prefix) {
+    return index;
+  }
+  let suffix = 0;
+  while (
+    suffix < from.length - index &&
+    suffix < to.length - prefix &&
+    key(from[from.length - 1 - suffix]!) === key(to[to.length - 1 - suffix]!)
+  ) {
+    suffix++;
+  }
+  if (index >= from.length - suffix) {
+    return index + to.length - from.length;
+  }
+  // Between the first and the last change, follow the nearest line found once in each text.
+  const counts = new Map<string, { from: number; to: number; toIndex: number }>();
+  from.forEach((line) => {
+    const count = counts.get(key(line)) ?? { from: 0, to: 0, toIndex: -1 };
+    counts.set(key(line), { ...count, from: count.from + 1 });
+  });
+  to.forEach((line, toIndex) => {
+    const count = counts.get(key(line));
+    if (count) {
+      counts.set(key(line), { ...count, to: count.to + 1, toIndex });
+    }
+  });
+  const anchorAt = (fromIndex: number) => {
+    const count = counts.get(key(from[fromIndex]!));
+    return count && count.from === 1 && count.to === 1 && key(from[fromIndex]!) ? count.toIndex : null;
+  };
+  for (let distance = 0; index - distance >= prefix || index + distance < from.length - suffix; distance++) {
+    const above = index - distance >= prefix ? anchorAt(index - distance) : null;
+    if (above !== null) {
+      return Math.min(above + distance, to.length - 1);
+    }
+    const below = index + distance < from.length - suffix ? anchorAt(index + distance) : null;
+    if (below !== null) {
+      return Math.max(below - distance, 0);
+    }
+  }
+  return Math.min(index, Math.max(to.length - suffix - 1, prefix));
+}
+
+// Keeps the caret on the same character of a line whose indentation changed.
+function correspondingPosition(from: string, to: string, position: monaco.IPosition): monaco.IPosition {
+  const fromLines = from.split('\n');
+  const toLines = to.split('\n');
+  const line = correspondingLine(fromLines, toLines, position.lineNumber - 1);
+  const shift = indentation(toLines[line] ?? '') - indentation(fromLines[position.lineNumber - 1] ?? '');
+  return { lineNumber: line + 1, column: Math.max(position.column + shift, 1) };
+}
+
 const declarationAt = (
   model: monaco.editor.ITextModel,
   position: monaco.IPosition,
@@ -108,26 +169,48 @@ export const TextualViewEditor = ({
     elementRanges,
     rangeText: text,
   });
+  const draftShown = useRef(dirty);
   useLayoutEffect(() => {
     const model = editor?.getModel();
-    if (!editor || !model || dirty || model.getValue() !== displayed.current.text) {
+    const draftCleared = draftShown.current && !dirty;
+    draftShown.current = dirty;
+    if (!editor || !model || dirty) {
+      return;
+    }
+    const shown = model.getValue();
+    // Text typed before its draft is recorded must not be replaced.
+    if (shown !== displayed.current.text && !draftCleared) {
       return;
     }
     const position = editor.getPosition();
-    if (position && text !== displayed.current.text) {
-      const offset = model.getOffsetAt(position);
-      const previous = declarationAt(model, position, displayed.current.elementRanges);
-      const next = previous && elementRanges.find((range) => range.elementId === previous.elementId);
+    // Setting the text again after a saved or discarded draft also empties the undo stack, which holds its typing.
+    // A draft undone to its original text keeps its stack, to be redone.
+    if (position && (text !== shown || (draftCleared && shown !== displayed.current.text))) {
       const top = editor.getTopForLineNumber(position.lineNumber) - editor.getScrollTop();
+      let target: () => monaco.IPosition;
+      if (shown === displayed.current.text) {
+        const offset = model.getOffsetAt(position);
+        const previous = declarationAt(model, position, displayed.current.elementRanges);
+        const next = previous && elementRanges.find((range) => range.elementId === previous.elementId);
+        target = () =>
+          previous && next
+            ? model.getPositionAt(Math.min(next.start + offset - previous.start, next.end))
+            : model.validatePosition(position);
+      } else {
+        // A saved or discarded draft gives way to the text of the model: the caret stays on the line it was on.
+        const mapped = correspondingPosition(shown, text, position);
+        target = () => model.validatePosition(mapped);
+      }
       applyingRefresh.current = true;
       model.setValue(text);
-      const target =
-        previous && next
-          ? model.getPositionAt(Math.min(next.start + offset - previous.start, next.end))
-          : model.validatePosition(position);
-      editor.setPosition(target);
-      editor.setScrollTop(editor.getTopForLineNumber(target.lineNumber) - top);
+      const caret = target();
+      editor.setPosition(caret);
+      editor.setScrollTop(editor.getTopForLineNumber(caret.lineNumber) - top);
       applyingRefresh.current = false;
+    }
+    // The Save and Discard draft buttons disappear with the draft: typing goes on in the text, unless the user went elsewhere.
+    if (draftCleared && (!document.activeElement || document.activeElement === document.body)) {
+      editor.focus();
     }
     displayed.current = { text, revision, snapshotId, elementRanges, rangeText: text };
   }, [editor, text, revision, snapshotId, elementRanges, dirty]);

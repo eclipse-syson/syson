@@ -121,7 +121,6 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     { editingContextId, representationId, readOnly }: RepresentationComponentProps,
     ref: ForwardedRef<WorkbenchMainRepresentationHandle>
   ): JSX.Element => {
-    const [discardCount, setDiscardCount] = useState(0);
     const { data, previousData, loading, error, refetch } = useQuery<TextualViewContentData>(getTextualViewContent, {
       variables: { editingContextId, representationId },
       fetchPolicy: 'network-only',
@@ -203,9 +202,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
           setSaveError(payload.messages.map((message) => message.body).join(' '));
         } else if (payload?.__typename === 'SuccessPayload') {
           await refetch();
-          if (changeDraft(null)) {
-            setDiscardCount((count) => count + 1);
-          }
+          changeDraft(null);
         }
       } catch {
         setSaveError('Save confirmation unavailable. Your draft is kept.');
@@ -353,7 +350,6 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               sx={{ ml: 'auto' }}
               onClick={() => {
                 if (changeDraft(null)) {
-                  setDiscardCount((count) => count + 1);
                   // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
                   void refetch().catch(() => {
                     /* The query exposes the error to the editor. */
@@ -385,7 +381,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
           }}>
           <Suspense fallback={<RepresentationLoadingIndicator />}>
             <TextualViewEditor
-              key={`${content.documentId}:${writable}:${discardCount}`}
+              key={`${content.documentId}:${writable}`}
               draft={draft}
               diagnostics={draft ? (Array.isArray(validation) ? validation : undefined) : content.syntaxErrors}
               onDraftChange={(value) => {

@@ -139,7 +139,7 @@ After a save, {product} writes the text again from the model:
 * The text takes the layout of {product}, whatever the layout of your draft.
 * `//` notes are not kept, because they are not part of the model.
 To keep a comment, write a `doc` or a `comment` instead.
-* The caret goes back to the start of the text.
+* The caret stays on the line you were editing, and the text does not scroll, so you can go on typing.
 ====
 
 [#undo-save]
