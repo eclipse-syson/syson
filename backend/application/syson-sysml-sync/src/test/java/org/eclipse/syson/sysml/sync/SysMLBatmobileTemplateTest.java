@@ -17,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +71,7 @@ public class SysMLBatmobileTemplateTest {
     private Resource batmobile;
 
     @BeforeEach
-    public void createABatmobileProject() {
+    public void createABatmobileProject() throws IOException {
         this.project = new ResourceSetImpl();
         this.documents.lendLibraries(this.project);
         if (template == null) {
@@ -87,15 +86,13 @@ public class SysMLBatmobileTemplateTest {
     /**
      * Loads the Batmobile template as SysON creates a Batmobile project, resolving its references to the libraries.
      */
-    private static Resource loadTemplate(ResourceSet project) {
+    private static Resource loadTemplate(ResourceSet project) throws IOException {
         project.getPackageRegistry().put(SysmlPackage.eNS_URI, SysmlPackage.eINSTANCE);
         Resource resource = new JSONResourceFactory().createResource(URI.createURI("sysml:///batmobile-template"),
                 Map.of(JsonResource.OPTION_FORCE_DEFAULT_REFERENCE_SERIALIZATION, Boolean.TRUE));
         project.getResources().add(resource);
         try (InputStream input = new ClassPathResource("templates/Batmobile.json").getInputStream()) {
             resource.load(input, null);
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
         }
         resolveStoredReferences(resource);
         return resource;
