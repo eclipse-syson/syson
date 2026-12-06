@@ -250,14 +250,15 @@ test.describe('explorer', () => {
     await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
     const lines = page.locator('.monaco-editor .view-lines');
     const save = page.getByRole('button', { name: 'Save', exact: true });
+    const packagePrefix = 'package ';
     for (const [before, after] of [['Package1', 'SavedOnce'], ['SavedOnce', 'SavedTwice']] as const) {
-      await expect(lines).toContainText('package ' + before);
+      await expect(lines).toContainText(packagePrefix + before);
       await lines.click();
       await page.keyboard.press('Control+Home');
-      for (const _ of 'package ') {
+      for (let index = 0; index < packagePrefix.length; index++) {
         await page.keyboard.press('ArrowRight');
       }
-      for (const _ of before) {
+      for (let index = 0; index < before.length; index++) {
         await page.keyboard.press('Shift+ArrowRight');
       }
       if (before === 'Package1') {
@@ -304,7 +305,7 @@ test.describe('explorer', () => {
         }
         await page.reload();
       }
-      await expect(lines).toContainText('package ' + after);
+      await expect(lines).toContainText(packagePrefix + after);
       if (!(await explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`).isVisible())) {
         await explorer.expand('SysMLv2.sysml');
       }
