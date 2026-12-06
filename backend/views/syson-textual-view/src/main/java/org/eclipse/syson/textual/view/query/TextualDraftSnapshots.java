@@ -12,10 +12,10 @@
  *******************************************************************************/
 package org.eclipse.syson.textual.view.query;
 
+import java.io.Serial;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
-
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -29,13 +29,22 @@ import org.springframework.stereotype.Service;
 
 /**
  * Keeps the ancestors of displayed documents for three-way merges.
+ * <p>
+ * Each time a textual editor shows a document, it gets a new snapshot, which its draft needs until it is saved or
+ * discarded. Beyond {@link #CAPACITY} snapshots, the least recently used one is dropped: a snapshot just taken, or one
+ * whose draft is being edited and checked, is kept, whereas the snapshots of the texts nobody edits any more go first.
+ * </p>
  *
  * @author cbrun
  */
 @Service
 public class TextualDraftSnapshots {
 
-    private final Cache<Key, Snapshot> snapshots = Caffeine.newBuilder().maximumSize(128).build();
+    /** The number of snapshots kept, for all the projects of the server. */
+    public static final int CAPACITY = 128;
+
+    /** Guarded by itself: the editing contexts of different projects capture and read snapshots concurrently. */
+    private final Map<Key, Snapshot> snapshots = new LeastRecentlyUsed(CAPACITY);
 
     public String capture(String contextId, String documentId, Resource document, String baseText) {
         var snapshot = new ResourceSetImpl();
@@ -49,19 +58,26 @@ public class TextualDraftSnapshots {
         }
         copier.copyReferences();
         String id = UUID.randomUUID().toString();
-        this.snapshots.put(new Key(contextId, documentId, id), new Snapshot(snapshot, baseText));
+        synchronized (this.snapshots) {
+            this.snapshots.put(new Key(contextId, documentId, id), new Snapshot(snapshot, baseText));
+        }
         return id;
     }
 
+    /**
+     * Gives a snapshot, which becomes the most recently used one, or {@code null} if it was dropped or never taken.
+     */
     public Snapshot get(String contextId, String documentId, String id) {
-        return this.snapshots.getIfPresent(new Key(contextId, documentId, id));
+        synchronized (this.snapshots) {
+            return this.snapshots.get(new Key(contextId, documentId, id));
+        }
     }
 
     /** Access is serialized by the editing context dispatcher. */
     public static final class Snapshot {
-        private final ResourceSet resources;
+        private ResourceSet resources;
 
-        private final Baseline baseline;
+        private Baseline baseline;
 
         private UUID savedRequest;
 
@@ -72,10 +88,12 @@ public class TextualDraftSnapshots {
             this.baseline = new Baseline(baseText);
         }
 
+        /** Gives the snapshot resources until a save is recorded, then returns {@code null}. */
         public ResourceSet resources() {
             return this.resources;
         }
 
+        /** Gives the baseline until a save is recorded, then returns {@code null}. */
         public Baseline baseline() {
             return this.baseline;
         }
@@ -91,10 +109,33 @@ public class TextualDraftSnapshots {
         public void saved(SaveTextualDraftInput input) {
             this.savedRequest = input.id();
             this.savedText = input.text();
+            this.resources = null;
+            this.baseline = null;
         }
     }
 
     /** Binds a snapshot token to its document and editing context. */
     private record Key(String contextId, String documentId, String id) {
+    }
+
+    /**
+     * Keeps the snapshots in the order of their last use, dropping the least recently used one beyond a capacity.
+     */
+    private static final class LeastRecentlyUsed extends LinkedHashMap<Key, Snapshot> {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final int capacity;
+
+        LeastRecentlyUsed(int capacity) {
+            super(capacity + 1, 1f, true);
+            this.capacity = capacity;
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Key, Snapshot> eldest) {
+            return this.size() > this.capacity;
+        }
     }
 }
