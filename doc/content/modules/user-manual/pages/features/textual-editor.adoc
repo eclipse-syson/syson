@@ -175,6 +175,11 @@ This happens when {product} is reached over plain HTTP, on another host than `lo
 This version is lost when the server restarts, or when the users of the server opened many models since.
 |xref:hands-on/how-tos/textual-editor.adoc#recover-draft[Make your changes again on the current text].
 
+|`Some changes of the text cannot be applied to the model: …`
+|{product} could not tell which element of the model a deleted part of your draft stands for: saving would delete nothing.
+The message names the change.
+|Make this change in a diagram or in the {details} view instead, and please link:{bug-url}[report the problem], with the message.
+
 |`Save confirmation unavailable. Your draft is kept.` and `Confirm save`
 |The answer of the save did not come back, for example because of a network failure.
 {product} does not know yet whether the save was applied.

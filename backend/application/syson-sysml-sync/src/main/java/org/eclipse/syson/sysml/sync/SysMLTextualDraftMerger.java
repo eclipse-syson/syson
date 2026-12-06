@@ -22,6 +22,9 @@ import java.util.Set;
 import org.eclipse.emf.common.util.BasicEList;
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.compare.DifferenceKind;
+import org.eclipse.emf.compare.Match;
+import org.eclipse.emf.compare.ReferenceChange;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -175,10 +178,21 @@ public final class SysMLTextualDraftMerger {
         return copy;
     }
 
+    /**
+     * Applies the changes made to the text to a copy of the snapshot of the document, then prepares the merge of that
+     * copy into the current model, unless some of these changes cannot reach the copy.
+     */
     private SysMLMergePreparation applyToSnapshot(Resource origin, Resource current, Resource candidate, SysMLMergeSession session) {
+        // Merging a deletion forgets the deleted element of the snapshot: the deletions are checked before.
+        var missingDeletions = this.deletionsMissingFromSnapshot(session);
+        if (missingDeletions.isEmpty()) {
+            this.takeDraftDeletions(session);
+        }
         var conflicts = session.pendingConflicts();
         SysMLMergePreparation result;
-        if (!conflicts.isEmpty()) {
+        if (!missingDeletions.isEmpty()) {
+            result = new SysMLMergePreparation(missingDeletions, Optional.empty());
+        } else if (!conflicts.isEmpty()) {
             var messages = conflicts.stream().map(conflict -> "Cannot apply the textual change to the original model: " + conflict.description()).toList();
             result = new SysMLMergePreparation(messages, Optional.empty());
         } else if (!session.mergeNonConflictingChanges().isComplete()) {
@@ -187,6 +201,55 @@ public final class SysMLTextualDraftMerger {
             result = this.merger.prepare(List.of(origin), List.of(current), List.of(candidate));
         }
         return result;
+    }
+
+    /**
+     * Settles in favor of the draft the conflicts between the deletion of an element from the text and the differences
+     * between that element and its text.
+     * <p>
+     * Here, the changes of the current side are not concurrent changes: they tell how the model the text was written
+     * from differs from the text read back, such as the visibility of an expose that the text does not show. They do
+     * not keep an element the user deleted from the text. The conflicts that only keeping the model settles, such as
+     * the deletion of an element another document uses, stay.
+     * </p>
+     */
+    private void takeDraftDeletions(SysMLMergeSession session) {
+        var decisions = session.pendingConflicts().stream()
+                .filter(conflict -> conflict.resolutions().contains(ConflictResolution.TAKE_DRAFT))
+                .filter(conflict -> conflict.draftChanges().stream().anyMatch(SysMLTextualDraftMerger::isDeletion))
+                .map(conflict -> new SysMLConflictDecision(conflict.id(), ConflictResolution.TAKE_DRAFT))
+                .toList();
+        if (!decisions.isEmpty()) {
+            session.resolve(decisions);
+        }
+    }
+
+    private static boolean isDeletion(SysMLChange change) {
+        return change.diff() instanceof ReferenceChange referenceChange && referenceChange.getKind() == DifferenceKind.DELETE
+                && referenceChange.getReference().isContainment();
+    }
+
+    /**
+     * Describes the deletions of the text that would delete nothing in the snapshot, if any.
+     * <p>
+     * The changes made to the text reach the snapshot through the elements of the text read back that the comparison
+     * relates to elements of the snapshot. An element deleted from the text and related to no element of the snapshot
+     * deletes nothing: the save would report a success while the element stays in the model. This happens when the
+     * comparison cannot tell which element of the model a part of the text stands for. The elements deleted along with
+     * their owner are left out: the text read back can hold elements that the model only implies.
+     * </p>
+     */
+    private List<String> deletionsMissingFromSnapshot(SysMLMergeSession session) {
+        return session.changes().stream()
+                .filter(change -> change.source() == ChangeSource.DRAFT && isDeletion(change))
+                .filter(change -> {
+                    var deletion = (ReferenceChange) change.diff();
+                    Match owner = deletion.getMatch();
+                    Match deleted = owner.getComparison().getMatch(deletion.getValue());
+                    return owner.getLeft() != null && owner.getRight() != null && (deleted == null || deleted.getLeft() == null);
+                })
+                .map(change -> "Some changes of the text cannot be applied to the model: " + change.description() + ".")
+                .toList();
     }
 
     /**

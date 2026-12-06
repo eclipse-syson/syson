@@ -58,8 +58,10 @@ import org.eclipse.syson.sysml.SysmlPackage;
  * follows the element it owns: a position in a list of members means nothing. An anonymous element, such as the value
  * of an attribute or the typing of a feature, is the same element when it is the only one of its metaclass at that
  * place in matched owners, whatever its content: this also relates an element renamed in one version to its origin.
- * Anonymous siblings of the same metaclass are told apart by their content. The remaining elements are not related:
- * guessing would pair unrelated additions made on both sides, such as two new attribute values in different places.
+ * Anonymous siblings of the same metaclass are told apart by their content, or else by the elements they refer to, and
+ * then by their place after a related sibling: the model can hold content that the text does not show, such as the
+ * visibility of an expose. The remaining elements are not related: guessing would pair unrelated additions made on both
+ * sides, such as two new attribute values in different places.
  * </p>
  *
  * @author cbrun
@@ -107,6 +109,9 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         private final Map<Integer, Map<EObject, List<EStructuralFeature.Setting>>> usages = new HashMap<>();
 
         private final Map<EClass, List<EStructuralFeature>> storedFeaturesByType = new IdentityHashMap<>();
+
+        /** The qualified names of the elements referred to without a path, computed from their whole ancestry. */
+        private final Map<EObject, String> qualifiedNames = new IdentityHashMap<>();
 
         /** Tells, for each version, whether it shares the identifiers of the origin, as a snapshot and its model do. */
         private final boolean[] identifiedLikeOrigin = new boolean[SIDES];
@@ -311,6 +316,8 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                     EObject[] owner = owners.pop();
                     for (EReference feature : this.containmentFeatures(owner)) {
                         this.matchChildren(owner, feature, this::signature, false, true, owners);
+                        this.matchChildren(owner, feature, this::references, true, false, owners);
+                        this.matchChildren(owner, feature, this::placedReferences, true, false, owners);
                         // Relationships owning a named element follow that element: they compete for a place last,
                         // which relates a renamed element to its origin.
                         this.matchChildren(owner, feature, this::anonymousType, true, false, owners);
@@ -381,29 +388,52 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          */
         private void completeChildren(EObject[] owner, EReference feature, Deque<EObject[]> owners) {
             for (int side = 0; side < SIDES; side++) {
-                this.completeChildrenByContent(owner, feature, side, owners);
+                this.completeChildrenByKey(owner, feature, side, owners, this::signature, true);
+                this.completeChildrenByKey(owner, feature, side, owners, this::references, false);
+                this.completeChildrenByKey(owner, feature, side, owners, this::placedReferences, false);
                 this.completeChildrenByType(owner, feature, side, owners);
             }
         }
 
         /**
-         * Completes the tuples missing a version with the unmatched children of that version having the same content.
+         * Completes the tuples missing a version with the unmatched children of that version having the same key: their
+         * content, or what they refer to when a version holds values the others do not show.
+         *
+         * @param inOrder
+         *            whether the tuples and children sharing a key are related in order, rather than only when the key
+         *            designates a single tuple and a single child.
          */
-        private void completeChildrenByContent(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners) {
-            Map<String, List<EObject[]>> partialByContent = new LinkedHashMap<>();
+        private void completeChildrenByKey(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners, Function<EObject, String> keyOf,
+                boolean inOrder) {
+            List<EObject> unmatched = this.unmatchedChildren(owner, side, feature);
+            if (unmatched.isEmpty()) {
+                return;
+            }
+            Map<String, List<EObject[]>> partialByKey = new LinkedHashMap<>();
             for (EObject[] tuple : this.childTuples(owner, feature)) {
                 if (tuple[side] == null) {
-                    partialByContent.computeIfAbsent(this.signature(this.referenceOf(tuple)), ignored -> new ArrayList<>()).add(tuple);
+                    String key = keyOf.apply(this.referenceOf(tuple));
+                    if (key != null) {
+                        partialByKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(tuple);
+                    }
                 }
             }
-            Map<String, List<EObject>> candidatesByContent = new HashMap<>();
-            for (EObject child : this.unmatchedChildren(owner, side, feature)) {
-                candidatesByContent.computeIfAbsent(this.signature(child), ignored -> new ArrayList<>()).add(child);
+            if (partialByKey.isEmpty()) {
+                return;
             }
-            partialByContent.forEach((content, partial) -> {
-                List<EObject> candidates = candidatesByContent.getOrDefault(content, List.of());
-                for (int index = 0; index < Math.min(partial.size(), candidates.size()); index++) {
-                    this.complete(partial.get(index), side, candidates.get(index), owners);
+            Map<String, List<EObject>> candidatesByKey = new HashMap<>();
+            for (EObject child : unmatched) {
+                String key = keyOf.apply(child);
+                if (partialByKey.containsKey(key)) {
+                    candidatesByKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(child);
+                }
+            }
+            partialByKey.forEach((key, partial) -> {
+                List<EObject> candidates = candidatesByKey.getOrDefault(key, List.of());
+                if (inOrder || partial.size() == 1 && candidates.size() == 1) {
+                    for (int index = 0; index < Math.min(partial.size(), candidates.size()); index++) {
+                        this.complete(partial.get(index), side, candidates.get(index), owners);
+                    }
                 }
             });
         }
@@ -414,8 +444,11 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          * element, the only anonymous candidate when it is the only anonymous tuple missing that version.
          */
         private void completeChildrenByType(EObject[] owner, EReference feature, int side, Deque<EObject[]> owners) {
-            List<EObject[]> partial = this.childTuples(owner, feature).stream().filter(tuple -> tuple[side] == null).toList();
             List<EObject> candidates = this.unmatchedChildren(owner, side, feature);
+            if (candidates.isEmpty()) {
+                return;
+            }
+            List<EObject[]> partial = this.childTuples(owner, feature).stream().filter(tuple -> tuple[side] == null).toList();
             Map<EObject, List<EObject[]>> claims = new LinkedHashMap<>();
             Map<Object, List<EObject[]>> anonymousByType = new HashMap<>();
             for (EObject[] tuple : partial) {
@@ -646,14 +679,26 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 shape = this.shape((EObject) item, root, renamed);
             } else if (item instanceof EObject target && EcoreUtil.isAncestor(root, target)) {
                 shape = "#" + target.eClass().getName();
-            } else if (item instanceof EObject target && this.tupleOf.containsKey(target)) {
-                shape = "@" + this.tupleIds.get(this.tupleOf.get(target));
             } else if (item instanceof EObject target) {
-                shape = Objects.requireNonNullElse(this.path(target), target.eClass().getName());
+                shape = this.nameOfTarget(target);
             } else {
                 shape = String.valueOf(item);
             }
             return shape;
+        }
+
+        /**
+         * Names an element referred to from outside of it independently of renames: a related element by its tuple, and
+         * other elements by their path.
+         */
+        private String nameOfTarget(EObject target) {
+            String name;
+            if (this.tupleOf.containsKey(target)) {
+                name = "@" + this.tupleIds.get(this.tupleOf.get(target));
+            } else {
+                name = Objects.requireNonNullElse(this.path(target), target.eClass().getName());
+            }
+            return name;
         }
 
         /**
@@ -711,6 +756,95 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         }
 
         /**
+         * Describes an anonymous element by its metaclass and the elements outside of it that it and its content refer
+         * to, whatever the values and the structure of that content.
+         * <p>
+         * The model can hold content that its text does not show, or shows the same way as the content a parse of the
+         * text creates: the visibility of an expose, always written {@code expose A;}, the order of the relationships of
+         * a feature, or the parameters of an expression such as {@code 80 [SI::centimetre]}. The element read from the
+         * text and the element of the model then differ in their content, yet they are the same element when no sibling
+         * refers to the same elements, such as {@code :>> length} and {@code :>> width} redefining different features.
+         * A named element, or a relationship owning one, is left to the phases relating names.
+         * </p>
+         */
+        private String references(EObject object) {
+            String references = null;
+            if (this.namedElementOf(object) == null) {
+                List<String> targets = new ArrayList<>();
+                this.collectOuterTargets(object, object, targets);
+                object.eAllContents().forEachRemaining(content -> this.collectOuterTargets(content, object, targets));
+                Collections.sort(targets);
+                references = object.eClass().getName() + targets;
+            }
+            return references;
+        }
+
+        /**
+         * Describes an anonymous element like {@link #references(EObject)}, and by its place: the nearest sibling before
+         * it that is related to the other versions.
+         * <p>
+         * Some elements are only told apart by their place: a succession written {@code then action start;} refers to
+         * nothing in the model, its source and target being the actions around it.
+         * </p>
+         */
+        private String placedReferences(EObject object) {
+            String placed = this.references(object);
+            if (placed != null && object.eContainer() != null && object.eContainmentFeature().isMany()) {
+                List<?> siblings = (List<?>) object.eContainer().eGet(object.eContainmentFeature(), false);
+                String previous = "first";
+                for (int index = siblings.indexOf(object) - 1; index >= 0 && "first".equals(previous); index--) {
+                    EObject[] tuple = this.tupleOf.get(siblings.get(index));
+                    if (tuple != null) {
+                        previous = "@" + this.tupleIds.get(tuple);
+                    }
+                }
+                placed = placed + " after " + previous;
+            }
+            return placed;
+        }
+
+        /**
+         * Names an element referred to like {@link #nameOfTarget(EObject)}, or else by its qualified name, which also
+         * names the elements whose name comes from the feature they redefine, such as the {@code length} of
+         * {@code RectangularCuboid}: two siblings redefining different features of a library are told apart.
+         */
+        private String nameOfOuterTarget(EObject target) {
+            String name = this.nameOfTarget(target);
+            if (!this.tupleOf.containsKey(target) && this.path(target) == null && target instanceof Element element) {
+                String qualifiedName = this.qualifiedNames.computeIfAbsent(element, ignored -> Objects.requireNonNullElse(element.getQualifiedName(), ""));
+                if (!qualifiedName.isEmpty()) {
+                    name = qualifiedName;
+                }
+            }
+            return name;
+        }
+
+        /**
+         * Adds the names of the elements outside of a root that an element of its content refers to.
+         */
+        private void collectOuterTargets(EObject object, EObject root, List<String> targets) {
+            for (EStructuralFeature feature : this.storedFeaturesByType.computeIfAbsent(object.eClass(), Tuples::storedFeatures)) {
+                if (feature instanceof EReference reference && !reference.isContainment() && object.eIsSet(reference)) {
+                    valuesOf(object, reference).stream()
+                            .filter(item -> item instanceof EObject target && !EcoreUtil.isAncestor(root, target))
+                            .forEach(target -> targets.add(reference.getName() + "=" + this.nameOfOuterTarget((EObject) target)));
+                }
+            }
+        }
+
+        /**
+         * Gives the values of a feature of an element as a list, whether the feature holds one value or many.
+         */
+        private static List<?> valuesOf(EObject object, EStructuralFeature feature) {
+            Object value = object.eGet(feature, false);
+            List<?> values = List.of(value);
+            if (value instanceof List<?> list) {
+                values = list;
+            }
+            return values;
+        }
+
+        /**
          * Tells whether a feature holds content a user writes, rather than derived values, identifiers or the owner.
          */
         private static boolean isStoredContent(EStructuralFeature feature) {
@@ -727,9 +861,21 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          * </p>
          */
         private List<EObject[]> childrenByKey(EObject[] owner, EReference feature, Function<EObject, String> keyOf, boolean inOrder) {
+            List<List<EObject>> unmatchedBySide = new ArrayList<>(SIDES);
+            int sidesWithCandidates = 0;
+            for (int side = 0; side < SIDES; side++) {
+                List<EObject> unmatched = this.unmatchedChildren(owner, side, feature);
+                unmatchedBySide.add(unmatched);
+                if (!unmatched.isEmpty()) {
+                    sidesWithCandidates++;
+                }
+            }
+            if (sidesWithCandidates < 2) {
+                return List.of();
+            }
             Map<String, List<List<EObject>>> byKey = new LinkedHashMap<>();
             for (int side = 0; side < SIDES; side++) {
-                for (EObject child : this.unmatchedChildren(owner, side, feature)) {
+                for (EObject child : unmatchedBySide.get(side)) {
                     String key = keyOf.apply(child);
                     if (key != null) {
                         byKey.computeIfAbsent(key, ignored -> List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>())).get(side).add(child);

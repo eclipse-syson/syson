@@ -585,3 +585,57 @@ test('Save a new part from a fresh Batmobile project', async ({ page, request })
     await projects.deleteProject(projectId);
   }
 });
+
+test('Delete the exposes of a Batmobile view from its text', async ({ page, request }) => {
+  test.setTimeout(90000);
+  test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+  const projects = new PlaywrightProject(request);
+  const { projectId } = await projects.createSysMLV2Project('Batmobile exposes test', 'batmobile-template');
+  try {
+    await page.goto(`/projects/${projectId}/edit`);
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('Batmobile.sysml-more').click();
+    const opened = page.waitForResponse(response => response.url().endsWith('/api/graphql') && response.request().postDataJSON()?.operationName === 'getTextualViewContent');
+    await page.getByRole('menuitem', { name: 'Open in Textual Editor', exact: true }).click();
+    const response = await opened;
+    const { query, variables } = response.request().postDataJSON();
+    const send = async (body: string, values: object) => {
+      const result = await page.request.post(response.url(), { data: { query: body, variables: values } });
+      const json = await result.json();
+      expect(json.errors).toBeUndefined();
+      return json.data;
+    };
+    const content = async () => (await send(query, variables)).viewer.editingContext.textualViewContent;
+    const exposesOf = (text: string, view: string) => {
+      const lines = text.split('\n');
+      const start = lines.findIndex(line => line.includes(`view ${view} `));
+      const exposes: string[] = [];
+      for (let index = start + 1; lines[start].trim().endsWith('{') && index < lines.length && !/^\t}/.test(lines[index]); index++) {
+        if (lines[index].trim().startsWith('expose')) {
+          exposes.push(lines[index]);
+        }
+      }
+      return exposes;
+    };
+    const shown = await content();
+    const others = shown.text.split('\n').filter((line: string) => line.trim().startsWith('expose')).length - exposesOf(shown.text, 'view1').length;
+    expect(exposesOf(shown.text, 'view1').length).toBeGreaterThan(0);
+    let inView = false;
+    const edited = shown.text.split('\n').filter((line: string) => {
+      inView = line.includes('view view1 ') || (inView && !/^\t}/.test(line));
+      return !(inView && line.trim().startsWith('expose'));
+    }).join('\n');
+
+    const { saveTextualDraft } = await send(
+      'mutation($input: SaveTextualDraftInput!) { saveTextualDraft(input: $input) { __typename ... on ErrorPayload { messages { body } } } }',
+      { input: { id: crypto.randomUUID(), editingContextId: variables.editingContextId, documentId: shown.documentId, snapshotId: shown.snapshotId, text: edited } }
+    );
+
+    expect(saveTextualDraft.__typename).toBe('SuccessPayload');
+    const saved = (await content()).text;
+    expect(exposesOf(saved, 'view1')).toEqual([]);
+    expect(saved.split('\n').filter((line: string) => line.trim().startsWith('expose'))).toHaveLength(others);
+  } finally {
+    await projects.deleteProject(projectId);
+  }
+});
