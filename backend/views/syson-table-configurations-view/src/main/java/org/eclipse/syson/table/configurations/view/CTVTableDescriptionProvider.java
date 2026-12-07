@@ -63,6 +63,7 @@ public class CTVTableDescriptionProvider implements IRepresentationDescriptionPr
                 .rowDescription(this.createRowDescription(ServiceMethod.of4(CTVQueryServices::getPaginatedConfigurableFeatureChains)
                         .aqlSelf("globalFilterData", "cursor", "direction", "size")))
                 .pageSizeOptionsExpression("aql:Sequence{10,20,50}")
+                .defaultPageSizeIndexExpression("1")
                 .useStripedRowsExpression(AQLConstants.AQL_TRUE)
                 .enableSubRows(false)
                 .build();

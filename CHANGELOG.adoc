@@ -205,6 +205,7 @@ Support positional parameter redefinitions in feature chains, including multiple
 - https://github.com/eclipse-syson/syson/issues/2585[#2585] [representation] Add a new _Configurations Table View_ that displays configurable nested feature paths within a `Usage` or `Definition`, with columns for local and inherited values.
 Position is preserved after redefinition of a feature chain.
 Edit local values of simple types with the expression editor, and use drop-down lists to select enumeration values or variants.
+By default, the page size of the table is set to 20 rows.
 
 == v2026.11.0
 
