@@ -136,7 +136,6 @@ Compute the complete deletion scope before retargeting relationships; features i
 Check affected redefinition dependencies after the deletion scope stabilizes, using iterative strongly connected component analysis instead of caching overlapping transitive closures.
 Cancel the complete deletion before modifying the model when a cyclic component contains a surviving feature, and report an actual closed path through that survivor using document labels and qualified containment names, including indexed anonymous elements.
 Parameter-specific deletion remains outside this change.
-
 - https://github.com/eclipse-syson/syson/issues/2706[#2706] [impact analysis] Prevent editing context adapters from accumulating after previews and resolve standard library namespaces from the restored resources.
 - https://github.com/eclipse-syson/syson/issues/2213[#2213] [export] Keep the type tested by a `@` metadata access expression in textual export when an older model, such as the _Batmobile_ example, stores it in an ordinary feature membership: the view filter of _Batmobile_ is no longer lost.
 The template now references `ScalarValues::String` through its stable identifier, so that the exported text imports again without diagnostics.
@@ -146,6 +145,7 @@ The template now references `ScalarValues::String` through its stable identifier
 A segment named by a path from the feature before it, such as `nested::val` in `a.nested::val`, keeps its path, and a segment is never written with a name that the feature before it binds to another feature.
 - https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature inherited through a feature chain by its simple name, such as `redefines massActual` under `verify vehicleSpecification.vehicleMassRequirement`: the export qualified it with the chain's own path, which does not resolve there.
 - https://github.com/eclipse-syson/syson/issues/2758[#2758] Dependency short declared name is not serialized
+- https://github.com/eclipse-syson/syson/issues/2744[#2744] [impact analysis] Report single-valued reference retargeting as a modification showing both the previous and replacement targets, instead of a deletion.
 
 === Improvements
 

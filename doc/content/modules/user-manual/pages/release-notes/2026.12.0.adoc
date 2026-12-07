@@ -94,6 +94,8 @@ Redefinition cycles outside the affected incoming dependencies remain unchanged.
 Cycles are removed normally when all their features belong to the complete deletion scope, including cascading deletions.
 If an affected cycle includes a feature that would survive, SysON cancels the entire operation and keeps the model unchanged.
 The warning identifies the cycle's features by document and qualified name, including unnamed elements, so you can locate and correct the relationships.
+An existing redefinition cycle between surviving features is preserved when a relationship is reconnected.
+** https://github.com/eclipse-syson/syson/issues/2744[#2744] Impact previews now show both the original and replacement targets when a relationship is reconnected, rather than suggesting that its target is simply removed.
 
 * In diagrams:
 

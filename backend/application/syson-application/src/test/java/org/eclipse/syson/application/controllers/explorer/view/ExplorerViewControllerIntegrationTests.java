@@ -17,8 +17,11 @@ import static org.eclipse.sirius.components.trees.tests.TreeEventPayloadConsumer
 
 import com.jayway.jsonpath.JsonPath;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +31,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -38,6 +42,8 @@ import org.eclipse.sirius.components.core.api.IIdentityService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.SuccessPayload;
 import org.eclipse.sirius.components.datatree.DataTree;
+import org.eclipse.sirius.components.emf.ResourceMetadataAdapter;
+import org.eclipse.sirius.components.emf.services.JSONResourceFactory;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionInput;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionSuccessPayload;
@@ -52,6 +58,8 @@ import org.eclipse.sirius.components.trees.TreeItem;
 import org.eclipse.sirius.components.trees.tests.graphql.InitialDirectEditTreeItemLabelQueryRunner;
 import org.eclipse.sirius.components.trees.tests.graphql.TreeFiltersQueryRunner;
 import org.eclipse.sirius.components.trees.tests.graphql.TreeItemPaletteExecutor;
+import org.eclipse.sirius.web.application.document.services.LoadingReport;
+import org.eclipse.sirius.web.application.document.services.api.ExternalResourceLoadingResult;
 import org.eclipse.sirius.web.application.views.explorer.ExplorerEventInput;
 import org.eclipse.sirius.web.application.views.explorer.services.ExplorerTreeItemContextMenuEntryProvider;
 import org.eclipse.sirius.web.tests.graphql.CreateChildMutationRunner;
@@ -69,12 +77,16 @@ import org.eclipse.syson.services.SemanticRunnableFactory;
 import org.eclipse.syson.sysml.ConcernUsage;
 import org.eclipse.syson.sysml.ConstraintUsage;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FramedConcernMembership;
 import org.eclipse.syson.sysml.LibraryPackage;
 import org.eclipse.syson.sysml.Namespace;
+import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.RequirementConstraintMembership;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlPackage;
+import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
+import org.eclipse.syson.sysml.upload.SysMLExternalResourceLoaderService;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.eclipse.syson.tree.explorer.filters.SysONTreeFilterConstants;
 import org.eclipse.syson.tree.explorer.fragments.LibrariesDirectory;
@@ -201,6 +213,9 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
     @Autowired
     private SemanticRunnableFactory semanticRunnableFactory;
 
+    @Autowired
+    private SysMLExternalResourceLoaderService resourceLoader;
+
     @BeforeEach
     public void beforeEach() {
         this.givenInitialServerState.initialize();
@@ -291,6 +306,110 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
                 .consumeNextWith(assertRefreshedTreeThat(tree -> {
                     assertThat(this.findTreeItem(tree, targetId)).isEmpty();
                     assertThat(this.findTreeItem(tree, sourceId)).isPresent();
+                }))
+                .then(checkConfirmedDeletion)
+                .thenCancel()
+                .verify(Duration.ofSeconds(30));
+    }
+
+    @Test
+    @GivenSysONServer({ GeneralViewEmptyTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN a redefinition chain, WHEN intermediate deletion is previewed twice and confirmed, THEN previews restore the original relationship and confirmation retargets it")
+    public void previewAndConfirmRedefinitionRedirection() {
+        // GIVEN this SysML model, imported into the Explorer's editing context:
+        String model = """
+                package Model {
+                    part def Base {
+                        part a;
+                    }
+                    part def Middle :> Base {
+                        part b redefines a;
+                    }
+                    part def Leaf :> Middle {
+                        part c redefines b;
+                    }
+                }
+                """;
+        String editingContextId = GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID;
+        // Commit the fixture's migration before importing through the editing-context event processor.
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        Map<String, Feature> features = this.importFeatures(editingContextId, model);
+        Feature base = features.get("a");
+        Feature intermediate = features.get("b");
+        Feature leaf = features.get("c");
+        Redefinition original = leaf.getOwnedRedefinition().getFirst();
+        assertThat(original.getRedefinedFeature()).isSameAs(intermediate);
+        String baseId = this.identityService.getId(base);
+        String targetId = this.identityService.getId(intermediate);
+        String leafId = this.identityService.getId(leaf);
+        String relationshipId = this.identityService.getId(original);
+        List<String> expandedIds = this.getAllTreeItemIds(editingContextId);
+        List<String> activeFilters = List.of(SysONTreeFilterConstants.HIDE_ROOT_NAMESPACES_ID, SysONTreeFilterConstants.HIDE_MEMBERSHIPS_TREE_ITEM_FILTER_ID);
+        String treeId = this.representationIdBuilder.buildExplorerRepresentationId(this.sysONTreeViewDescriptionProvider.getDescriptionId(), expandedIds, activeFilters);
+        Flux<?> treeFlux = this.treeEventSubscriptionRunner.run(new ExplorerEventInput(UUID.randomUUID(), editingContextId, treeId)).flux();
+
+        Runnable previewDeletion = () -> {
+            // WHEN previewing deletion of b, THEN its incoming redefinition has exactly one change from b to a, without an additional deletion.
+            GraphQLResult result = this.treeImpactAnalysisReportQueryRunner.run(Map.of(
+                    "editingContextId", editingContextId,
+                    "representationId", treeId,
+                    "treeItemId", targetId,
+                    "menuEntryId", SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID));
+            String reportPath = "$.data.viewer.editingContext.representation.description.treeImpactAnalysisReport";
+            List<String> additionalReports = JsonPath.read(result.data(), reportPath + ".additionalReports");
+            assertThat(additionalReports).isEmpty();
+            DataTree impactTree = this.objectMapper.convertValue(JsonPath.parse(result.data()).read(reportPath + ".impactTree"), DataTree.class);
+            assertThat(impactTree.nodes()).as("Retargeting the existing redefinition from b to a")
+                    .filteredOn(node -> relationshipId.equals(node.parentId()) && node.label().toString().startsWith("redefinedFeature:"))
+                    .singleElement()
+                    .satisfies(node -> {
+                        assertThat(node.label().toString()).isEqualTo("redefinedFeature: b -> a");
+                        assertThat(node.endIconsURLs().stream().flatMap(List::stream)).anyMatch(icon -> icon.endsWith("FeatureModification.svg"));
+                    });
+        };
+        AtomicReference<Redefinition> restoredRelationship = new AtomicReference<>();
+        Runnable checkPreviewPreservesModel = this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {
+            // THEN snapshot restoration reloads Java objects while preserving the original element identities and c -> b.
+            Feature restoredIntermediate = (Feature) this.objectSearchService.getObject(editingContext, targetId).orElseThrow();
+            Feature restoredLeaf = (Feature) this.objectSearchService.getObject(editingContext, leafId).orElseThrow();
+            Feature restoredBase = (Feature) this.objectSearchService.getObject(editingContext, baseId).orElseThrow();
+            Redefinition restored = (Redefinition) this.objectSearchService.getObject(editingContext, relationshipId).orElseThrow();
+            assertThat(restoredLeaf.getOwnedRedefinition()).containsExactly(restored);
+            assertThat(restored.getRedefiningFeature()).isSameAs(restoredLeaf);
+            assertThat(restored.getRedefinedFeature()).isSameAs(restoredIntermediate);
+            assertThat(restoredIntermediate.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(restoredBase);
+            // Keep the relationship from this restored model to check instance preservation during confirmation.
+            restoredRelationship.set(restored);
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), true);
+        });
+        Runnable checkConfirmedDeletion = this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {
+            // THEN confirmation removes b and retargets the same relationship to a, without replacing c.
+            assertThat(this.objectSearchService.getObject(editingContext, targetId)).isEmpty();
+            Feature survivingLeaf = (Feature) this.objectSearchService.getObject(editingContext, leafId).orElseThrow();
+            Feature survivingBase = (Feature) this.objectSearchService.getObject(editingContext, baseId).orElseThrow();
+            Redefinition survivingRelationship = (Redefinition) this.objectSearchService.getObject(editingContext, relationshipId).orElseThrow();
+            assertThat(survivingRelationship).isSameAs(restoredRelationship.get());
+            assertThat(survivingLeaf.getOwnedRedefinition()).containsExactly(survivingRelationship);
+            assertThat(survivingRelationship.getRedefiningFeature()).isSameAs(survivingLeaf);
+            assertThat(survivingRelationship.getRedefinedFeature()).isSameAs(survivingBase);
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), true);
+        });
+
+        StepVerifier.create(treeFlux)
+                .consumeNextWith(assertRefreshedTreeThat(tree -> {
+                    assertThat(this.findTreeItem(tree, targetId)).isPresent();
+                    assertThat(this.findTreeItem(tree, leafId)).isPresent();
+                }))
+                // WHEN previewing and cancelling, THEN the model is restored; reopening has the same reported impact.
+                .then(previewDeletion)
+                .then(checkPreviewPreservesModel)
+                .then(previewDeletion)
+                .then(checkPreviewPreservesModel)
+                .then(() -> this.confirmDeletionWithImpactAnalysis(editingContextId, treeId, targetId))
+                .consumeNextWith(assertRefreshedTreeThat(tree -> {
+                    assertThat(this.findTreeItem(tree, targetId)).isEmpty();
+                    assertThat(this.findTreeItem(tree, leafId)).isPresent();
                 }))
                 .then(checkConfirmedDeletion)
                 .thenCancel()
@@ -658,6 +777,36 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
                 .then(checkConcernOwnership)
                 .thenCancel()
                 .verify(Duration.ofSeconds(10));
+    }
+
+    /**
+     * Imports the test's complete SysML file through the editing-context event processor:
+     * <pre>
+     * $model
+     * </pre>
+     * Parsing and linking create the declarations and relationships. A stable document ID and display name keep the
+     * Explorer expansion state valid when restoring a preview snapshot; no additional semantic elements are created.
+     *
+     * @param editingContextId
+     *            the editing context that receives the imported document
+     * @param model
+     *            the complete SysML text represented by $model, with distinct declared feature names
+     * @return the imported features indexed by declared name; snapshot restoration may replace their Java instances
+     */
+    private Map<String, Feature> importFeatures(String editingContextId, String model) {
+        Map<String, Feature> features = new HashMap<>();
+        this.semanticRunnableFactory.createMutationRunnable(editingContextId, (editingContext, input) -> {
+            IEMFEditingContext emfEditingContext = (IEMFEditingContext) editingContext;
+            ExternalResourceLoadingResult imported = this.resourceLoader.getResource(
+                    new ByteArrayInputStream(model.getBytes(StandardCharsets.UTF_8)), URI.createURI("upload:/preview-redefinition.sysml"),
+                    emfEditingContext.getDomain().getResourceSet(), false).orElseThrow();
+            assertThat(((LoadingReport) imported.loadingReport()).content()).isEmpty();
+            imported.resource().setURI(new JSONResourceFactory().createResourceURI(UUID.randomUUID().toString()));
+            imported.resource().eAdapters().add(new ResourceMetadataAdapter("preview-redefinition", false));
+            EMFUtils.allContainedObjectOfType(imported.resource(), Feature.class).forEach(feature -> features.put(feature.getDeclaredName(), feature));
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), true);
+        }).run();
+        return features;
     }
 
     private List<String> getAllTreeItemIds(String editingContextId) {
