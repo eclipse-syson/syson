@@ -411,6 +411,8 @@ test.describe('configurations table', () => {
   test('WHEN saving a value on the second page THEN the row and its neighbors stay on that page', async ({ page }) => {
     const explorer = new PlaywrightExplorer(page);
     await explorer.createRepresentation('paged', 'Configurations Table View', 'Paged configurations');
+    await page.getByTestId('cursor-based-pagination-size').getByRole('combobox').click();
+    await page.getByRole('option', { name: '10', exact: true }).click();
 
     const rows = page
       .getByRole('table')
