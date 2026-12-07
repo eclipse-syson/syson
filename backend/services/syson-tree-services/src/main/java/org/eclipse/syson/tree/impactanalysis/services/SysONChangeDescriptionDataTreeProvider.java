@@ -409,10 +409,20 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         return children;
     }
 
+    /**
+     * Describes a single-valued reference change using its recorded previous value and current model value.
+     * A reference with both values present is reported as a modification so that retargeting shows both targets.
+     *
+     * @param changedEObject
+     *            the object holding the changed reference in the updated model
+     * @param featureChange
+     *            the recorded reference change containing the previous value
+     * @return the reference additions, removals or modifications represented by this change
+     */
     private List<Object> getChildrenForSingleValuedEReferenceChange(EObject changedEObject, FeatureChange featureChange) {
         List<Object> children = new ArrayList<>();
+        Object changedEReferenceValue = changedEObject.eGet(featureChange.getFeature());
         if (featureChange.getValue() == null || (featureChange.getValue() instanceof List<?> valueList && valueList.isEmpty())) {
-            Object changedEReferenceValue = changedEObject.eGet(featureChange.getFeature());
             if (changedEReferenceValue instanceof List changedReferenceValueList) {
                 if (!changedReferenceValueList.isEmpty()) {
                     // An object was added, and since the change description contains a null or empty value, we know
@@ -422,6 +432,8 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
             } else {
                 children.add(new FeatureAddition(changedEObject, featureChange.getFeatureName(), changedEReferenceValue));
             }
+        } else if (changedEReferenceValue != null) {
+            children.add(new FeatureModification(changedEObject, featureChange.getFeatureName(), featureChange.getValue(), changedEReferenceValue));
         } else {
             children.add(new FeatureDeletion(changedEObject, featureChange.getFeatureName(), featureChange.getValue()));
         }
