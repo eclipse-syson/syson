@@ -61,6 +61,10 @@ Callers must account for the selected parameter surviving the operation.
 `DeletionPlan` now also requires an `IFeedbackMessageService` constructor argument for parameter deletion warnings.
 Deletion accounts for explicit and implicit outgoing redefinition targets; callers must allow surviving explicit relationships to be retargeted through either kind of intermediate.
 For non-parameter dependents whose role implies the replacement target, the obsolete explicit relationship is removed instead; callers must not depend on its continued existence.
+- https://github.com/eclipse-syson/syson/issues/2751[#2751] [services] `DeleteService` now requires an `IDeletionMessageService` constructor argument and is registered as a shared Spring service.
+`DeletionPlan` also requires the message provider when constructed directly.
+Pass the injected `DeleteService` to constructors of `DefaultSysMLMoveElementService`, `ToolService`, `FormMutationElementService`, `DiagramMutationToolService`, `DiagramMutationMoveService`, `DiagramMutationExposeService`, `DiagramMutationDndService`, `DeleteExpressionEventHandler`, `RTVMutationServices`, and `RTVTableCreateRequirementToolExecutor`.
+`SysMLv2EditServiceExtraServices` now carries a `DeleteService` instead of an `IFeedbackMessageService`.
 
 === Dependency update
 
@@ -141,7 +145,6 @@ Cancel the complete deletion before modifying the model when a cyclic component 
 Apply parameter deletion rules to explicit, implicit and mixed redefinition chains.
 Clear local names, values and content of an intermediate override while retaining its parameter slot and redefinition links.
 Emit a warning with the local parameter's qualified name when its configuration is cleared to avoid shifting a later redefined parameter.
-
 - https://github.com/eclipse-syson/syson/issues/2706[#2706] [impact analysis] Prevent editing context adapters from accumulating after previews and resolve standard library namespaces from the restored resources.
 - https://github.com/eclipse-syson/syson/issues/2213[#2213] [export] Keep the type tested by a `@` metadata access expression in textual export when an older model, such as the _Batmobile_ example, stores it in an ordinary feature membership: the view filter of _Batmobile_ is no longer lost.
 The template now references `ScalarValues::String` through its stable identifier, so that the exported text imports again without diagnostics.
@@ -155,6 +158,9 @@ The template now references `ScalarValues::String` through its stable identifier
 - https://github.com/eclipse-syson/syson/issues/2687[#2687] [parser] Syntax diagnostic tests should show the diagnostic level
 - https://github.com/eclipse-syson/syson/issues/2734[#2734] [UX] Improve the `Delete with impact analysis` icons with an enlarged trash icon.
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [doc] Add the experimental textual editor in the user documentation.
+- https://github.com/eclipse-syson/syson/issues/2751[#2751] [services] Allow downstream applications to customize deletion warnings with `IDeletionMessageService`.
+Resolve UTF-8 message catalogs configured by `syson.messages.deletion.basenames` before falling back to the bundled English messages.
+Use `spring.mvc.locale` for the application locale, defaulting to English, and support a primary downstream Java provider without changing deletion behavior or message severity.
 
 === New features
 

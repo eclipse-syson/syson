@@ -113,12 +113,14 @@ public class DiagramMutationToolService {
      *            the service used to move SysML semantic elements
      * @param labelService
      *            the service used to compute element labels in feedback messages
+     * @param deleteService
+     *            the non-null delete service
      */
-    public DiagramMutationToolService(IFeedbackMessageService feedbackMessageService, ISysMLMoveElementService moveService, ILabelService labelService) {
+    public DiagramMutationToolService(IFeedbackMessageService feedbackMessageService, ISysMLMoveElementService moveService, ILabelService labelService, DeleteService deleteService) {
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.moveService = Objects.requireNonNull(moveService);
         this.labelService = Objects.requireNonNull(labelService);
-        this.deleteService = new DeleteService(this.feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
         this.metamodelMutationElementService = new MetamodelMutationElementService();
     }

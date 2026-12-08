@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -30,6 +31,8 @@ import org.eclipse.syson.services.api.IDefaultSysMLMoveElementService;
 import org.eclipse.syson.services.api.ISysMLMoveElementCheckerService;
 import org.eclipse.syson.services.api.ISysMLMoveElementServiceDelegate;
 import org.eclipse.syson.services.api.MoveStatus;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.FeatureTyping;
@@ -257,7 +260,7 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
         this.addInPackage(p1, pack);
         Package p2 = SysmlFactory.eINSTANCE.createPackage();
         this.addInPackage(p2, pack);
-        DefaultSysMLMoveElementService defaultMoveElementService = new DefaultSysMLMoveElementService(new CapturingMoveElementCheckerService(MoveStatus.buildFailure("Forbidden")), new IFeedbackMessageService.NoOp());
+        DefaultSysMLMoveElementService defaultMoveElementService = new DefaultSysMLMoveElementService(new CapturingMoveElementCheckerService(MoveStatus.buildFailure("Forbidden")), this.createDeleteService(new IFeedbackMessageService.NoOp()));
 
         MoveStatus moveStatus = defaultMoveElementService.moveSemanticElement(p1, p2);
 
@@ -273,7 +276,7 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
     }
 
     private DefaultSysMLMoveElementService createDefaultMoveElementService() {
-        return new DefaultSysMLMoveElementService(new SysMLMoveElementCheckerService(e -> this.readOnlyElements.contains(e)), new IFeedbackMessageService.NoOp());
+        return new DefaultSysMLMoveElementService(new SysMLMoveElementCheckerService(e -> this.readOnlyElements.contains(e)), this.createDeleteService(new IFeedbackMessageService.NoOp()));
     }
 
     /**
@@ -343,4 +346,11 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
             return this.moveStatus;
         }
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }

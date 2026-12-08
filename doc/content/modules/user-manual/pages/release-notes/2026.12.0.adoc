@@ -58,6 +58,9 @@ It writes SysML v2 models as normalized text, round-trip text that preserves syn
 Use `SysONTextSerializer` for SysON model elements in place of the deprecated `SysMLElementSerializer`.
 See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 ** Applications can now create local redefinitions along a selected feature path before configuring its usages.
+** Downstream applications can customize the warnings shown when a parameter is cleared or a deletion is cancelled because of a redefinition cycle.
+Provide a message catalog with your application's terminology, or a Java message provider for more specific wording.
+See xref:developer-guide:extend.adoc#customize-deletion-messages[Customize deletion messages] and https://github.com/eclipse-syson/syson/issues/2751[issue #2751].
 
 * In the experimental textual editor:
 

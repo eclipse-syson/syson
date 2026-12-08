@@ -13,6 +13,7 @@
 package org.eclipse.syson.application.services;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,7 +47,10 @@ import org.eclipse.sirius.web.domain.boundedcontexts.semanticdata.SemanticData;
 import org.eclipse.sirius.web.library.domain.Library;
 import org.eclipse.sirius.web.library.domain.LibraryId;
 import org.eclipse.sirius.web.library.domain.services.api.ILibrarySearchService;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.api.ISysONResourceService;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.Namespace;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -192,7 +196,7 @@ public class SysMLv2EditServiceTests {
                         new IRepresentationDescriptionSearchService.NoOp(),
                         new IRepresentationMetadataPersistenceService.NoOp(),
                         new IRepresentationPersistenceService.NoOp(),
-                        new IFeedbackMessageService.NoOp()));
+                        this.createDeleteService(new IFeedbackMessageService.NoOp())));
         this.editingContext = createEditingContext(createSysMLResource(this.documentIdForSysMLResource), createNonSysMLResource(this.documentIdForNonSysMLResource));
     }
 
@@ -297,4 +301,11 @@ public class SysMLv2EditServiceTests {
                 "http://www.eclipse.org/sirius-web/domain", "other");
         Assertions.assertThat(methodCreateRootObjectWasCalled.get()).isTrue();
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }

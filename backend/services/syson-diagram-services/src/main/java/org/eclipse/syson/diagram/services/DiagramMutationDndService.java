@@ -95,9 +95,30 @@ public class DiagramMutationDndService {
 
     private final UtilService utilService;
 
+    /**
+     * Creates the diagram mutation dnd service.
+     *
+     * @param siriusWebCoreServices
+     *            the non-null sirius web core services
+     * @param viewRepresentationDescriptionSearchService
+     *            the non-null view representation description search service
+     * @param diagramMutationMoveService
+     *            the non-null diagram mutation move service
+     * @param diagramMutationElementService
+     *            the non-null diagram mutation element service
+     * @param diagramMutationExposeService
+     *            the non-null diagram mutation expose service
+     * @param modelQueryElementService
+     *            the non-null model query element service
+     * @param diagramQueryElementService
+     *            the non-null diagram query element service
+     * @param deleteService
+     *            the non-null delete service
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public DiagramMutationDndService(SiriusWebCoreServices siriusWebCoreServices, IViewRepresentationDescriptionSearchService viewRepresentationDescriptionSearchService,
             DiagramMutationMoveService diagramMutationMoveService, DiagramMutationElementService diagramMutationElementService, DiagramMutationExposeService diagramMutationExposeService,
-            ModelQueryElementService modelQueryElementService, DiagramQueryElementService diagramQueryElementService) {
+            ModelQueryElementService modelQueryElementService, DiagramQueryElementService diagramQueryElementService, DeleteService deleteService) {
         this.siriusWebCoreServices = Objects.requireNonNull(siriusWebCoreServices);
         this.viewRepresentationDescriptionSearchService = Objects.requireNonNull(viewRepresentationDescriptionSearchService);
         this.diagramMutationMoveService = Objects.requireNonNull(diagramMutationMoveService);
@@ -105,7 +126,7 @@ public class DiagramMutationDndService {
         this.diagramMutationExposeService = Objects.requireNonNull(diagramMutationExposeService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
         this.modelQueryElementService = Objects.requireNonNull(modelQueryElementService);
-        this.deleteService = new DeleteService(this.siriusWebCoreServices.feedbackMessageService());
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
     }
 

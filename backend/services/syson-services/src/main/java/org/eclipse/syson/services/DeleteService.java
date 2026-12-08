@@ -24,18 +24,23 @@ import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.emf.ResourceMetadataAdapter;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.syson.services.api.IDeletionMessageService;
 import org.eclipse.syson.services.helpers.DeletionPlan;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.SysmlPackage;
+import org.springframework.stereotype.Service;
 
 /**
  * Deletion-related Java services used by SysON representations.
  *
  * @author arichard
  */
+@Service
 public class DeleteService {
+
+    private final IDeletionMessageService messageService;
 
     private final IFeedbackMessageService feedbackMessageService;
 
@@ -44,8 +49,11 @@ public class DeleteService {
      *
      * @param feedbackMessageService
      *            the non-null service receiving messages
+     * @param messageService
+     *            the non-null provider of customizable deletion messages
      */
-    public DeleteService(IFeedbackMessageService feedbackMessageService) {
+    public DeleteService(IFeedbackMessageService feedbackMessageService, IDeletionMessageService messageService) {
+        this.messageService = Objects.requireNonNull(messageService);
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
     }
 
@@ -60,11 +68,10 @@ public class DeleteService {
      * @return the requested element, unchanged when deletion is cancelled
      */
     public EObject deleteFromModel(Element element) {
-        List<Feature> cycle = new DeletionPlan(element, this.feedbackMessageService).execute();
+        List<Feature> cycle = new DeletionPlan(element, this.feedbackMessageService, this.messageService).execute();
         if (!cycle.isEmpty()) {
             String cyclePath = cycle.stream().map(this::getElementLocation).collect(Collectors.joining(" -> "));
-            String message = "Deletion of '%s' was cancelled because a redefinition cycle includes an element outside the deletion scope (redefining -> redefined): %s. No model elements were deleted."
-                    .formatted(this.getElementLocation(element), cyclePath);
+            String message = this.messageService.getDeletionCancelledByRedefinitionCycleMessage(this.getElementLocation(element), cyclePath);
             this.feedbackMessageService.addFeedbackMessage(new Message(message, MessageLevel.WARNING));
         }
         return element;

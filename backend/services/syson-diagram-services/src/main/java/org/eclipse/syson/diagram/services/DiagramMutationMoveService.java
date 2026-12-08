@@ -57,14 +57,30 @@ public class DiagramMutationMoveService {
 
     private final DeleteService deleteService;
 
+    /**
+     * Creates the diagram mutation move service.
+     *
+     * @param feedbackMessageService
+     *            the non-null feedback message service
+     * @param labelService
+     *            the non-null label service
+     * @param moveService
+     *            the non-null move service
+     * @param diagramMutationElementService
+     *            the non-null diagram mutation element service
+     * @param diagramQueryElementService
+     *            the non-null diagram query element service
+     * @param deleteService
+     *            the non-null delete service
+     */
     public DiagramMutationMoveService(IFeedbackMessageService feedbackMessageService, ILabelService labelService, ISysMLMoveElementService moveService,
-            DiagramMutationExposeService diagramMutationElementService, DiagramQueryElementService diagramQueryElementService) {
+            DiagramMutationExposeService diagramMutationElementService, DiagramQueryElementService diagramQueryElementService, DeleteService deleteService) {
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.labelService = Objects.requireNonNull(labelService);
         this.moveService = Objects.requireNonNull(moveService);
         this.diagramMutationElementService = Objects.requireNonNull(diagramMutationElementService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
-        this.deleteService = new DeleteService(this.feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
     }
 
     public void moveElement(Element droppedElement, Node droppedNode, Element targetElement, Node targetNode, IEditingContext editingContext, DiagramContext diagramContext,

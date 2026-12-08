@@ -94,14 +94,28 @@ public class DiagramMutationExposeService {
 
     private final NodeDescriptionService nodeDescriptionService;
 
+    /**
+     * Creates the diagram mutation expose service.
+     *
+     * @param siriusWebCoreServices
+     *            the non-null sirius web core services
+     * @param diagramMutationElementService
+     *            the non-null diagram mutation element service
+     * @param diagramQueryElementService
+     *            the non-null diagram query element service
+     * @param diagramQueryExposeService
+     *            the non-null diagram query expose service
+     * @param deleteService
+     *            the non-null delete service
+     */
     public DiagramMutationExposeService(SiriusWebCoreServices siriusWebCoreServices, DiagramMutationElementService diagramMutationElementService, DiagramQueryElementService diagramQueryElementService,
-            DiagramQueryExposeService diagramQueryExposeService) {
+            DiagramQueryExposeService diagramQueryExposeService, DeleteService deleteService) {
         this.siriusWebCoreServices = Objects.requireNonNull(siriusWebCoreServices);
         this.diagramMutationElementService = Objects.requireNonNull(diagramMutationElementService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
         this.diagramQueryExposeService = Objects.requireNonNull(diagramQueryExposeService);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
-        this.deleteService = new DeleteService(this.siriusWebCoreServices.feedbackMessageService());
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
         this.nodeDescriptionService = new NodeDescriptionService(siriusWebCoreServices.objectSearchService(), Collections.singletonMap(DiagramQueryCache.VARIABLE_NAME, null));
     }
