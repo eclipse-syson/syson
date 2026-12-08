@@ -63,6 +63,24 @@ public final class StringTextOutput implements TextOutput {
         this.referenceSink = Objects.requireNonNull(referenceSink);
     }
 
+    /** Creates plain text with element ranges measured in UTF-16 code units. */
+    public static StringTextOutput withElementTrace(FormattingOptions formatting) {
+        return new StringTextOutput(formatting, new ElementTrace(), ReferenceSink.NONE);
+    }
+
+    /** Reports each non-empty element range starting at its first non-whitespace character. */
+    public void forEachElementRange(ElementRangeConsumer<Element> consumer) {
+        for (var range : this.trace.ranges()) {
+            int start = range.startOffset();
+            while (start < range.endOffset() && Character.isWhitespace(this.buffer.charAt(start))) {
+                start++;
+            }
+            if (start < range.endOffset()) {
+                consumer.accept(range.element(), start, range.endOffset());
+            }
+        }
+    }
+
     @Override
     public TextOutput beginElement(final Element element) {
         this.trace.begin(element, this.buffer.length());

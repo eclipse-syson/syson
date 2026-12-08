@@ -12,6 +12,11 @@
  *******************************************************************************/
 
 import { ApolloLink } from '@apollo/client';
+import {
+  OpenTextualEditorMenuItem,
+  OpenTextualEditorPaletteTool,
+  ShowInTextualEditor,
+} from '../../textual-view/OpenTextualEditorMenuItem';
 import { ExtensionRegistry, representationFactoryExtensionPoint } from '@eclipse-sirius/sirius-components-core';
 import {
   DIAGRAM_REPRESENTATION_KIND,
@@ -36,6 +41,8 @@ import {
 } from '@eclipse-sirius/sirius-components-omnibox';
 import {
   GQLTool,
+  PaletteToolContributionProps,
+  paletteToolExtensionPoint,
   PaletteToolOverriddenContributionProps,
   paletteToolOverrideExtensionPoint,
 } from '@eclipse-sirius/sirius-components-palette';
@@ -148,6 +155,10 @@ sysONExtensionRegistry.addComponent(navigationBarMenuIconExtensionPoint, {
 });
 
 const treeItemContextMenuOverrideContributions: TreeItemContextMenuOverrideContribution[] = [
+  {
+    canHandle: (entry) => entry.id === 'openTextualEditor',
+    component: OpenTextualEditorMenuItem,
+  },
   {
     canHandle: (entry: GQLTreeItemContextMenuEntry) => {
       return entry.id === 'newObjectsFromText';
@@ -287,6 +298,10 @@ sysONExtensionRegistry.putData(widgetContributionExtensionPoint, {
 
 const paletteToolOverriddenContributions: PaletteToolOverriddenContributionProps[] = [
   {
+    canHandle: (kind, tool) => kind === TREE_REPRESENTATION_KIND && tool.id === 'openTextualEditor',
+    component: OpenTextualEditorPaletteTool,
+  },
+  {
     canHandle: (representationDescriptionId: string, tool: GQLTool) => {
       return representationDescriptionId === TREE_REPRESENTATION_KIND && tool.id === 'newObjectsFromText';
     },
@@ -339,6 +354,18 @@ const paletteToolOverriddenContributions: PaletteToolOverriddenContributionProps
 sysONExtensionRegistry.putData<PaletteToolOverriddenContributionProps[]>(paletteToolOverrideExtensionPoint, {
   identifier: `syson_${paletteToolOverrideExtensionPoint.identifier}`,
   data: paletteToolOverriddenContributions,
+});
+
+sysONExtensionRegistry.putData<PaletteToolContributionProps[]>(paletteToolExtensionPoint, {
+  identifier: `syson_${paletteToolExtensionPoint.identifier}`,
+  data: [
+    {
+      id: 'showInTextualEditor',
+      sectionId: 'show_in',
+      canHandle: (kind) => kind === TREE_REPRESENTATION_KIND,
+      component: ShowInTextualEditor,
+    },
+  ],
 });
 
 export { sysONExtensionRegistry };

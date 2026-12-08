@@ -12,7 +12,6 @@
  *******************************************************************************/
 package org.eclipse.syson.application.views.explorer;
 
-import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,42 +61,35 @@ public class SysONViewsExplorerContentServiceDelegate implements IViewsExplorerC
 
     private List<RepresentationDescriptionType> groupByDescriptionType(IEditingContext editingContext, List<RepresentationMetadata> allMetadata,
             Map<String, IRepresentationDescription> allDescriptions) {
-        var metadataToViewDefinitionMap = allMetadata.stream()
-                .flatMap(metadata ->
-                        this.objectSearchService.getObject(editingContext, metadata.getTargetObjectId())
-                                .stream()
-                                .filter(ViewUsage.class::isInstance)
-                                .map(ViewUsage.class::cast)
-                                .map(ViewUsage::getViewDefinition)
-                                .map(viewDefinition -> new AbstractMap.SimpleEntry<>(metadata, viewDefinition))
-                )
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        Map.Entry::getValue,
-                        (existing, replacement) -> existing
-                ));
-
-        Map<ViewDefinition, List<RepresentationMetadata>> viewDefinitionToMetadataMap = allMetadata.stream()
-                .collect(Collectors.groupingBy(metadataToViewDefinitionMap::get));
-
-        return viewDefinitionToMetadataMap.entrySet().stream()
+        var groups = allMetadata.stream()
+                .collect(Collectors.groupingBy(metadata -> this.getDescriptionGroup(editingContext, metadata)));
+        return groups.entrySet().stream()
                 .map(entry -> {
-                    ViewDefinition viewDefinition = entry.getKey();
-                    String viewDefinitionName = viewDefinition.getDeclaredShortName();
-                    RepresentationMetadata firstMetadata = entry.getValue().get(0);
-                    String descriptionId = firstMetadata.getDescriptionId();
-                    IRepresentationDescription representationDescription = allDescriptions.get(descriptionId);
-
-                    return Optional.ofNullable(representationDescription)
-                            .map(rd -> {
-                                if (rd instanceof DiagramDescription) {
-                                    return new RepresentationDescriptionType(viewDefinitionName, rd, entry.getValue());
+                    var group = entry.getKey();
+                    return Optional.ofNullable(allDescriptions.get(group.descriptionId()))
+                            .map(description -> {
+                                String id = group.descriptionId();
+                                if (description instanceof DiagramDescription && group.viewDefinition() != null) {
+                                    id = Objects.requireNonNullElse(group.viewDefinition().getDeclaredShortName(), id);
                                 }
-                                return new RepresentationDescriptionType(descriptionId, rd, entry.getValue());
+                                return new RepresentationDescriptionType(id, description, entry.getValue());
                             });
                 })
                 .flatMap(Optional::stream)
                 .toList();
+    }
+
+    private DescriptionGroup getDescriptionGroup(IEditingContext editingContext, RepresentationMetadata metadata) {
+        var viewDefinition = this.objectSearchService.getObject(editingContext, metadata.getTargetObjectId())
+                .filter(ViewUsage.class::isInstance)
+                .map(ViewUsage.class::cast)
+                .map(ViewUsage::getViewDefinition)
+                .orElse(null);
+        return new DescriptionGroup(metadata.getDescriptionId(), viewDefinition);
+    }
+
+    /** The description shared by the representations and, for view usages, their SysML view definition. */
+    private record DescriptionGroup(String descriptionId, ViewDefinition viewDefinition) {
     }
 
     private List<RepresentationKind> groupByKind(List<RepresentationDescriptionType> descriptionTypes) {

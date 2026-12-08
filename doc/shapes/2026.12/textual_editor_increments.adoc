@@ -11,18 +11,20 @@ Deliver the first read-only action and every subsequent increment behind a singl
 The property is `org.eclipse.syson.experimental.textual.representation.enabled`, read at startup and disabled by default during the experiment.
 
 * [ ] Start with the property absent or `false`. The explorer hides both editor actions, and the server rejects direct requests to open, subscribe, validate or save through the textual editor.
-* [ ] Set the property to `true` and restart the same deployment. The delivered editor actions and server operations become available without rebuilding the frontend.
+* [x] Set the property to `true` and restart the same deployment. The delivered editor actions and server operations become available without rebuilding the frontend.
 * [ ] Once drafts are supported, disable and re-enable the feature between sessions. A local draft remains recoverable unless the user explicitly logged out or discarded it.
 
 == Read a document
 
-* [ ] From the document context menu in the explorer, open its full serialized text in a central read-only tab.
+* [x] From the explorer document menu (the ellipsis button), open its full serialized text in a central read-only tab.
+* [ ] Open the same menu by right-clicking the document. Sirius Web 2026.11.2 currently exposes it through the ellipsis button.
+* [x] Reveal a newly opened textual view in the explorer. Select the document row. After the caret moves, reveal the innermost serialized declaration containing it.
 * [ ] Repeat the action from another workbench view. The same tab becomes active and retains its reading position.
-* [ ] From B in the explorer, choose *Reveal in Textual Editor*. Open or activate the document tab and scroll to B, even when A and B have identical names in different namespaces. Verify tab activation and declaration lookup before extending the editor.
+* [x] From B in the explorer, choose *Show in* > *Textual Editor*. Open or activate the document tab and scroll to B, even when A and B have identical names in different namespaces. Verify tab activation and declaration lookup before extending the editor.
 * [ ] Switch to the diagram and back. The editor retains its scroll position, selection and cursor.
 * [ ] Display line numbers and SysML highlighting. Verify keyboard selection and copy, and a button to copy the entire text.
 * [ ] Show serialization diagnostics alongside partial, copyable text. Revealing a missing declaration shows the start and a diagnostic.
-* [ ] Change the document twice from another session. Indicate the pending refresh and update after one second without another change, keeping the element being read in view.
+* [x] Change the document twice from another session. Refresh as soon as a new document revision is detected, keeping the element being read in view.
 * [ ] Delete the element being read. Keep the document open and scroll to its parent.
 
 == Keep a draft
@@ -55,5 +57,5 @@ Use link:../../adrs/004_safely_reconciling_sysmlv2_textual_edits_with_concurrent
 
 * Before persisting drafts, choose ownership across browser windows and behavior when local storage is unavailable or access is revoked. A single writable window is a candidate. Verify crash recovery before choosing it.
 * Before exposing conflict recovery, decide whether to offer a read-only view of current model text with a return to the draft.
-* Decide whether a textual representation also appears in the explorer, how to label documents with identical names, and what to show when the document or the nearest parent disappears.
+* Decide how to label documents with identical names and what to show when the document or the nearest parent disappears.
 * Verify declaration lookup in incomplete drafts, serializer diagnostics, and how long a recoverable model revision can be retained. Distinguish comment movement from actual loss of comment content.
