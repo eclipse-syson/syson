@@ -20,6 +20,7 @@ import java.util.List;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EAnnotation;
 import org.eclipse.emf.ecore.EcoreFactory;
+import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.impl.EPackageRegistryImpl;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
@@ -672,8 +673,33 @@ public class DeleteServiceTest {
     }
 
     @Test
-    @DisplayName("GIVEN a directed behavior parameter, WHEN deleting it, THEN ordinary-feature patterns do not change parameter deletion")
-    void preserveExistingParameterDeletion() {
+    @DisplayName("GIVEN a deleted intermediate with an unresolved proxy target, WHEN deletion is planned, THEN the dependent survives and its dangling relationship is removed")
+    void cleanUnresolvedRedefinitionTargetWithoutRepair() {
+        // GIVEN this abstract SysML fixture:
+        // package model {
+        //     part b;
+        //     part c redefines b;
+        // }
+        // EMF adds b's redefinition with an unresolved proxy at missing.sysml#original.
+        Package model = this.addPackage(MODEL);
+        Feature b = this.addPart(model, B);
+        Feature c = this.addPart(model, C);
+        Feature proxy = SysmlFactory.eINSTANCE.createPartUsage();
+        ((InternalEObject) proxy).eSetProxyURI(URI.createURI("missing.sysml#original"));
+        this.redefine(b, proxy);
+        this.redefine(c, b);
+
+        // WHEN removing the intermediate feature b.
+        this.deleteService.deleteFromModel(b);
+
+        // THEN c is preserved and its relationship is cleaned without assigning the proxy as a new target.
+        assertThat(model.getOwnedMember()).containsExactly(c);
+        assertThat(c.getOwnedRedefinition()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("GIVEN a root parameter with an explicit redefining parameter, WHEN deleting the root, THEN its dependent is also deleted")
+    void cascadeFromRootParameter() {
         // GIVEN this KerML model:
         // behavior parent {
         //     in feature source;
@@ -705,12 +731,13 @@ public class DeleteServiceTest {
         child.getOwnedRelationship().add(specialization);
         this.redefine(local, source);
 
-        // WHEN deleting a parameter, whose specific preservation rules belong to the following lot.
+        // WHEN deleting the original parameter from parent.
         this.deleteService.deleteFromModel(source);
 
-        // THEN the existing cleanup leaves the local parameter in place.
-        assertThat(child.getOwnedFeature()).containsExactly(local);
-        assertThat(local.getOwnedRelationship()).isEmpty();
+        // THEN the dependent loses its slot together with its original parameter.
+        assertThat(parent.getOwnedFeature()).isEmpty();
+        assertThat(child.getOwnedFeature()).isEmpty();
+        assertThat(local.eResource()).isNull();
     }
 
     @Test
