@@ -64,7 +64,7 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 ** Choose *Open in Textual Editor* from a document's explorer context menu to open its SysML text. Choose *Show in > Textual Editor* from an element's context menu to jump to its declaration.
 ** The editor keeps a draft in the browser and validates it as you type. *Save* merges a valid draft into the current model, preserving compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
 ** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
-** Enable the editor by setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
+** The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
 
 == Bug fixes
 

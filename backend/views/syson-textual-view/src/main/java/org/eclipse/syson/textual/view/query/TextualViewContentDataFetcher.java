@@ -43,7 +43,7 @@ public class TextualViewContentDataFetcher implements IDataFetcherWithFieldCoord
 
     private final boolean enabled;
 
-    public TextualViewContentDataFetcher(IEditingContextDispatcher dispatcher, @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+    public TextualViewContentDataFetcher(IEditingContextDispatcher dispatcher, @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.dispatcher = Objects.requireNonNull(dispatcher);
         this.enabled = enabled;
     }

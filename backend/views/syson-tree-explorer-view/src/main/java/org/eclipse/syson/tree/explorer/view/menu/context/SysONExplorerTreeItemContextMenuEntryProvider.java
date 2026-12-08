@@ -67,6 +67,8 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
 
     public static final String NEW_OBJECTS_FROM_TEXT_MENU_ENTRY_LABEL = "New objects from text";
 
+    public static final String OPEN_TEXTUAL_EDITOR_MENU_ENTRY_CONTRIBUTION_ID = "openTextualEditor";
+
     public static final String CREATE_EXPRESSION_MENU_ENTRY_CONTRIBUTION_ID = "createExpression";
 
     public static final String CREATE_EXPRESSION_MENU_ENTRY_LABEL = "Create Expression";
@@ -105,7 +107,7 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
 
     public SysONExplorerTreeItemContextMenuEntryProvider(SysONExplorerSearchServiceParameters searchServices,
             SysONTreeViewDescriptionProvider sysONTreeViewDescriptionProvider, ISysONExplorerService sysonExplorerService, IReadOnlyObjectPredicate readOnlyObjectPredicate,
-            ISiriusWebApplicationMessageService messageService, @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean textualEditorEnabled) {
+            ISiriusWebApplicationMessageService messageService, @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean textualEditorEnabled) {
         this.objectSearchService = Objects.requireNonNull(searchServices.objectSearchService());
         this.librarySearchService = Objects.requireNonNull(searchServices.librarySearchService());
         this.semanticDataSearchService = Objects.requireNonNull(searchServices.semanticDataSearchService());
@@ -156,6 +158,13 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
         return new Palette("", List.of(), result);
     }
 
+    /**
+     * Returns the document actions, including the textual editor action when enabled for a SysML document.
+     *
+     * @param editingContext the editing context
+     * @param treeItem the item whose document actions are requested
+     * @return the available document actions
+     */
     private List<IPaletteEntry> getDocumentContextMenuEntries(IEMFEditingContext editingContext, TreeItem treeItem) {
         var optionalResource = this.objectSearchService.getObject(editingContext, treeItem.getId())
                 .filter(Resource.class::isInstance)
@@ -168,7 +177,7 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
                 entries.add(new SingleClickTreeItemTool(ExplorerTreeItemContextMenuEntryProvider.NEW_ROOT_OBJECT, this.messageService.treeToolNewObject(), List.of(), false, List.of()));
             }
             if (this.textualEditorEnabled && resource.getContents().stream().anyMatch(Element.class::isInstance)) {
-                entries.add(new SingleClickTreeItemTool("openTextualEditor", "Open in Textual Editor", List.of(), false, List.of()));
+                entries.add(new SingleClickTreeItemTool(OPEN_TEXTUAL_EDITOR_MENU_ENTRY_CONTRIBUTION_ID, "Open in Textual Editor", List.of(), false, List.of()));
             }
             entries.add(new SingleClickTreeItemTool(ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT, this.messageService.treeToolDownload(), List.of(), false, List.of()));
             return entries;

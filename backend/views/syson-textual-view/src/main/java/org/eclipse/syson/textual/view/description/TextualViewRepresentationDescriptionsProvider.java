@@ -31,7 +31,7 @@ public class TextualViewRepresentationDescriptionsProvider implements IRepresent
 
     private final boolean enabled;
 
-    public TextualViewRepresentationDescriptionsProvider(@Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+    public TextualViewRepresentationDescriptionsProvider(@Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.enabled = enabled;
     }
 

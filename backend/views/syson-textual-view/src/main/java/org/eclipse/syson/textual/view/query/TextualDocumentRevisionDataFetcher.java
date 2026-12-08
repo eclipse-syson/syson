@@ -32,7 +32,7 @@ public class TextualDocumentRevisionDataFetcher implements IDataFetcherWithField
 
     private final boolean enabled;
 
-    public TextualDocumentRevisionDataFetcher(TextualDocumentRevisionService revisionService, @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+    public TextualDocumentRevisionDataFetcher(TextualDocumentRevisionService revisionService, @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.revisionService = Objects.requireNonNull(revisionService);
         this.enabled = enabled;
     }

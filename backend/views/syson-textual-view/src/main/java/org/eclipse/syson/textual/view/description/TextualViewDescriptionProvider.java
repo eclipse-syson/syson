@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
  * @author gcoutable
  */
 @Service
-@ConditionalOnProperty(name = "org.eclipse.syson.experimental.textual.representation.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "org.eclipse.syson.textual.representation.enabled", havingValue = "true", matchIfMissing = true)
 public class TextualViewDescriptionProvider implements IEditingContextRepresentationDescriptionProvider {
 
     @Override

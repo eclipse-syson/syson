@@ -369,7 +369,12 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
                 GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID,
                 explorerRepresentationId,
                 sysmlModelTreeItemId.get())
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(4).contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
+                .hasPaletteEntriesIds(entries -> assertThat(entries).containsExactlyInAnyOrder(
+                        ExplorerTreeItemContextMenuEntryProvider.NEW_ROOT_OBJECT,
+                        SysONExplorerTreeItemContextMenuEntryProvider.OPEN_TEXTUAL_EDITOR_MENU_ENTRY_CONTRIBUTION_ID,
+                        ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT,
+                        ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL,
+                        ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
 
         Runnable librariesDirectoryContextMenu = () -> this.treeItemPaletteExecutor.execute(
                 GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID,
@@ -617,11 +622,13 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
                 ProjectWithLibraryDependencyContainingLibraryPackageTestProjectData.EDITING_CONTEXT,
                 treeId.get(),
                 userLibId.get())
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(5)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.REMOVE_LIBRARY)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.UPDATE_LIBRARY));
+                .hasPaletteEntriesIds(entries -> assertThat(entries).containsExactlyInAnyOrder(
+                        SysONExplorerTreeItemContextMenuEntryProvider.OPEN_TEXTUAL_EDITOR_MENU_ENTRY_CONTRIBUTION_ID,
+                        ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT,
+                        ExplorerTreeItemContextMenuEntryProvider.UPDATE_LIBRARY,
+                        ExplorerTreeItemContextMenuEntryProvider.REMOVE_LIBRARY,
+                        ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL,
+                        ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
 
 
         StepVerifier.create(flux)
@@ -674,11 +681,13 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
                 ProjectWithLibraryDependencyContainingCommentAndLibraryPackageTestProjectData.EDITING_CONTEXT,
                 treeId.get(),
                 userLibId.get())
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(5)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.REMOVE_LIBRARY)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.UPDATE_LIBRARY));
+                .hasPaletteEntriesIds(entries -> assertThat(entries).containsExactlyInAnyOrder(
+                        SysONExplorerTreeItemContextMenuEntryProvider.OPEN_TEXTUAL_EDITOR_MENU_ENTRY_CONTRIBUTION_ID,
+                        ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT,
+                        ExplorerTreeItemContextMenuEntryProvider.UPDATE_LIBRARY,
+                        ExplorerTreeItemContextMenuEntryProvider.REMOVE_LIBRARY,
+                        ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL,
+                        ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
 
         StepVerifier.create(flux)
                 .consumeNextWith(initialExplorerContentConsumer)
@@ -786,10 +795,12 @@ public class SysONExplorerTests extends AbstractIntegrationTests {
         });
 
         Runnable getDocumentContextMenuActions = () -> this.treeItemPaletteExecutor.execute(GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID, treeId.get(), GeneralViewEmptyTestProjectData.SemanticIds.MODEL_ID)
-                .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(4)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.NEW_ROOT_OBJECT)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT)
-                        .contains(ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL, ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
+                .hasPaletteEntriesIds(entries -> assertThat(entries).containsExactlyInAnyOrder(
+                        ExplorerTreeItemContextMenuEntryProvider.NEW_ROOT_OBJECT,
+                        SysONExplorerTreeItemContextMenuEntryProvider.OPEN_TEXTUAL_EDITOR_MENU_ENTRY_CONTRIBUTION_ID,
+                        ExplorerTreeItemContextMenuEntryProvider.DOWNLOAD_DOCUMENT,
+                        ExplorerTreeItemContextMenuEntryProvider.EXPAND_ALL,
+                        ExplorerTreeItemContextMenuEntryProvider.COLLAPSE_ALL));
 
         Runnable getRootNSContextMenuActions = () -> this.treeItemPaletteExecutor.execute(GeneralViewEmptyTestProjectData.EDITING_CONTEXT_ID, treeId.get(), GeneralViewEmptyTestProjectData.SemanticIds.ROOT_NS_ID)
                 .hasPaletteEntriesIds(entries -> assertThat(entries).hasSize(7)

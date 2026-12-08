@@ -45,7 +45,7 @@ public class MutationSaveTextualDraftDataFetcher implements IDataFetcherWithFiel
     private final boolean enabled;
 
     public MutationSaveTextualDraftDataFetcher(ObjectMapper objectMapper, IExceptionWrapper exceptionWrapper, IEditingContextDispatcher editingContextDispatcher,
-            @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+            @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.enabled = enabled;
         this.objectMapper = Objects.requireNonNull(objectMapper);
         this.exceptionWrapper = Objects.requireNonNull(exceptionWrapper);
