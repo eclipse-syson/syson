@@ -58,6 +58,11 @@ Use `SysONTextSerializer` for SysON model elements in place of the deprecated `S
 See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 ** Applications can now create local redefinitions along a selected feature path before configuring its usages.
 
+* In textual representation:
+
+** Create an experimental textual representation to open an empty Monaco editor.
+** The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`
+
 == Bug fixes
 
 * In SysML models:
