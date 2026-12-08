@@ -36,7 +36,7 @@
 		<sirius.emfjson.version>2.5.6-SNAPSHOT</sirius.emfjson.version>
 		<sirius.web.version>2026.11.3</sirius.web.version>
 		<syson.version>2026.11.3</syson.version>
-		<sysmlv2.pilot.implementation.obeo.version>0.64.0-SNAPSHOT</sysmlv2.pilot.implementation.obeo.version>
+		<sysmlv2.pilot.implementation.obeo.version>0.64.0</sysmlv2.pilot.implementation.obeo.version>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.basedir}/releng/backend/releng/syson-test-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
 
