@@ -87,8 +87,8 @@ SysON matches return parameters by their own positions, independently of input p
 ** Computing the featuring types of a _Feature_ now terminates even when its feature chain contains a cycle, preventing a stack overflow while inspecting an inconsistent model.
 ** Deleting an ordinary _Feature_ now keeps its redefinition chain coherent.
 Deleting the original feature also removes features that redefine it, directly or indirectly, including features declared in another package or document.
-Deleting an intermediate feature with one explicit target reconnects the remaining redefinitions to the surviving target while preserving their local configuration.
-Features with several explicit redefinition targets are removed without choosing a replacement target.
+Deleting an intermediate feature with one target reconnects the remaining explicit redefinitions to the surviving target while preserving their local configuration.
+Features with several distinct redefinition targets are removed without choosing a replacement target.
 Deleting a container applies these rules to its nested features; features inside the deleted container are still removed, while redefinitions outside it can be reconnected to a surviving target.
 Redefinition cycles outside the affected incoming dependencies remain unchanged.
 Cycles are removed normally when all their features belong to the complete deletion scope, including cascading deletions.
@@ -96,6 +96,10 @@ If an affected cycle includes a feature that would survive, SysON cancels the en
 The warning identifies the cycle's features by document and qualified name, including unnamed elements, so you can locate and correct the relationships.
 An existing redefinition cycle between surviving features is preserved when a relationship is reconnected.
 ** https://github.com/eclipse-syson/syson/issues/2744[#2744] Impact previews now show both the original and replacement targets when a relationship is reconnected, rather than suggesting that its target is simply removed.
+** When deleting a redefined parameter would shift a later redefined parameter, SysON keeps the selected parameter in its slot and clears its local configuration.
+This keeps later parameters matched with their original inherited parameters.
+Deleting the original parameter also removes its dependent overrides.
+When local configuration is cleared, a warning identifies the parameter by its qualified name and explains why its slot was preserved.
 
 * In diagrams:
 

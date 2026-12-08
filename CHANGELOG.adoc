@@ -48,8 +48,7 @@ The validator displays this string verbatim; include `location` in custom messag
 The supplied location combines the document label and the element containment path; `elementLabel` formats other elements referenced by the message.
 Return `Optional.empty()` to use the generic diagnostic, which retains the element location.
 For fixed messages, keep using the existing `ValidationRule` constructor, which preserves the standard diagnostic format.
-- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary
- root feature and redirects incoming explicit relationships through a deleted feature with one explicit target.
+- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary root feature and redirects incoming explicit relationships through a deleted feature with one target.
 Callers must account for deletions beyond the selected subtree and retargeted surviving relationships.
 Move and replacement code should continue deleting the emptied old membership rather than the moved feature.
 `DeleteService` now requires an `IFeedbackMessageService` constructor argument to report cancelled deletions.
@@ -57,6 +56,12 @@ Pass the same feedback service to the updated constructors of `DefaultSysMLMoveE
 Deletion is cancelled without model changes when a cycle in the affected incoming redefinition graph contains a feature outside the final deletion scope; callers must allow the selected element to remain and surface the feedback message.
 Cycles fully contained in the final scope, including features added by a cascade, do not prevent deletion.
 `DeletionPlan#execute()` now returns the detected cycle on cancellation, or an empty list after successful deletion.
+- https://github.com/eclipse-syson/syson/issues/2743[#2743] [services] Deleting a redefined parameter with a later local redefined parameter can clear its local configuration while keeping the selected object in the model.
+Callers must account for the selected parameter surviving the operation.
+`DeletionPlan` now also requires an `IFeedbackMessageService` constructor argument for parameter deletion warnings.
+Deletion accounts for explicit and implicit outgoing redefinition targets; callers must allow surviving explicit relationships to be retargeted through either kind of intermediate.
+After deletion, redirected explicit relationships, including parameter redefinitions, are removed when another stored relationship already supplies the target or when inference recovers all remaining redirected targets for the affected feature.
+Callers must not depend on these redundant relationships retaining their identity or remaining explicitly stored.
 
 === Dependency update
 
@@ -127,15 +132,14 @@ Document the differences from the published KerML 1.0 OCL, including OMG issue K
 Raise the JSON nesting limit from 255 to 500 and report an upload error if the model exceeds it.
 - https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] Preserve ordinary feature redefinition chains during semantic deletion.
 Cascade deletion of root features through their dependent redefinitions, including features declared directly in packages and links across documents.
-Redirect incoming explicit relationships through a deleted intermediate feature with one explicit target.
-Keep surviving features' local configuration and relationship identities.
+Redirect incoming explicit relationships through a deleted intermediate feature with one target.
+Keep surviving features' local configuration and preserve relationship identities when explicit retargeting is needed.
 Follow the chain to the first surviving target and leave cycles outside the affected incoming dependency graph unchanged.
 Use normal reference cleanup when no replacement target can be selected.
 Collect related objects and feature deletion candidates in one containment traversal, including subtrees removed through owner deletion or cascades.
 Compute the complete deletion scope before retargeting relationships; features inside that scope are always removed, while only relationships outside it may be redirected.
 Check affected redefinition dependencies after the deletion scope stabilizes, using iterative strongly connected component analysis instead of caching overlapping transitive closures.
 Cancel the complete deletion before modifying the model when a cyclic component contains a surviving feature, and report an actual closed path through that survivor using document labels and qualified containment names, including indexed anonymous elements.
-Parameter-specific deletion remains outside this change.
 - https://github.com/eclipse-syson/syson/issues/2706[#2706] [impact analysis] Prevent editing context adapters from accumulating after previews and resolve standard library namespaces from the restored resources.
 - https://github.com/eclipse-syson/syson/issues/2213[#2213] [export] Keep the type tested by a `@` metadata access expression in textual export when an older model, such as the _Batmobile_ example, stores it in an ordinary feature membership: the view filter of _Batmobile_ is no longer lost.
 The template now references `ScalarValues::String` through its stable identifier, so that the exported text imports again without diagnostics.
@@ -146,6 +150,10 @@ A segment named by a path from the feature before it, such as `nested::val` in `
 - https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature inherited through a feature chain by its simple name, such as `redefines massActual` under `verify vehicleSpecification.vehicleMassRequirement`: the export qualified it with the chain's own path, which does not resolve there.
 - https://github.com/eclipse-syson/syson/issues/2758[#2758] Dependency short declared name is not serialized
 - https://github.com/eclipse-syson/syson/issues/2744[#2744] [impact analysis] Report single-valued reference retargeting as a modification showing both the previous and replacement targets, instead of a deletion.
+- https://github.com/eclipse-syson/syson/issues/2743[#2743] [services] Preserve parameter positions and redefinitions during deletion.
+Apply parameter deletion rules to explicit, implicit and mixed redefinition chains.
+Clear local names, values and content of an intermediate override while retaining its parameter slot and redefinition links.
+Emit a warning with the local parameter's qualified name when its configuration is cleared to avoid shifting a later redefined parameter.
 
 === Improvements
 
@@ -197,12 +205,12 @@ Choose _Open in Textual Editor_ from a document's context menu, or _Show in > Te
 The editor validates the local draft as you type.
 _Save_ merges a valid draft into the current model and preserves compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
 If SysON cannot write the document as text, the editor explains the failure. If SysON cannot read the generated text back, the editor shows it read-only and marks the errors.
-The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`.
+Enable the editor by setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`.
 - https://github.com/eclipse-syson/syson/issues/2654[#2654] [services] Add `redefineFeatureChain` to materialize and reuse local SysML usages along a selected path.
 Support positional parameter redefinitions in feature chains, including multiple inheritance and separate return positions.
 - https://github.com/eclipse-syson/syson/issues/2683[#2683] [Explorer] Add Delete with semantic impact analysis from explorer view.
 - https://github.com/eclipse-syson/syson/issues/2682[#2682] [diagrams] Add `Delete with impact analysis` to review model changes before deleting a diagram node or edge.
-- https://github.com/eclipse-syson/syson/issues/2585[#2585] [representation] Add a new _Configurations Table View_ that displays configurable nested feature paths within a `Usage` or `Definition`, with columns for local and inherited values.
+- https://github.com/eclipse-syson/syson/issues/2585[#2585] [representation] Add a new _Configurations Table View_ that displays configurable nested feature paths within a `Usage` or `Definition`, with read-only columns for local and inherited values.
 Position is preserved after redefinition of a feature chain.
 Edit local values of simple types with the expression editor, and use drop-down lists to select enumeration values or variants.
 By default, the page size of the table is set to 20 rows.

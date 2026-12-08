@@ -13,6 +13,9 @@
 package org.eclipse.syson.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +23,7 @@ import java.util.List;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EAnnotation;
 import org.eclipse.emf.ecore.EcoreFactory;
+import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.impl.EPackageRegistryImpl;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
@@ -36,11 +40,13 @@ import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.Package;
 import org.eclipse.syson.sysml.Redefinition;
+import org.eclipse.syson.sysml.Relationship;
 import org.eclipse.syson.sysml.Specialization;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.impl.PartUsageImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -399,6 +405,86 @@ public class DeleteServiceTest {
     }
 
     @Test
+    @DisplayName("GIVEN a dependent already redefining the replacement target, WHEN deleting an intermediate feature, THEN its existing mapping survives without a duplicate")
+    void preserveExistingRedefinitionToReplacementTarget() {
+        // GIVEN this SysML model, where c already has a direct mapping to a as well as a mapping through b.
+        // package model {
+        //     part a;
+        //     part b redefines a;
+        //     part c redefines b, a;
+        // }
+        Package model = this.addPackage(MODEL);
+        Feature a = this.addPart(model, A);
+        Feature b = this.addPart(model, B);
+        Feature c = this.addPart(model, C);
+        this.redefine(b, a);
+        this.redefine(c, b);
+        Redefinition obsoleteLink = c.getOwnedRedefinition().getFirst();
+        this.redefine(c, a);
+        Redefinition retainedLink = c.getOwnedRedefinition().getLast();
+
+        // WHEN b is removed, redirecting its incoming link to a would duplicate c's existing mapping.
+        this.deleteService.deleteFromModel(b);
+
+        // THEN the existing c-to-a relationship keeps its identity and the obsolete c-to-b link is detached.
+        assertThat(model.getOwnedMember()).containsExactly(a, c);
+        assertThat(c.getOwnedRedefinition()).containsExactly(retainedLink);
+        assertThat(retainedLink.getRedefinedFeature()).isSameAs(a);
+        assertThat(obsoleteLink.eContainer()).isNull();
+        assertThat(this.feedbackMessageService.getFeedbackMessages()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("GIVEN a redirected link between nested memberships, WHEN inference fails during cleanup, THEN its identity, order and inverse references are restored")
+    void restoreRedirectedLinkWhenInferenceFails() {
+        // GIVEN this SysML model:
+        // package model {
+        //     part a;
+        //     part b redefines a;
+        //     part c redefines b {
+        //         part before;
+        //         part after;
+        //     }
+        // }
+        // The stored relationship order is before's membership, c-to-b, after's membership.
+        // A test implementation overrides inference to induce failure after temporary detachment;
+        // the real EMF containment and cross-reference notifications remain active.
+        Package model = this.addPackage(MODEL);
+        Feature a = this.addPart(model, A);
+        Feature b = this.addPart(model, B);
+        Runnable failInference = mock(Runnable.class);
+        Feature c = new PartUsageImpl() {
+            @Override
+            public org.eclipse.emf.common.util.EList<Specialization> getOwnedSpecialization() {
+                if (this.getOwnedRelationship().stream().noneMatch(Redefinition.class::isInstance)) {
+                    failInference.run();
+                }
+                return super.getOwnedSpecialization();
+            }
+        };
+        c.setDeclaredName(C);
+        this.addMember(model, c);
+        this.redefine(b, a);
+        this.addPart(c, "before");
+        this.redefine(c, b);
+        Redefinition link = c.getOwnedRedefinition().getFirst();
+        this.addPart(c, "after");
+        List<Relationship> originalOrder = List.copyOf(c.getOwnedRelationship());
+        ECrossReferenceAdapter adapter = ECrossReferenceAdapter.getCrossReferenceAdapter(a);
+        doThrow(new IllegalStateException("inference failed")).when(failInference).run();
+
+        // WHEN cleanup evaluates c without its redirected link, the induced inference error is propagated.
+        assertThatThrownBy(() -> this.deleteService.deleteFromModel(b)).isInstanceOf(IllegalStateException.class).hasMessage("inference failed");
+
+        // THEN the completed redirection remains, and cleanup restores the same link at its original index.
+        assertThat(b.eResource()).isNull();
+        assertThat(c.getOwnedRelationship()).containsExactlyElementsOf(originalOrder);
+        assertThat(link.eContainer()).isSameAs(c);
+        assertThat(link.getRedefinedFeature()).isSameAs(a);
+        assertThat(adapter.getInverseReferences(a)).anySatisfy(setting -> assertThat(setting.getEObject()).isSameAs(link));
+    }
+
+    @Test
     @DisplayName("GIVEN a converging redefinition graph, WHEN deleting its root, THEN every dependent is removed once")
     void cascadeThroughConvergingRedefinitions() {
         // GIVEN this SysML model:
@@ -672,8 +758,33 @@ public class DeleteServiceTest {
     }
 
     @Test
-    @DisplayName("GIVEN a directed behavior parameter, WHEN deleting it, THEN ordinary-feature patterns do not change parameter deletion")
-    void preserveExistingParameterDeletion() {
+    @DisplayName("GIVEN a deleted intermediate with an unresolved proxy target, WHEN deletion is planned, THEN the dependent survives and its dangling relationship is removed")
+    void cleanUnresolvedRedefinitionTargetWithoutRepair() {
+        // GIVEN this abstract SysML fixture:
+        // package model {
+        //     part b;
+        //     part c redefines b;
+        // }
+        // EMF adds b's redefinition with an unresolved proxy at missing.sysml#original.
+        Package model = this.addPackage(MODEL);
+        Feature b = this.addPart(model, B);
+        Feature c = this.addPart(model, C);
+        Feature proxy = SysmlFactory.eINSTANCE.createPartUsage();
+        ((InternalEObject) proxy).eSetProxyURI(URI.createURI("missing.sysml#original"));
+        this.redefine(b, proxy);
+        this.redefine(c, b);
+
+        // WHEN removing the intermediate feature b.
+        this.deleteService.deleteFromModel(b);
+
+        // THEN c is preserved and its relationship is cleaned without assigning the proxy as a new target.
+        assertThat(model.getOwnedMember()).containsExactly(c);
+        assertThat(c.getOwnedRedefinition()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("GIVEN a root parameter with an explicit redefining parameter, WHEN deleting the root, THEN its dependent is also deleted")
+    void cascadeFromRootParameter() {
         // GIVEN this KerML model:
         // behavior parent {
         //     in feature source;
@@ -705,12 +816,13 @@ public class DeleteServiceTest {
         child.getOwnedRelationship().add(specialization);
         this.redefine(local, source);
 
-        // WHEN deleting a parameter, whose specific preservation rules belong to the following lot.
+        // WHEN deleting the original parameter from parent.
         this.deleteService.deleteFromModel(source);
 
-        // THEN the existing cleanup leaves the local parameter in place.
-        assertThat(child.getOwnedFeature()).containsExactly(local);
-        assertThat(local.getOwnedRelationship()).isEmpty();
+        // THEN the dependent loses its slot together with its original parameter.
+        assertThat(parent.getOwnedFeature()).isEmpty();
+        assertThat(child.getOwnedFeature()).isEmpty();
+        assertThat(local.eResource()).isNull();
     }
 
     @Test
