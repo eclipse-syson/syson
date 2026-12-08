@@ -16,17 +16,23 @@ import static org.eclipse.syson.sysml.util.TestUtils.assertContentEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.List;
 
 import org.eclipse.emf.common.util.BasicEList;
+import org.eclipse.emf.common.util.EList;
 import org.eclipse.syson.sysml.AttributeDefinition;
 import org.eclipse.syson.sysml.AttributeUsage;
+import org.eclipse.syson.sysml.Conjugation;
+import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureDirectionKind;
 import org.eclipse.syson.sysml.LibraryPackage;
 import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.Package;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.Specialization;
+import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.VisibilityKind;
 import org.eclipse.syson.sysml.util.ModelBuilder;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +44,65 @@ import org.junit.jupiter.api.Test;
  * @author Arthur Daussy
  */
 public class TypeImplTest {
+
+    @Test
+    public void directionStopsAtTheFirstSupertypeThatProvidesIt() {
+        var builder = new ModelBuilder();
+        var owner = builder.create(PartDefinition.class);
+        var feature = builder.createInWithName(AttributeUsage.class, owner, "value");
+        feature.setDirection(FeatureDirectionKind.IN);
+        var child = builder.create(PartDefinition.class);
+        builder.addSubclassification(child, builder.create(PartDefinition.class));
+        builder.addSubclassification(child, owner);
+        builder.addSubclassification(child, new PartDefinitionImpl() {
+            @Override
+            public FeatureDirectionKind directionOfExcluding(Feature inheritedFeature, EList<Type> excluded) {
+                return fail("The direction was already found in an earlier supertype");
+            }
+        });
+
+        assertEquals(FeatureDirectionKind.IN, owner.directionOf(feature));
+        assertEquals(FeatureDirectionKind.IN, child.directionOf(feature));
+    }
+
+    @Test
+    public void directionSkipsExcludedTypesAndTerminatesOnCycles() {
+        var builder = new ModelBuilder();
+        var owner = builder.create(PartDefinition.class);
+        var feature = builder.createInWithName(AttributeUsage.class, owner, "value");
+        feature.setDirection(FeatureDirectionKind.INOUT);
+        var child = builder.create(PartDefinition.class);
+        var other = builder.create(PartDefinition.class);
+        builder.addSubclassification(child, other);
+        builder.addSubclassification(other, child);
+        builder.addSubclassification(child, owner);
+
+        assertEquals(FeatureDirectionKind.INOUT, child.directionOf(feature));
+        EList<Type> excluded = new BasicEList<>(List.of(owner));
+        assertNull(child.directionOfExcluding(feature, excluded));
+        assertEquals(List.of(owner), excluded);
+    }
+
+    @Test
+    public void directionReversesInheritedDirectionsOnAConjugatedType() {
+        var builder = new ModelBuilder();
+        var original = builder.create(PartDefinition.class);
+        var input = builder.createInWithName(AttributeUsage.class, original, "input");
+        input.setDirection(FeatureDirectionKind.IN);
+        var output = builder.createInWithName(AttributeUsage.class, original, "output");
+        output.setDirection(FeatureDirectionKind.OUT);
+        var both = builder.createInWithName(AttributeUsage.class, original, "both");
+        both.setDirection(FeatureDirectionKind.INOUT);
+        var conjugated = builder.create(PartDefinition.class);
+        var conjugation = builder.create(Conjugation.class);
+        conjugation.setConjugatedType(conjugated);
+        conjugation.setOriginalType(original);
+        conjugated.getOwnedRelationship().add(conjugation);
+
+        assertEquals(FeatureDirectionKind.OUT, conjugated.directionOf(input));
+        assertEquals(FeatureDirectionKind.IN, conjugated.directionOf(output));
+        assertEquals(FeatureDirectionKind.INOUT, conjugated.directionOf(both));
+    }
 
     /**
      * Direct and transitive redefinitions inherit the original multiplicity without owning it.

@@ -114,10 +114,8 @@ public class MembershipComputer<T extends Element> {
         if (isRecursive) {
             List<Membership> recursiveMembers = new BasicEList<>();
             for (Membership m : visibleMemberships) {
-                if (m.getMemberElement() instanceof Namespace subNamespace) {
-                    if (!visibleMemberships.contains(subNamespace)) {
-                        recursiveMembers.addAll(this.visibleMemberships(subNamespace, isRecursive, includeAll, includeProtectedInherited));
-                    }
+                if (m.getMemberElement() instanceof Namespace subNamespace && !this.visited.contains(subNamespace)) {
+                    recursiveMembers.addAll(this.visibleMemberships(subNamespace, isRecursive, includeAll, includeProtectedInherited));
                 }
             }
             visibleMemberships.addAll(recursiveMembers);

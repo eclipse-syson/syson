@@ -18,7 +18,11 @@ import {
   PaletteToolContributionComponentProps,
   PaletteToolOverriddenContributionComponentProps,
 } from '@eclipse-sirius/sirius-components-palette';
-import { TreeItemContextMenuComponentProps, TreePaletteContext } from '@eclipse-sirius/sirius-components-trees';
+import {
+  TreeItemContextMenuComponentProps,
+  TreePaletteContext,
+  TreePaletteContextValue,
+} from '@eclipse-sirius/sirius-components-trees';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import MenuItem from '@mui/material/MenuItem';
 import { forwardRef, useCallback, useContext, useState } from 'react';
@@ -88,7 +92,7 @@ export const OpenTextualEditorMenuItem = forwardRef<
 
 export const OpenTextualEditorPaletteTool = forwardRef<HTMLLIElement, PaletteToolOverriddenContributionComponentProps>(
   ({ tool, searchedValue, onInvoked }, ref) => {
-    const { editingContextId, item, onClose } = useContext(TreePaletteContext);
+    const { editingContextId, item, onClose } = useContext<TreePaletteContextValue>(TreePaletteContext);
     if (!item || (searchedValue && !fuzzyMatch(tool.label, searchedValue).matches)) {
       return null;
     }
@@ -118,17 +122,26 @@ const getTextualEditorAvailability = gql`
   }
 `;
 
+interface TextualEditorAvailabilityData {
+  viewer: {
+    editingContext: { representationDescription: { id: string } | null } | null;
+  };
+}
+
 export const ShowInTextualEditor = ({ asLastToolUsed, searchedValue }: PaletteToolContributionComponentProps) => {
   const [section, setSection] = useState<HTMLElement | null>(null);
   const findShowInSection = useCallback((anchor: HTMLSpanElement | null) => {
     setSection(anchor?.parentElement?.querySelector('nav') ?? null);
   }, []);
-  const { editingContextId, item, onClose, treeId } = useContext(TreePaletteContext);
+  const { editingContextId, item, onClose, treeId } = useContext<TreePaletteContextValue>(TreePaletteContext);
   const applicable =
     !asLastToolUsed &&
     treeId.startsWith('explorer://') &&
     item?.kind.startsWith('siriusComponents://semantic?domain=sysml&');
-  const { data } = useQuery(getTextualEditorAvailability, { variables: { editingContextId }, skip: !applicable });
+  const { data } = useQuery<TextualEditorAvailabilityData>(getTextualEditorAvailability, {
+    variables: { editingContextId },
+    skip: !applicable,
+  });
   if (
     !applicable ||
     !item ||

@@ -13,9 +13,9 @@
 package org.eclipse.syson.sysml.metamodel.services.textual.utils;
 
 import static java.util.stream.Collectors.joining;
-import static java.util.stream.Collectors.toCollection;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -44,6 +45,7 @@ import org.eclipse.syson.sysml.VisibilityKind;
 import org.eclipse.syson.sysml.metamodel.helper.DeresolvingNamespaceProvider;
 import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
 import org.eclipse.syson.sysml.metamodel.helper.MembershipComputer;
+import org.eclipse.syson.sysml.metamodel.helper.NameConflictingFilter;
 import org.eclipse.syson.sysml.metamodel.helper.NameHelper;
 
 /**
@@ -55,6 +57,8 @@ import org.eclipse.syson.sysml.metamodel.helper.NameHelper;
  * @author Arthur Daussy
  */
 public class FileNameDeresolver implements INameDeresolver {
+
+    private final Supplier<NameConflictingFilter> nameConflictFilters = NameConflictingFilter.forStableModel();
 
     /**
      * Keep a cache of the visible memberships of a given namespace and the visibility
@@ -122,7 +126,7 @@ public class FileNameDeresolver implements INameDeresolver {
                     }
                 }
             }
-            qualifiedName = qualifiedNames.stream().sorted(Comparator.comparing(String::length)).findFirst().orElse(this.getQualifiedName(element));
+            qualifiedName = qualifiedNames.stream().min(Comparator.comparingInt(String::length)).orElseGet(() -> this.getQualifiedName(element));
         }
 
         return qualifiedName;
@@ -330,8 +334,7 @@ public class FileNameDeresolver implements INameDeresolver {
                 Optional<String> relativeQualifiedName = visibleMemberships.stream()
                         .map(membership -> this.buildRelativeQualifiedName(element, deresolvingNamespace, membership, sourceNamespace, pathElements))
                         .filter(name -> name != null && !name.isBlank())
-                        .sorted(Comparator.comparing(String::length))
-                        .findFirst();
+                        .min(Comparator.comparingInt(String::length));
 
                 if (relativeQualifiedName.isPresent()) {
                     qualifiedName = relativeQualifiedName.get();
@@ -362,12 +365,10 @@ public class FileNameDeresolver implements INameDeresolver {
         Namespace shadowingScope = null;
         if (sourceNamespace != namespace) {
             VisibleMemberships visible = this.getVisibleMembershipsIndex(namespace, this.isContainerOrIdentity(namespace, sourceNamespace));
-            for (Membership membership : visible.pathMemberships(pathElements)) {
-                for (String identifier : visible.names(membership)) {
-                    if (!identifier.isBlank() && !this.hasNoShadowingConflict(membership.getMemberElement(), identifier, sourceNamespace, namespace)) {
-                        shadowingScope = sourceNamespace;
-                    }
-                }
+            boolean shadowed = visible.pathMemberships(pathElements).stream().anyMatch(membership -> visible.names(membership).stream()
+                    .anyMatch(identifier -> !identifier.isBlank() && !this.hasNoShadowingConflict(membership.getMemberElement(), identifier, sourceNamespace, namespace)));
+            if (shadowed) {
+                shadowingScope = sourceNamespace;
             }
         }
         return new DeresolutionKey(element, namespace, privateScope, shadowingScope);
@@ -392,11 +393,12 @@ public class FileNameDeresolver implements INameDeresolver {
      */
     private VisibleMemberships getVisibleMembershipsIndex(Namespace deresolvingNamespace, boolean includePrivate) {
         return this.visibleMembershipsCache.computeIfAbsent(Pair.of(deresolvingNamespace, includePrivate), key -> {
-            EList<Membership> visible = new MembershipComputer<>(deresolvingNamespace, new UniqueEList<>()).visibleMemberships(false, includePrivate, true);
+            EList<Membership> visible = new MembershipComputer<>(deresolvingNamespace, new UniqueEList<>(), this.nameConflictFilters)
+                    .visibleMemberships(false, includePrivate, true);
             return new VisibleMemberships(visible.stream()
                     .filter(m -> m.getMemberElement() != null)
                     .filter(m -> includePrivate || m.getVisibility() != VisibilityKind.PRIVATE)
-                    .collect(toCollection(UniqueEList<Membership>::new)));
+                    .distinct().toList());
         });
     }
 
@@ -468,12 +470,13 @@ public class FileNameDeresolver implements INameDeresolver {
      * @return {@code true} if the identifier directly denotes the target element in the given namespace
      */
     private boolean isDirectlyVisibleIdentifier(Element targetElement, Namespace contextNamespace, Namespace sourceNamespace, String identifier) {
-        Optional<Membership> directlyVisibleMembership = this.getVisibleMembershipsIndex(contextNamespace, true).firstNamed(identifier)
-                .filter(membership -> membership.getMemberElement() == targetElement);
-        if (directlyVisibleMembership.isEmpty()) {
+        var index = this.getVisibleMembershipsIndex(contextNamespace, true);
+        if (!index.memberElements.contains(targetElement)) {
             return false;
         }
-        return this.hasNoShadowingConflict(targetElement, identifier, sourceNamespace, contextNamespace);
+        Optional<Membership> directlyVisibleMembership = index.firstNamed(identifier)
+                .filter(membership -> membership.getMemberElement() == targetElement);
+        return directlyVisibleMembership.isPresent() && this.hasNoShadowingConflict(targetElement, identifier, sourceNamespace, contextNamespace);
     }
 
     /**
@@ -491,6 +494,10 @@ public class FileNameDeresolver implements INameDeresolver {
      * @return {@code true} if no intermediate scope introduces a conflicting visible membership
      */
     private boolean hasNoShadowingConflict(Element targetElement, String identifier, Namespace sourceNamespace, Namespace contextNamespace) {
+        // The caller has already checked the first binding in the candidate's scope.
+        if (sourceNamespace == contextNamespace) {
+            return true;
+        }
         ShadowingKey key = new ShadowingKey(targetElement, identifier, sourceNamespace, contextNamespace);
         return this.shadowingCache.computeIfAbsent(key,
                 ignored -> this.computeHasNoShadowingConflict(targetElement, identifier, sourceNamespace, contextNamespace));
@@ -634,7 +641,10 @@ public class FileNameDeresolver implements INameDeresolver {
      */
     private static final class VisibleMemberships {
 
-        private final EList<Membership> memberships;
+        private final List<Membership> memberships;
+
+        /** Rejects impossible direct bindings before deriving names for the scope. */
+        private final Set<Element> memberElements = Collections.newSetFromMap(new IdentityHashMap<>());
 
         /** The first scanned membership for each of its short name and name. */
         private final Map<String, Membership> firstByName = new HashMap<>();
@@ -647,8 +657,9 @@ public class FileNameDeresolver implements INameDeresolver {
         private int scannedCount;
 
         /** Starts an index in the same resolution order as the visible memberships. */
-        private VisibleMemberships(EList<Membership> memberships) {
+        private VisibleMemberships(List<Membership> memberships) {
             this.memberships = memberships;
+            memberships.forEach(membership -> this.memberElements.add(membership.getMemberElement()));
         }
 
         /**

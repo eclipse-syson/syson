@@ -17,11 +17,25 @@ export interface TextualElementRange {
   end: number;
 }
 
+export interface TextualDraft {
+  baseText: string;
+  snapshotId?: string | null;
+  saveId?: string;
+  revision: string | null;
+  text: string;
+}
+
 export interface TextualViewEditorProps {
-  dirty: boolean;
-  onDirtyChange: (dirty: boolean) => void;
+  draft: TextualDraft | null;
+  diagnostics?: string[];
+  snapshotId: string | null;
+  onDraftChange: (draft: TextualDraft | null) => void;
+  onReady: () => void;
+  readOnly: boolean;
+  revision: string | null;
   elementRanges: TextualElementRange[];
   documentId: string;
   text: string;
-  reveal: { offset: number } | null;
+  reveal: { text: string; elementId: string | null } | null;
+  onRevealMissing: (missing: boolean) => void;
 }

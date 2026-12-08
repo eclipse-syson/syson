@@ -181,6 +181,7 @@ jobs:
         env:
           IMAGE_TAG: eclipsesyson/syson:${{ steps.meta.outputs.version }}
           GITHUB_TOKEN: ${{ github.token }}
+          SYSON_TEXTUAL_EDITOR_ENABLED: 'true'
 
       - name: Store Playwright report
         if: always()

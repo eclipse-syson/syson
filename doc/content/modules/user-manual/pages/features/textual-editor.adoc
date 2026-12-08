@@ -1,0 +1,191 @@
+= Textual editor
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+[IMPORTANT]
+====
+The textual editor is disabled by default.
+An administrator enables it by starting {product} with the following property:
+
+----
+--org.eclipse.syson.experimental.textual.representation.enabled=true
+----
+
+Users must reach {product} over HTTPS, or on `localhost`: elsewhere, browsers do not give the textual editor what it needs to keep drafts, and the text stays read-only.
+====
+
+The textual editor shows a model of the project in the {sysmlv2} textual notation, and lets you change the model by editing this text.
+It shows the same elements as the diagrams and the {details} view: a change made in one of them appears in the others.
+
+image::textual-editor-overview.png[Textual editor]
+
+* *Tab* (1): Each model opens in its own tab, named after the model.
+* *Status bar* (2): Tells whether the text holds your edits, the result of their check, and offers `Save` and `Discard draft`.
+* *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
+
+The xref:hands-on/how-tos/textual-editor.adoc[textual editor how-tos] explain how to:
+
+* xref:hands-on/how-tos/textual-editor.adoc#open-model[Open a model in the textual editor].
+* xref:hands-on/how-tos/textual-editor.adoc#show-element[Show an element in the textual editor].
+* xref:hands-on/how-tos/textual-editor.adoc#select-element[Select the element under the caret].
+* xref:hands-on/how-tos/textual-editor.adoc#edit-text[Edit the text] and xref:hands-on/how-tos/textual-editor.adoc#fix-problems[fix the problems of a draft].
+* xref:hands-on/how-tos/textual-editor.adoc#save-draft[Save a draft], xref:hands-on/how-tos/textual-editor.adoc#undo-save[undo a save] or xref:hands-on/how-tos/textual-editor.adoc#discard-draft[discard a draft].
+* xref:hands-on/how-tos/textual-editor.adoc#resolve-conflict[Resolve a conflict].
+
+[#how-it-works]
+== How the textual editor works
+
+Four ideas explain everything the textual editor does, including what it refuses to do.
+
+The text is written from the model::
+The model is the reference, not the text.
+{product} writes the text of the model each time it shows it.
+The layout of the text is {product}'s own, and the information the text cannot show, such as the layout of diagrams, stays in the model.
+
+Your edits are a draft kept in your browser::
+Nothing changes in the model while you type.
+Your browser stores the edited text, the _draft_, so that it survives a page reload.
+Other users do not see it, and you do not find it in another browser or on another computer.
+
+The server checks the draft::
+One second after you stop typing, {product} reads the draft: its syntax, the names it uses, which must exist in the project or in its libraries, and its consistency with the current model.
+Checking a draft changes nothing in the model.
+
+Saving merges your changes into the current model::
+Saving does not replace the model with your text.
+{product} compares your draft with the text it started from, finds what you changed, and applies only these changes to the model as it is now.
+The changes that other users, or you in another view, made in the meantime are kept.
+When you and someone else changed the same element, {product} cannot choose between both changes: it refuses the save, and this is a <<conflicts,conflict>>.
+
+== Status bar
+
+The status bar, at the top of the textual editor, tells you where you stand:
+
+* `Saved`: The text shows the model. You have not changed it.
+* `Local draft`: You changed the text. The model does not contain your changes yet.
+* `Read-only`: You cannot edit the text here. The status bar or a banner tells you <<read-only,why>>.
+
+While you edit, it also shows the check of your draft:
+
+* `Validation pending`: You are typing. The check starts one second after you stop.
+* `Validating draft…`: {product} checks the draft.
+* `Draft syntax and references are valid.`: The check found no problem. The `Save` button appears.
+* A red button: The check found problems. Click it to read them.
+* `Save queued`: You pressed `Ctrl+S` during a check. The save starts as soon as the check passes.
+* `Saving…`: {product} saves the draft. The text cannot be edited meanwhile.
+
+== Changes made while you edit
+
+Other users can change the model while you edit its text, and so can you, in a diagram or in the {details} view.
+The textual editor receives notifications when the project changes.
+
+* Without a draft, the editor refreshes the text when its document or a referenced document changes.
+* With a draft, {product} checks your draft again after a project change. Your edits stay in the editor.
+
+In the next example, a draft adds an attribute `maxSpeed` to `Vehicle` (3).
+Meanwhile, `Engine` is renamed `Motor` in the {details} view (1).
+The draft still shows `Engine` (2): it is the text you started from.
+
+image::textual-editor-model-changed.png[Model changed while a draft is edited]
+
+The save keeps both changes.
+You did not change `Engine` in your draft, so the new name `Motor` is kept (3), and your attribute `maxSpeed` is added (2).
+The type of `engine` follows the rename (1), because a reference designates an element, not its name.
+
+image::textual-editor-merged.png[Both changes kept after the save]
+
+[#conflicts]
+=== Conflicts
+
+{product} cannot merge two changes of the same element.
+
+In the next example, the draft renames the part `engine` to `motor` (2), while someone renames the same part `powerUnit` in the {details} view (1).
+Which name should the part get?
+{product} does not choose for you: the check reports a conflict, and the `Save` button does not appear.
+
+image::textual-editor-conflict.png[Conflict between the draft and the model]
+
+To get out of a conflict, make your draft agree with the model, or discard it and make your change again on the current text.
+See xref:hands-on/how-tos/textual-editor.adoc#resolve-conflict[Resolve a conflict].
+
+[#read-only]
+== Read-only text
+
+The text is read-only in the following cases.
+
+=== The model is open in another browser tab
+
+Only one tab of your browser can edit a given model.
+Otherwise, two drafts of the same model would replace each other in the storage of the browser.
+The other tabs show the text read-only.
+
+image::textual-editor-other-tab.png[Model edited in another tab]
+
+Close the textual editor of this model in the other tab, or the other tab itself: this tab becomes editable at once.
+
+=== The model belongs to a read-only library
+
+You can read the models of the standard libraries, and of the other libraries shown with `[read-only]` in the {explorer}, but you cannot edit them.
+
+image::textual-editor-library.png[Read-only library model]
+
+=== {product} cannot read back the text it wrote
+
+The *Advanced* tab of the {details} view lets you set combinations of properties that the {sysmlv2} textual notation cannot express.
+For example, a part that is both abstract (1) and an end feature (2) is written `abstract end part`, which is not valid {sysmlv2} (3).
+Since such a text could never be saved, the textual editor shows it read-only, explains why in a banner and underlines the errors.
+
+image::textual-editor-unreadable.png[SysON cannot read back the text it wrote]
+
+To edit the text again, undo the change in the {details} view, here by clearing *Is Abstract* or *Is End*.
+Please also link:{bug-url}[report the problem], with the combination of properties that caused it.
+
+=== {product} cannot write the text
+
+If {product} fails to write the text of a model, the textual editor shows the reason.
+When it showed a text of this model before, it keeps it below the reason, but this text may be out of date.
+Edit the model in the other views, and please link:{bug-url}[report the problem].
+
+=== The browser cannot store the draft
+
+When the browser does not let {product} store drafts, the status bar shows `Local draft storage is unavailable. The text is read-only.`
+This happens when {product} is reached over plain HTTP, on another host than `localhost`, or when the browser blocks site data.
+
+[#save-refused]
+== Why a save is not possible
+
+[cols="2,3,3"]
+|===
+|What you see |Why |What to do
+
+|No `Save` button, and `Validation pending` or `Validating draft…`
+|The check of the text you see has not ended yet.
+|Wait a moment, or press `Ctrl+S`: the save starts once the check passes.
+
+|A red button with a number of problems
+|The draft has syntax errors, uses names that do not exist, or conflicts with the current model.
+|xref:hands-on/how-tos/textual-editor.adoc#fix-problems[Fix the problems of the draft].
+
+|`Conflicting model change: …`
+|Someone changed the same element as you since your draft started.
+|xref:hands-on/how-tos/textual-editor.adoc#resolve-conflict[Resolve the conflict].
+
+|`The original model snapshot is unavailable. Copy your draft before discarding it.`
+|{product} keeps on the server the version of the model your draft started from, to find your changes.
+This version is lost when the server restarts, or when the users of the server opened many models since.
+|xref:hands-on/how-tos/textual-editor.adoc#recover-draft[Make your changes again on the current text].
+
+|`Some changes of the text cannot be applied to the model: …`
+|{product} could not tell which element of the model a deleted part of your draft stands for: saving would delete nothing.
+The message names the change.
+|Make this change in a diagram or in the {details} view instead, and please link:{bug-url}[report the problem], with the message.
+
+|`Save confirmation unavailable. Your draft is kept.` and `Confirm save`
+|The answer of the save did not come back, for example because of a network failure.
+{product} does not know yet whether the save was applied.
+|xref:hands-on/how-tos/textual-editor.adoc#confirm-save[Confirm the save].
+
+|`Read-only`
+|You cannot edit the text here.
+|See <<read-only>>.
+|===

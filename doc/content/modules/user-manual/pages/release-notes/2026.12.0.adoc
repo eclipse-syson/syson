@@ -3,6 +3,7 @@
 == Highlights
 
 * A new parser and serializer improve SysML v2 import and export, making it easier to bring models into SysON and share them as text.
+* The experimental textual editor lets you read and edit SysML v2 models directly in the workbench.
 * Creating elements in standard diagrams is faster, especially when inherited elements are visible.
 * The new _Configurations Table View_ lets you find configurable attributes and variations in a single table.
 
@@ -58,10 +59,12 @@ Use `SysONTextSerializer` for SysON model elements in place of the deprecated `S
 See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 ** Applications can now create local redefinitions along a selected feature path before configuring its usages.
 
-* In textual representation:
+* In the experimental textual editor:
 
-** Choose *Open in Textual Editor* from a document's explorer context menu to read its SysML text. Repeating the action opens the same representation.
-** The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`
+** Choose *Open in Textual Editor* from a document's explorer context menu to open its SysML text. Choose *Show in > Textual Editor* from an element's context menu to jump to its declaration.
+** The editor keeps a draft in the browser and validates it as you type. *Save* merges a valid draft into the current model, preserving compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
+** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
+** Enable the editor by setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
 
 == Bug fixes
 

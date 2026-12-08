@@ -40,6 +40,13 @@
           </snapshots>
         </repository>
         <repository>
+          <id>github-emf-compare</id>
+          <name>EMF Compare - Maven Packages</name>
+          <url>https://maven.pkg.github.com/eclipse-emf-compare/emf-compare</url>
+          <releases><enabled>false</enabled></releases>
+          <snapshots><enabled>true</enabled></snapshots>
+        </repository>
+        <repository>
           <id>github</id>
           <name>SysON - Maven Packages</name>
           <url>https://maven.pkg.github.com/eclipse-syson/syson</url>
@@ -61,6 +68,11 @@
     </server>
     <server>
       <id>github-sysmlv2-pilot-implementation-obeonetwork</id>
+      <username>${env.USERNAME}</username>
+      <password>${env.PASSWORD}</password>
+    </server>
+    <server>
+      <id>github-emf-compare</id>
       <username>${env.USERNAME}</username>
       <password>${env.PASSWORD}</password>
     </server>

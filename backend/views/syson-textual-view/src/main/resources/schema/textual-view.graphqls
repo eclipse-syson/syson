@@ -4,15 +4,36 @@ type TextualViewDescription implements RepresentationDescription {
 }
 
 extend type EditingContext {
+  textualDraftDiagnostics(documentId: ID!, text: String!, snapshotId: ID): [String!]
   textualDocumentRevision(documentId: ID!): String
   textualViewContent(representationId: ID!): TextualViewContent
 }
 
 type TextualViewContent {
   documentId: ID!
+  snapshotId: ID
   revision: String
+  project: TextualProjectRevision!
+  dependencyIds: [ID!]!
+  readOnly: Boolean!
   text: String!
   elementRanges: [TextualElementRange!]!
+  syntaxErrors: [String!]!
+}
+
+extend type Subscription {
+  textualProjectRevision(editingContextId: ID!): TextualProjectRevision
+}
+
+type TextualProjectRevision {
+  revision: String
+  documents: [TextualDocumentRevision!]!
+  libraries: [ID!]!
+}
+
+type TextualDocumentRevision {
+  documentId: ID!
+  revision: String!
 }
 
 type TextualElementRange {
@@ -20,3 +41,17 @@ type TextualElementRange {
   start: Int!
   end: Int!
 }
+
+extend type Mutation {
+  saveTextualDraft(input: SaveTextualDraftInput!): SaveTextualDraftPayload!
+}
+
+input SaveTextualDraftInput {
+  id: ID!
+  editingContextId: String!
+  documentId: ID!
+  snapshotId: ID!
+  text: String!
+}
+
+union SaveTextualDraftPayload = ErrorPayload | SuccessPayload
