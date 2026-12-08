@@ -183,7 +183,7 @@ Choose _Open in Textual Editor_ from a document's context menu, or _Show in > Te
 The editor validates the local draft as you type.
 _Save_ merges a valid draft into the current model and preserves compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
 If SysON cannot write the document as text, the editor explains the failure. If SysON cannot read the generated text back, the editor shows it read-only and marks the errors.
-Enable the editor by setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`.
+The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`.
 - https://github.com/eclipse-syson/syson/issues/2654[#2654] [services] Add `redefineFeatureChain` to materialize and reuse local SysML usages along a selected path.
 Support positional parameter redefinitions in feature chains, including multiple inheritance and separate return positions.
 - https://github.com/eclipse-syson/syson/issues/2683[#2683] [Explorer] Add Delete with semantic impact analysis from explorer view.

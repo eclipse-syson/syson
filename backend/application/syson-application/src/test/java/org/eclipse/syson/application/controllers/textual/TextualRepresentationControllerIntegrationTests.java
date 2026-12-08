@@ -80,7 +80,7 @@ import reactor.test.StepVerifier;
 @Transactional
 @SuppressWarnings("checkstyle:MultipleStringLiterals")
 @GivenSysONServer({ GeneralViewWithTopNodesTestProjectData.SCRIPT_PATH })
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = { "org.eclipse.syson.experimental.textual.representation.enabled=true" })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class TextualRepresentationControllerIntegrationTests extends AbstractIntegrationTests {
 
     private static final String DOCUMENT_ID = "9aaf2742-017e-43ad-b5f1-210e2305c63a";

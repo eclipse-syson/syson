@@ -4,11 +4,11 @@ include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
 [IMPORTANT]
 ====
-The textual editor is disabled by default.
-An administrator enables it by starting {product} with the following property:
+The textual editor is enabled by default.
+An administrator can disable it by starting {product} with the following option:
 
 ----
---org.eclipse.syson.experimental.textual.representation.enabled=true
+--org.eclipse.syson.textual.representation.enabled=false
 ----
 
 Users must reach {product} over HTTPS, or on `localhost`: elsewhere, browsers do not give the textual editor what it needs to keep drafts, and the text stays read-only.

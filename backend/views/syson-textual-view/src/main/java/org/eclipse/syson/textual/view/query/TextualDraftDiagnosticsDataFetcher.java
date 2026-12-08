@@ -36,7 +36,7 @@ public class TextualDraftDiagnosticsDataFetcher implements IDataFetcherWithField
 
     private final boolean enabled;
 
-    public TextualDraftDiagnosticsDataFetcher(IEditingContextDispatcher dispatcher, @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+    public TextualDraftDiagnosticsDataFetcher(IEditingContextDispatcher dispatcher, @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.dispatcher = Objects.requireNonNull(dispatcher);
         this.enabled = enabled;
     }

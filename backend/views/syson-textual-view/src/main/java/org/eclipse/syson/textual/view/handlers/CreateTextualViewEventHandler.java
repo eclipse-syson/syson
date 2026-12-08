@@ -64,7 +64,7 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
 
     public CreateTextualViewEventHandler(IObjectSearchService objectSearchService, IRepresentationMetadataPersistenceService metadataPersistenceService,
             IRepresentationMetadataSearchService metadataSearchService, IIdentityService identityService, ILabelService labelService,
-            @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+            @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.metadataPersistenceService = Objects.requireNonNull(metadataPersistenceService);
         this.metadataSearchService = Objects.requireNonNull(metadataSearchService);

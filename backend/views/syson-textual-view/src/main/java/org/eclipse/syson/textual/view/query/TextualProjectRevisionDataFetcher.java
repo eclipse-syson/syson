@@ -45,7 +45,7 @@ public class TextualProjectRevisionDataFetcher implements IDataFetcherWithFieldC
 
     public TextualProjectRevisionDataFetcher(TextualDocumentRevisionService revisions, IProjectEditingContextService projects,
             ILibraryEditingContextService libraries, ICapabilityEvaluator capabilities,
-            @Value("${org.eclipse.syson.experimental.textual.representation.enabled:false}") boolean enabled) {
+            @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.revisions = Objects.requireNonNull(revisions);
         this.projects = Objects.requireNonNull(projects);
         this.libraries = Objects.requireNonNull(libraries);
