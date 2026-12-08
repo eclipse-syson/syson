@@ -1,0 +1,121 @@
+/*******************************************************************************
+ * Copyright (c) 2026 Obeo.
+ * This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License v2.0
+ * which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Obeo - initial API and implementation
+ *******************************************************************************/
+package org.eclipse.syson.textual.view.query;
+
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.UUID;
+
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.sirius.components.collaborative.api.ChangeDescription;
+import org.eclipse.sirius.components.collaborative.api.IEditingContextEventHandler;
+import org.eclipse.sirius.components.core.api.ErrorPayload;
+import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.core.api.IIdentityService;
+import org.eclipse.sirius.components.core.api.IInput;
+import org.eclipse.sirius.components.core.api.IObjectSearchService;
+import org.eclipse.sirius.components.core.api.IPayload;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.metamodel.services.textual.SysONTextSerializer;
+import org.eclipse.syson.textual.view.description.TextualViewDescription;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.jdbc.core.mapping.AggregateReference;
+import org.springframework.stereotype.Service;
+
+import reactor.core.publisher.Sinks;
+
+/**
+ * Serializes all SysML roots of the resource containing the textual view target.
+ *
+ * @author cbrun
+ */
+@Service
+public class TextualViewContentEventHandler implements IEditingContextEventHandler {
+
+    private final Logger logger = LoggerFactory.getLogger(TextualViewContentEventHandler.class);
+
+    private final IRepresentationMetadataSearchService metadataSearchService;
+
+    private final IObjectSearchService objectSearchService;
+
+    private final IIdentityService identityService;
+
+    private final TextualDocumentRevisionService revisionService;
+
+    public TextualViewContentEventHandler(IRepresentationMetadataSearchService metadataSearchService, IObjectSearchService objectSearchService, IIdentityService identityService,
+            TextualDocumentRevisionService revisionService) {
+        this.revisionService = Objects.requireNonNull(revisionService);
+        this.identityService = Objects.requireNonNull(identityService);
+        this.metadataSearchService = Objects.requireNonNull(metadataSearchService);
+        this.objectSearchService = Objects.requireNonNull(objectSearchService);
+    }
+
+    @Override
+    public boolean canHandle(IEditingContext editingContext, IInput input) {
+        return input instanceof TextualViewContentInput;
+    }
+
+    @Override
+    @SuppressWarnings("checkstyle:IllegalCatch")
+    public void handle(Sinks.One<IPayload> payloadSink, Sinks.Many<ChangeDescription> changes, IEditingContext editingContext, IInput input) {
+        if (input instanceof TextualViewContentInput request) {
+            IPayload payload;
+            try {
+                payload = this.content(editingContext, request);
+            } catch (RuntimeException exception) {
+                // The editing context never answers an input whose handler fails, which would leave the view loading.
+                this.logger.warn("Unable to serialize the document of a textual view", exception);
+                payload = new ErrorPayload(input.id(), "The textual view document could not be serialized.");
+            }
+            payloadSink.tryEmitValue(payload);
+        }
+    }
+
+    /**
+     * Serializes the document shown by the textual view.
+     */
+    private IPayload content(IEditingContext editingContext, TextualViewContentInput request) {
+        var resource = this.metadataSearchService.findMetadataById(AggregateReference.to(UUID.fromString(editingContext.getId())), request.representationId())
+                .filter(metadata -> TextualViewDescription.ID.equals(metadata.getDescriptionId()))
+                .flatMap(metadata -> this.objectSearchService.getObject(editingContext, metadata.getTargetObjectId()))
+                .map(target -> {
+                    if (target instanceof Element element) {
+                        return element.eResource();
+                    }
+                    return target;
+                })
+                .filter(Resource.class::isInstance)
+                .map(Resource.class::cast);
+        if (resource.isEmpty()) {
+            return new ErrorPayload(request.id(), "The textual view document is unavailable.");
+        }
+        String documentId = this.identityService.getId(resource.get());
+        String revision = this.revisionService.getRevision(editingContext.getId(), documentId);
+        var serializer = new SysONTextSerializer();
+        var text = new StringBuilder();
+        var ranges = new ArrayList<TextualViewContentPayload.ElementRange>();
+        for (var root : resource.get().getContents()) {
+            if (root instanceof Element element) {
+                if (!text.isEmpty()) {
+                    text.append('\n');
+                }
+                int base = text.length();
+                text.append(serializer.serializeWithElementRanges(element, (source, start, end) ->
+                        ranges.add(new TextualViewContentPayload.ElementRange(this.identityService.getId(source), base + start, base + end))));
+            }
+        }
+        return new TextualViewContentPayload(request.id(), documentId, revision, text.toString(), ranges);
+    }
+}

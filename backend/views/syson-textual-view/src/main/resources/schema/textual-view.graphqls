@@ -2,3 +2,21 @@ type TextualViewDescription implements RepresentationDescription {
   id: ID!
   label: String!
 }
+
+extend type EditingContext {
+  textualDocumentRevision(documentId: ID!): String
+  textualViewContent(representationId: ID!): TextualViewContent
+}
+
+type TextualViewContent {
+  documentId: ID!
+  revision: String
+  text: String!
+  elementRanges: [TextualElementRange!]!
+}
+
+type TextualElementRange {
+  elementId: ID!
+  start: Int!
+  end: Int!
+}

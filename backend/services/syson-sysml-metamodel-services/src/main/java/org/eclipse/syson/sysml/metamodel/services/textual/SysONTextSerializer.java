@@ -40,6 +40,7 @@ import org.eclipse.syson.sysml.serializer.SerializationOptions;
 import org.eclipse.syson.sysml.serializer.SerializationRequest;
 import org.eclipse.syson.sysml.serializer.SysMLSerializer;
 import org.eclipse.syson.sysml.serializer.model.DanglingReferenceIndex;
+import org.eclipse.syson.sysml.serializer.output.ElementRangeConsumer;
 import org.eclipse.syson.sysml.serializer.output.FormattingOptions;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.util.NonResolvingReads;
@@ -73,16 +74,21 @@ public final class SysONTextSerializer {
 
     /** Serializes the current element without modifying it or its editing context. */
     public String serialize(Element element) {
-        return NonResolvingReads.compute(() -> this.render(element, ""));
+        return NonResolvingReads.compute(() -> this.render(element, "", null));
+    }
+
+    /** Reports declaration positions against the original SysON elements. */
+    public String serializeWithElementRanges(Element element, ElementRangeConsumer<Element> consumer) {
+        return NonResolvingReads.compute(() -> this.render(element, "", consumer));
     }
 
     /** Writes the payload and optional receiver of a transition trigger, without statement syntax. */
     public String acceptParameterPart(AcceptActionUsage action) {
-        return NonResolvingReads.compute(() -> this.render(action, ParserFragments.ACCEPT_PARAMETER_PART));
+        return NonResolvingReads.compute(() -> this.render(action, ParserFragments.ACCEPT_PARAMETER_PART, null));
     }
 
     /** Builds the request and drops only the renderer's final line separator. */
-    private String render(Element element, String entryPoint) {
+    private String render(Element element, String entryPoint, ElementRangeConsumer<Element> consumer) {
         if (element == null) {
             return "";
         }
@@ -127,7 +133,18 @@ public final class SysONTextSerializer {
                     }
                     return names.getDeresolvedName(original, context);
                 });
-        String text = new SysMLSerializer().serialize(request);
+        var serializer = new SysMLSerializer();
+        String text;
+        if (consumer == null) {
+            text = serializer.serialize(request);
+        } else {
+            text = serializer.serializeWithElementRanges(request, (copy, start, end) -> {
+                Element original = projection.originals.get(copy);
+                if (original != null) {
+                    consumer.accept(original, start, end);
+                }
+            });
+        }
         if (text.endsWith(formatting.lineSeparator())) {
             text = text.substring(0, text.length() - formatting.lineSeparator().length());
         }

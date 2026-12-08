@@ -77,7 +77,7 @@ public class SysONViewsExplorerLabelServiceDelegate implements IViewsExplorerLab
         } else if (self instanceof RepresentationDescriptionType descriptionType) {
             String name = descriptionType.description().getLabel();
             if (descriptionType.description() instanceof DiagramDescription) {
-                name = StandardDiagramsConstants.getValueFromShortName(descriptionType.id());
+                name = Objects.requireNonNullElse(StandardDiagramsConstants.getValueFromShortName(descriptionType.id()), name);
             }
             String size = String.valueOf(descriptionType.representationsMetadata().size());
             result = this.getColoredLabel(name, size);

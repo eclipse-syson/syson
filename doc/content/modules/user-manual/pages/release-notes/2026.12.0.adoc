@@ -60,7 +60,7 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 
 * In textual representation:
 
-** Create an experimental textual representation to open an empty Monaco editor.
+** Choose *Open in Textual Editor* from a document's explorer context menu to read its SysML text. Repeating the action opens the same representation.
 ** The textual representation can be tested setting `org.eclipse.syson.experimental.textual.representation.enabled` to `true`
 
 == Bug fixes
