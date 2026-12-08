@@ -358,6 +358,33 @@ public class SysMLParsingServiceTests {
         });
     }
 
+    @Test
+    @DisplayName("A draft with a recoverable syntax error is refused before resolving its references")
+    public void skipsLinkingForMalformedDrafts() {
+        var context = this.context();
+        String text = "part p : Missing;\n}";
+        var input = new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+
+        var draft = this.parsingService.parseDocumentDraft(context, input);
+        var imported = this.parse(context, null, text);
+
+        assertThat(draft.root()).isNull();
+        assertThat(draft.messages()).singleElement().satisfies(message -> assertThat(message.body()).startsWith("line 2:"));
+        assertThat(imported.root()).isNotNull();
+        assertThat(imported.messages()).anyMatch(message -> message.body().contains("Unable to resolve name 'Missing'"));
+    }
+
+    /**
+     * A producer of SysML text can check that the text reads back without paying for its linking.
+     */
+    @Test
+    @DisplayName("GIVEN a text, WHEN checking its syntax, THEN only its syntax errors are reported, at their location")
+    public void checksSyntaxWithoutLinking() {
+        assertThat(this.parsingService.checkSyntax("package P { part p : Missing; }")).isEmpty();
+        assertThat(this.parsingService.checkSyntax("package P {\n    private import ;\n}"))
+                .anySatisfy(message -> assertThat(message.body()).startsWith("line 2:"));
+    }
+
     /**
      * Concurrent workspaces must never resolve names against another project's copy.
      */
@@ -379,6 +406,35 @@ public class SysMLParsingServiceTests {
             }));
         }
         results.forEach(CompletableFuture::join);
+    }
+
+    /**
+     * A draft replaces its document: it is linked against the other documents of the project, which may still
+     * reference the document it replaces.
+     */
+    @DisplayName("GIVEN a document used by another document, WHEN parsing a draft of it against the other document alone, THEN the draft links against the other document")
+    @Test
+    public void parsesTheDraftOfADocumentUsedByAnotherDocument() {
+        ResourceSet context = this.context();
+        Resource definitions = context.getResources().getFirst();
+        var parsedDefinitions = this.parse(context, null, "package Definitions { part def Engine; }");
+        assertThat(parsedDefinitions.messages()).isEmpty();
+        definitions.getContents().set(0, parsedDefinitions.root());
+        Resource architecture = new XMIResourceImpl(URI.createURI("memory:/architecture.xmi"));
+        context.getResources().add(architecture);
+        var parsedArchitecture = this.parse(context, null, "package Architecture { private import Definitions::*; part engine : Engine; }");
+        assertThat(parsedArchitecture.messages()).isEmpty();
+        architecture.getContents().add(parsedArchitecture.root());
+        PartUsage engine = this.all(architecture.getContents().getFirst(), PartUsage.class).getFirst();
+        ResourceSet otherDocuments = new ResourceSetImpl();
+        otherDocuments.getResources().add(architecture);
+
+        var draft = this.parse(otherDocuments, null, "package Definitions { part def Engine; part def Car { part motor :> Architecture::engine; } }");
+
+        assertThat(draft.messages()).isEmpty();
+        assertThat(this.all(draft.root(), Subsetting.class)).singleElement().satisfies(subsetting -> assertThat(subsetting.getSubsettedFeature()).isSameAs(engine));
+        assertThat(this.all(architecture.getContents().getFirst(), FeatureTyping.class)).singleElement()
+                .satisfies(typing -> assertThat(typing.getType().eResource()).isSameAs(definitions));
     }
 
     /**

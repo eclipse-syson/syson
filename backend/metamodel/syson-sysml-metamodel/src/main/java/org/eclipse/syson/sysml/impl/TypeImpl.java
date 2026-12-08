@@ -649,35 +649,27 @@ public class TypeImpl extends NamespaceImpl implements Type {
      */
     @Override
     public FeatureDirectionKind directionOfExcluding(Feature feature, EList<Type> excluded) {
-        FeatureDirectionKind directionOfExcluding = null;
-        EList<Type> excludedSelf = new BasicEList<>();
-        excludedSelf.addAll(excluded);
-        excludedSelf.add(this);
-
         if (feature != null && Objects.equals(this, feature.getOwningType())) {
-            directionOfExcluding = feature.getDirection();
-        } else {
-            EList<Type> supertypes = this.supertypes(false);
-            supertypes.removeAll(excludedSelf);
-            var directions = supertypes.stream()
-                    .filter(Objects::nonNull)
-                    .map(s -> s.directionOfExcluding(feature, excludedSelf))
-                    .filter(Objects::nonNull)
-                    .toList();
-            if (!directions.isEmpty()) {
-                var direction = directions.get(0);
-                if (!this.isIsConjugated()) {
-                    directionOfExcluding = direction;
-                } else if (direction == FeatureDirectionKind.IN) {
-                    directionOfExcluding = FeatureDirectionKind.OUT;
-                } else if (direction == FeatureDirectionKind.OUT) {
-                    directionOfExcluding = FeatureDirectionKind.IN;
-                } else {
-                    directionOfExcluding = direction;
-                }
+            return feature.getDirection();
+        }
+
+        EList<Type> excludedSelf = new BasicEList<>(excluded);
+        excludedSelf.add(this);
+        var direction = this.supertypes(false).stream()
+                .filter(Objects::nonNull)
+                .filter(supertype -> !excludedSelf.contains(supertype))
+                .map(supertype -> supertype.directionOfExcluding(feature, excludedSelf))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        if (direction != null && this.isIsConjugated()) {
+            if (direction == FeatureDirectionKind.IN) {
+                direction = FeatureDirectionKind.OUT;
+            } else if (direction == FeatureDirectionKind.OUT) {
+                direction = FeatureDirectionKind.IN;
             }
         }
-        return directionOfExcluding;
+        return direction;
     }
 
     /**

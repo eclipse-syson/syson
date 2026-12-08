@@ -17,8 +17,9 @@ import org.eclipse.sirius.web.application.undo.services.api.IUndoRedoIgnoreInput
 import org.springframework.stereotype.Service;
 
 /**
- * Keeps the queries of the textual view out of the undo history: reading a document changes no model, while recording
- * the changes of the whole project for each of them, which the view sends often, costs time and memory.
+ * Keeps the queries of the textual editor out of the undo history: reading or checking a document changes no model,
+ * while recording the changes of the whole project for each of them, which the editor sends often, costs time and
+ * memory.
  *
  * @author cbrun
  */
@@ -27,6 +28,6 @@ public class TextualViewUndoRedoIgnoreInputPredicate implements IUndoRedoIgnoreI
 
     @Override
     public boolean test(IInput input) {
-        return input instanceof TextualViewContentInput;
+        return input instanceof TextualViewContentInput || input instanceof TextualDraftInput;
     }
 }

@@ -1,0 +1,3 @@
+# These fixtures check that CRLF line endings change nothing: store them as written.
+formatting/drafts/crlf.sysml -text
+stories/city-bike/alice-4.sysml -text

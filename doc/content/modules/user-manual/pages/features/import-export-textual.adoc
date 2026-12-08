@@ -96,3 +96,9 @@ The document must be suffixed by ".sysml" to be downloaded as a textual {sysmlv2
 The download contains normalized UTF-8 text generated from the current model. Edits to names and reference targets are reflected in the file.
 If an import reported an unresolved name, such as `MissingType` in `part pump : MissingType;`, the download can retain that spelling while the imported model is loaded on the server.
 After the project is reloaded from storage, export uses the references saved in the model.
+
+== Edit an existing model as text
+
+When the experimental textual editor is enabled, choose *Open in Textual Editor* from a document's context menu in the _Explorer_ view.
+Edit the {sysmlv2} text in the workbench, then choose *Save* to apply the validated draft to the project model.
+See xref:features/textual-editor.adoc[Textual editor] for how to enable it and work with drafts.

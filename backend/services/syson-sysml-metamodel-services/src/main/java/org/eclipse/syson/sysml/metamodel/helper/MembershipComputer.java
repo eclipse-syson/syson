@@ -17,6 +17,7 @@ import static java.util.stream.Collectors.toSet;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.BasicEList;
@@ -53,6 +54,8 @@ public class MembershipComputer<T extends Element> {
 
     private final T sourceElement;
 
+    private final Supplier<NameConflictingFilter> nameConflictFilters;
+
     /**
      * Creates a membership computation with its own set of visited namespaces.
      *
@@ -63,8 +66,13 @@ public class MembershipComputer<T extends Element> {
      *            its contents are copied and the supplied list is not modified
      */
     public MembershipComputer(T sourceElement, EList<? extends Namespace> excluded) {
+        this(sourceElement, excluded, NameConflictingFilter::new);
+    }
+
+    public MembershipComputer(T sourceElement, EList<? extends Namespace> excluded, Supplier<NameConflictingFilter> nameConflictFilters) {
         this.visited = excluded.stream().collect(toSet());
         this.sourceElement = sourceElement;
+        this.nameConflictFilters = nameConflictFilters;
     }
 
     public EList<Membership> visibleMemberships(boolean isRecursive, boolean includeAll, boolean includeProtectedInherited) {
@@ -97,7 +105,7 @@ public class MembershipComputer<T extends Element> {
                 .collect(toList());
         var ownedImports = self.getOwnedImport();
         if (!ownedImports.isEmpty()) {
-            NameConflictingFilter nameConflictingFilter = new NameConflictingFilter();
+            NameConflictingFilter nameConflictingFilter = this.nameConflictFilters.get();
             nameConflictingFilter.fillUsedNames(directMemberships);
             ownedImports.stream()
                     .filter(m -> includeAll || m.getVisibility() == VisibilityKind.PUBLIC)
@@ -119,10 +127,8 @@ public class MembershipComputer<T extends Element> {
         if (isRecursive) {
             List<Membership> recursiveMembers = new BasicEList<>();
             for (Membership m : visibleMemberships) {
-                if (m.getMemberElement() instanceof Namespace subNamespace) {
-                    if (!visibleMemberships.contains(subNamespace)) {
-                        recursiveMembers.addAll(this.visibleMemberships(subNamespace, isRecursive, includeAll, includeProtectedInherited));
-                    }
+                if (m.getMemberElement() instanceof Namespace subNamespace && !this.visited.contains(subNamespace)) {
+                    recursiveMembers.addAll(this.visibleMemberships(subNamespace, isRecursive, includeAll, includeProtectedInherited));
                 }
             }
             visibleMemberships.addAll(recursiveMembers);

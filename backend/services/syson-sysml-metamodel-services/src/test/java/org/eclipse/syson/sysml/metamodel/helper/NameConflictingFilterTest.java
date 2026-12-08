@@ -20,8 +20,10 @@ import static org.mockito.Mockito.when;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.SysmlFactory;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -126,5 +128,23 @@ public class NameConflictingFilterTest {
         when(member.getMemberElement()).thenReturn(SysmlFactory.eINSTANCE.createFeature());
         assertThat(filter.test(member)).isTrue();
         assertThat(filter.test(member)).isTrue();
+    }
+
+    @Test
+    public void sharesDerivedNamesAcrossIndependentScopes() {
+        var feature = mock(Feature.class);
+        when(feature.effectiveName()).thenReturn("name");
+        var member = mock(Membership.class);
+        when(member.getMemberElement()).thenReturn(feature);
+
+        var filters = NameConflictingFilter.forStableModel();
+        var firstScope = filters.get();
+        assertThat(firstScope.test(member)).isTrue();
+        assertThat(firstScope.test(member)).isFalse();
+        assertThat(filters.get().test(member)).isTrue();
+
+        verify(member).getMemberName();
+        verify(feature).effectiveName();
+        verify(feature).effectiveShortName();
     }
 }

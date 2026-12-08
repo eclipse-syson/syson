@@ -1,0 +1,31 @@
+package PowerTrain {
+    private import ScalarValues::*;
+
+    port def TorquePort {
+        out attribute torque : Real;
+    }
+
+    interface def Shaft {
+        end port drive : TorquePort;
+        end port driven : ~TorquePort;
+    }
+
+    part def Engine {
+        port output : TorquePort;
+    }
+
+    part def Gearbox {
+        port input : ~TorquePort;
+        port output : TorquePort;
+    }
+
+    part def Wheel {
+        port input : ~TorquePort;
+    }
+
+    part powerTrain {
+        part engine : Engine;
+        part gearbox : Gearbox;
+        interface engineToGearbox : Shaft connect engine.output to gearbox.input;
+    }
+}

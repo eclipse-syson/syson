@@ -1,5 +1,5 @@
 /*******************************************************************************
-* Copyright (c) 2023, 2024 Obeo.
+ * Copyright (c) 2023, 2026 Obeo.
 * This program and the accompanying materials
 * are made available under the terms of the Eclipse Public License v2.0
 * which accompanies this distribution, and is available at
@@ -79,7 +79,7 @@ public class ReferenceUsageImpl extends UsageImpl implements ReferenceUsage {
     public Feature namingFeature() {
         Type type = this.getOwningType();
 
-        if (type instanceof TransitionUsage transitionUsage && transitionUsage.getParameter().size() >= 2 && transitionUsage.inputParameter(2) == this) {
+        if (type instanceof TransitionUsage transitionUsage && transitionUsage.inputParameter(2) == this) {
             return transitionUsage.triggerPayloadParameter();
         }
         return super.namingFeature();

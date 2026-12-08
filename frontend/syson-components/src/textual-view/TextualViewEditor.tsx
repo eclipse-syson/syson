@@ -13,63 +13,288 @@
 
 /// <reference types="vite/client" />
 
-import { RepresentationLoadingIndicator, useSelection } from '@eclipse-sirius/sirius-components-core';
+import { useSelection } from '@eclipse-sirius/sirius-components-core';
 import Editor, { loader } from '@monaco-editor/react';
 import 'monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css';
 import 'monaco-editor/esm/vs/editor/contrib/find/browser/findController.js';
+import { DefaultLinesDiffComputer } from 'monaco-editor/esm/vs/editor/common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.js';
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker&inline';
 import { JSX, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { registerSysMLLanguage, SYSML_LANGUAGE_ID } from './registerSysMLLanguage';
-import { TextualElementRange, TextualViewEditorProps } from './TextualViewEditor.types';
+import { TextualDraft, TextualElementRange, TextualViewEditorProps } from './TextualViewEditor.types';
 
 globalThis.MonacoEnvironment ??= { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
-const declarationAt = (model: monaco.editor.ITextModel, position: monaco.IPosition, ranges: TextualElementRange[]) => {
+interface LineChange {
+  original: { startLineNumber: number; endLineNumberExclusive: number };
+  modified: { startLineNumber: number; endLineNumberExclusive: number };
+}
+
+// A restored draft has no edit history. Map unchanged lines once, then let Monaco track further edits.
+function unchangedLines(original: string[], modified: string[]): Map<number, number> {
+  const { changes }: { changes: LineChange[] } = new DefaultLinesDiffComputer().computeDiff(original, modified, {
+    ignoreTrimWhitespace: false,
+    maxComputationTimeMs: 100,
+    computeMoves: false,
+  });
+  const result = new Map<number, number>();
+  let source = 1;
+  let target = 1;
+  const matchUntil = (end: number) => {
+    while (source < end) {
+      if (original[source - 1] === modified[target - 1]) {
+        result.set(source, target);
+      }
+      source++;
+      target++;
+    }
+  };
+  changes.forEach((change) => {
+    matchUntil(change.original.startLineNumber);
+    source = change.original.endLineNumberExclusive;
+    target = change.modified.endLineNumberExclusive;
+  });
+  matchUntil(original.length + 1);
+  return result;
+}
+
+interface TrackedDeclarations {
+  text: string;
+  elements: TextualElementRange[];
+  declarations: monaco.editor.IEditorDecorationsCollection;
+  anchors: monaco.editor.IEditorDecorationsCollection;
+}
+
+function trackDeclarations(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  model: monaco.editor.ITextModel,
+  text: string,
+  ranges: TextualElementRange[]
+): TrackedDeclarations {
+  const source = model.getValue() === text ? model : monaco.editor.createModel(text);
+  try {
+    const lines = source === model ? null : unchangedLines(source.getLinesContent(), model.getLinesContent());
+    const locate = (offset: number) => {
+      const position = source.getPositionAt(offset);
+      const line = lines ? lines.get(position.lineNumber) : position.lineNumber;
+      return line === undefined ? null : new monaco.Position(line, position.column);
+    };
+    const elements: TextualElementRange[] = [];
+    const declarations: monaco.editor.IModelDeltaDecoration[] = [];
+    const anchors: monaco.editor.IModelDeltaDecoration[] = [];
+    const options = { stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges };
+    for (const range of ranges) {
+      const start = locate(range.start);
+      if (start) {
+        const lineEnd = new monaco.Position(start.lineNumber, model.getLineMaxColumn(start.lineNumber));
+        const end = locate(range.end) ?? lineEnd;
+        elements.push(range);
+        declarations.push({ range: monaco.Range.fromPositions(start, end), options });
+        // The entire declaration may still have a range when the user has deleted its header.
+        anchors.push({
+          range: monaco.Range.fromPositions(start, end.lineNumber === start.lineNumber ? end : lineEnd),
+          options,
+        });
+      }
+    }
+    return {
+      text,
+      elements,
+      declarations: editor.createDecorationsCollection(declarations),
+      anchors: editor.createDecorationsCollection(anchors),
+    };
+  } finally {
+    if (source !== model) {
+      source.dispose();
+    }
+  }
+}
+
+const indentation = (line: string): number => line.length - line.trimStart().length;
+
+// Finds where a line of an edited text went in the text SysON wrote from it, whose layout may differ.
+function correspondingLine(from: string[], to: string[], index: number): number {
+  const key = (line: string) => line.trim();
+  let prefix = 0;
+  while (prefix <= index && prefix < to.length && key(from[prefix]!) === key(to[prefix]!)) {
+    prefix++;
+  }
+  if (index < prefix) {
+    return index;
+  }
+  let suffix = 0;
+  while (
+    suffix < from.length - index &&
+    suffix < to.length - prefix &&
+    key(from[from.length - 1 - suffix]!) === key(to[to.length - 1 - suffix]!)
+  ) {
+    suffix++;
+  }
+  if (index >= from.length - suffix) {
+    return index + to.length - from.length;
+  }
+  // Between the first and the last change, follow the nearest line found once in each text.
+  const counts = new Map<string, { from: number; to: number; toIndex: number }>();
+  from.forEach((line) => {
+    const count = counts.get(key(line)) ?? { from: 0, to: 0, toIndex: -1 };
+    counts.set(key(line), { ...count, from: count.from + 1 });
+  });
+  to.forEach((line, toIndex) => {
+    const count = counts.get(key(line));
+    if (count) {
+      counts.set(key(line), { ...count, to: count.to + 1, toIndex });
+    }
+  });
+  const anchorAt = (fromIndex: number) => {
+    const count = counts.get(key(from[fromIndex]!));
+    return count && count.from === 1 && count.to === 1 && key(from[fromIndex]!) ? count.toIndex : null;
+  };
+  for (let distance = 0; index - distance >= prefix || index + distance < from.length - suffix; distance++) {
+    const above = index - distance >= prefix ? anchorAt(index - distance) : null;
+    if (above !== null) {
+      return Math.min(above + distance, to.length - 1);
+    }
+    const below = index + distance < from.length - suffix ? anchorAt(index + distance) : null;
+    if (below !== null) {
+      return Math.max(below - distance, 0);
+    }
+  }
+  return Math.min(index, Math.max(to.length - suffix - 1, prefix));
+}
+
+// Keeps the caret on the same character of a line whose indentation changed.
+function correspondingPosition(from: string, to: string, position: monaco.IPosition): monaco.IPosition {
+  const fromLines = from.split('\n');
+  const toLines = to.split('\n');
+  const line = correspondingLine(fromLines, toLines, position.lineNumber - 1);
+  const shift = indentation(toLines[line] ?? '') - indentation(fromLines[position.lineNumber - 1] ?? '');
+  return { lineNumber: line + 1, column: Math.max(position.column + shift, 1) };
+}
+
+const declarationAt = (
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+  tracked: TrackedDeclarations | null
+) => {
   // Treat the indentation and end of a non-empty line as part of the declaration on that line.
   const firstColumn = model.getLineFirstNonWhitespaceColumn(position.lineNumber);
   const lastColumn = model.getLineLastNonWhitespaceColumn(position.lineNumber);
   const column = firstColumn ? Math.max(firstColumn, Math.min(position.column, lastColumn - 1)) : position.column;
-  const offset = model.getOffsetAt({ lineNumber: position.lineNumber, column });
+  const point = new monaco.Position(position.lineNumber, column);
   // The serializer closes nested ranges before their parents.
-  return ranges.find((range) => range.start <= offset && offset < range.end);
+  return tracked?.elements.find((_, index) => {
+    const range = tracked.declarations.getRange(index);
+    return range?.containsPosition(point) && !range.getEndPosition().equals(point);
+  });
 };
 
 export const TextualViewEditor = ({
   text,
   reveal,
+  onRevealMissing,
   elementRanges,
   documentId,
-  dirty,
-  onDirtyChange,
+  draft,
+  diagnostics,
+  onDraftChange,
+  onReady,
+  readOnly,
+  revision,
+  snapshotId,
 }: TextualViewEditorProps): JSX.Element => {
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const applyingRefresh = useRef(false);
-  const displayed = useRef({ text, elementRanges });
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!model) {
+      return;
+    }
+    const markers: monaco.editor.IMarkerData[] = [];
+    for (const message of diagnostics ?? []) {
+      const match = /^line (\d+):(\d+): /.exec(message);
+      if (match) {
+        const line = Number(match[1]);
+        // ANTLR counts code points, whereas Monaco columns count UTF-16 code units.
+        const prefix = Array.from(model.getLineContent(line)).slice(0, Number(match[2])).join('');
+        const column = prefix.length + 1;
+        markers.push({
+          message,
+          severity: monaco.MarkerSeverity.Error,
+          startLineNumber: line,
+          startColumn: column,
+          endLineNumber: line,
+          endColumn: model.getWordAtPosition({ lineNumber: line, column })?.endColumn ?? column + 1,
+        });
+      }
+    }
+    monaco.editor.setModelMarkers(model, 'sysml-draft', markers);
+  }, [editor, diagnostics]);
+  const applyingRefresh = useRef<boolean>(false);
+  const dirty = draft !== null;
+  const displayed = useRef<
+    Pick<TextualDraft, 'text' | 'snapshotId' | 'revision'> & { elementRanges: TextualElementRange[] }
+  >({
+    text: draft?.baseText ?? text,
+    snapshotId: draft ? draft.snapshotId : snapshotId,
+    revision: draft ? draft.revision : revision,
+    elementRanges,
+  });
+  const draftShown = useRef<boolean>(dirty);
+  const tracked = useRef<TrackedDeclarations | null>(null);
   useLayoutEffect(() => {
     const model = editor?.getModel();
-    if (!editor || !model || dirty || model.getValue() !== displayed.current.text) {
+    const draftCleared = draftShown.current && !dirty;
+    draftShown.current = dirty;
+    if (!editor || !model) {
+      return;
+    }
+    tracked.current ??= trackDeclarations(editor, model, text, elementRanges);
+    if (dirty) {
+      return;
+    }
+    const shown = model.getValue();
+    // Text typed before its draft is recorded must not be replaced.
+    if (shown !== displayed.current.text && !draftCleared) {
       return;
     }
     const position = editor.getPosition();
-    if (position && text !== displayed.current.text) {
-      const offset = model.getOffsetAt(position);
-      const previous = declarationAt(model, position, displayed.current.elementRanges);
-      const next = previous && elementRanges.find((range) => range.elementId === previous.elementId);
+    // Setting the text again after a saved or discarded draft also empties the undo stack, which holds its typing.
+    // A draft undone to its original text keeps its stack, to be redone.
+    if (position && (text !== shown || (draftCleared && shown !== displayed.current.text))) {
       const top = editor.getTopForLineNumber(position.lineNumber) - editor.getScrollTop();
+      let target: () => monaco.IPosition;
+      if (shown === displayed.current.text) {
+        const offset = model.getOffsetAt(position);
+        const previous = declarationAt(model, position, tracked.current);
+        const next = previous && elementRanges.find((range) => range.elementId === previous.elementId);
+        target = () =>
+          previous && next
+            ? model.getPositionAt(Math.min(next.start + offset - previous.start, next.end))
+            : model.validatePosition(position);
+      } else {
+        // A saved or discarded draft gives way to the text of the model: the caret stays on the line it was on.
+        const mapped = correspondingPosition(shown, text, position);
+        target = () => model.validatePosition(mapped);
+      }
       applyingRefresh.current = true;
       model.setValue(text);
-      const target =
-        previous && next
-          ? model.getPositionAt(Math.min(next.start + offset - previous.start, next.end))
-          : model.validatePosition(position);
-      editor.setPosition(target);
-      editor.setScrollTop(editor.getTopForLineNumber(target.lineNumber) - top);
+      const caret = target();
+      editor.setPosition(caret);
+      editor.setScrollTop(editor.getTopForLineNumber(caret.lineNumber) - top);
       applyingRefresh.current = false;
     }
-    displayed.current = { text, elementRanges };
-  }, [editor, text, elementRanges, dirty]);
+    // The Save and Discard draft buttons disappear with the draft: typing goes on in the text, unless the user went elsewhere.
+    if (draftCleared && (!document.activeElement || document.activeElement === document.body)) {
+      editor.focus();
+    }
+    if (shown !== text || displayed.current.elementRanges !== elementRanges) {
+      tracked.current.declarations.clear();
+      tracked.current.anchors.clear();
+      tracked.current = trackDeclarations(editor, model, text, elementRanges);
+    }
+    displayed.current = { text, revision, snapshotId, elementRanges };
+  }, [editor, text, revision, snapshotId, elementRanges, dirty]);
   const { selection, setSelection } = useSelection();
   useEffect(() => {
     if (!editor) {
@@ -80,7 +305,7 @@ export const TextualViewEditor = ({
       if (!model || applyingRefresh.current) {
         return;
       }
-      const range = declarationAt(model, position, displayed.current.elementRanges);
+      const range = declarationAt(model, position, tracked.current);
       const id = range?.elementId ?? documentId;
       if (selection.entries.length !== 1 || selection.entries[0]?.id !== id) {
         setSelection({ entries: [{ id }] });
@@ -96,36 +321,56 @@ export const TextualViewEditor = ({
       cursor.dispose();
       mouse.dispose();
     };
-  }, [editor, elementRanges, documentId, selection, setSelection]);
+  }, [editor, documentId, selection, setSelection]);
   useEffect(() => {
-    const position = reveal && editor?.getModel()?.getPositionAt(reveal.offset);
-    if (editor && position) {
-      editor.setPosition(position);
-      editor.revealPositionInCenter(position);
-      editor.focus();
+    const model = editor?.getModel();
+    if (editor && model && reveal) {
+      const declarations = tracked.current;
+      const index =
+        declarations?.text === reveal.text
+          ? declarations.elements.findIndex((range) => range.elementId === reveal.elementId)
+          : -1;
+      const range = index >= 0 ? declarations?.anchors.getRange(index) : null;
+      if (range && !range.isEmpty()) {
+        const position = range.getStartPosition();
+        editor.setPosition(position);
+        editor.revealPositionInCenter(position);
+        editor.focus();
+        onRevealMissing(false);
+      } else {
+        onRevealMissing(true);
+      }
     }
-  }, [editor, reveal]);
+  }, [editor, reveal, onRevealMissing]);
   return (
     <Editor
-      onMount={setEditor}
+      onMount={(editor) => {
+        setEditor(editor);
+        onReady();
+      }}
       onChange={(value) => {
-        if (!applyingRefresh.current) {
-          onDirtyChange(value !== displayed.current.text);
+        if (!applyingRefresh.current && !readOnly && value !== undefined) {
+          const base = displayed.current;
+          onDraftChange(
+            value === base.text
+              ? null
+              : { text: value, baseText: base.text, revision: base.revision, snapshotId: base.snapshotId }
+          );
         }
       }}
       beforeMount={registerSysMLLanguage}
       height="100%"
       language={SYSML_LANGUAGE_ID}
-      loading={<RepresentationLoadingIndicator />}
+      loading={null}
       options={{
         ariaLabel: 'SysML v2 text',
         automaticLayout: true,
         lineNumbers: 'on',
         minimap: { enabled: false },
-        readOnly: true,
+        readOnly,
         scrollBeyondLastLine: false,
       }}
-      defaultValue={text}
+      defaultValue={draft?.text ?? text}
     />
   );
 };

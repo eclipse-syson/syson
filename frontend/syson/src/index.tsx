@@ -20,6 +20,7 @@ import {
   SiriusWebApplication,
 } from '@eclipse-sirius/sirius-web-application';
 import {
+  cleanupTextualDrafts,
   sysONExtensionRegistry,
   SysONExtensionRegistryMergeStrategy,
   sysONNodeTypeRegistry,
@@ -64,6 +65,10 @@ sysONExtensionRegistry.putData(navigationBarMenuHelpURLExtensionPoint, {
 sysONExtensionRegistry.addComponent(footerExtensionPoint, {
   identifier: `syson_${footerExtensionPoint.identifier}`,
   Component: SysONFooter,
+});
+
+void cleanupTextualDrafts().catch(() => {
+  // The application can start even when browser storage is unavailable.
 });
 
 const container = document.getElementById('root');

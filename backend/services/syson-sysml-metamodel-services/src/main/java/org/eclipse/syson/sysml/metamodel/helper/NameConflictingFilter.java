@@ -13,9 +13,13 @@
 package org.eclipse.syson.sysml.metamodel.helper;
 
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Membership;
@@ -36,6 +40,45 @@ public class NameConflictingFilter implements Predicate<Membership> {
 
     private final Set<String> usedNames = new HashSet<>();
 
+    private final Function<Membership, String> readMemberName;
+
+    private final Function<Element, String> readElementName;
+
+    private final Function<Element, String> readEffectiveName;
+
+    private final Function<Element, String> readEffectiveShortName;
+
+    public NameConflictingFilter() {
+        this(Membership::getMemberName, Element::getName, Element::effectiveName, Element::effectiveShortName);
+    }
+
+    private NameConflictingFilter(Function<Membership, String> memberName, Function<Element, String> elementName,
+            Function<Element, String> effectiveName, Function<Element, String> effectiveShortName) {
+        this.readMemberName = memberName;
+        this.readElementName = elementName;
+        this.readEffectiveName = effectiveName;
+        this.readEffectiveShortName = effectiveShortName;
+    }
+
+    /** Shares derived names across independent scope checks for the duration of a read of an unchanged model. */
+    public static Supplier<NameConflictingFilter> forStableModel() {
+        var memberName = memoized(Membership::getMemberName);
+        var elementName = memoized(Element::getName);
+        var effectiveName = memoized(Element::effectiveName);
+        var effectiveShortName = memoized(Element::effectiveShortName);
+        return () -> new NameConflictingFilter(memberName, elementName, effectiveName, effectiveShortName);
+    }
+
+    private static <T> Function<T, String> memoized(Function<T, String> readName) {
+        Map<T, String> names = new IdentityHashMap<>();
+        return element -> {
+            if (!names.containsKey(element)) {
+                names.put(element, readName.apply(element));
+            }
+            return names.get(element);
+        };
+    }
+
     /**
      * Checks the membership's alias or effective names, reading its name and member element only once.
      *
@@ -47,9 +90,9 @@ public class NameConflictingFilter implements Predicate<Membership> {
     public boolean test(Membership member) {
         boolean test = true;
         if (member != null) {
-            String memberName = member.getMemberName();
+            String memberName = this.readMemberName.apply(member);
             Element memberElement = member.getMemberElement();
-            if (memberName != null && memberElement != null && memberName != memberElement.getName()) {
+            if (memberName != null && memberElement != null && memberName != this.readElementName.apply(memberElement)) {
                 test = this.checkConflictingNames(memberName);
             } else {
                 if (memberElement != null) {
@@ -62,7 +105,7 @@ public class NameConflictingFilter implements Predicate<Membership> {
     }
 
     public boolean checkConflictingElement(Element memberElement) {
-        return this.checkConflictingNames(memberElement.effectiveName()) && this.checkConflictingNames(memberElement.effectiveShortName());
+        return this.checkConflictingNames(this.readEffectiveName.apply(memberElement)) && this.checkConflictingNames(this.readEffectiveShortName.apply(memberElement));
     }
 
     public boolean checkConflictingNames(String name) {
@@ -86,8 +129,8 @@ public class NameConflictingFilter implements Predicate<Membership> {
         for (Membership member : existingMembers) {
             Element memberElement = member.getMemberElement();
             if (memberElement != null) {
-                String name = memberElement.effectiveName();
-                String shortName = memberElement.effectiveShortName();
+                String name = this.readEffectiveName.apply(memberElement);
+                String shortName = this.readEffectiveShortName.apply(memberElement);
                 if (name != null) {
                     this.usedNames.add(name);
                 }

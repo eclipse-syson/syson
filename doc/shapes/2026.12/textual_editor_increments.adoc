@@ -29,33 +29,40 @@ The property is `org.eclipse.syson.experimental.textual.representation.enabled`,
 
 == Keep a draft
 
-* [ ] Type or paste into editable text. Mark the draft as modified, keep its original model revision, and suspend replacement by generated text. Blocking serialization diagnostics keep a clean document read-only.
-* [ ] Undo and redo local edits while the editor has focus. Exhausting local undo leaves the model untouched.
-* [ ] Reveal B while editing A. Navigate within the draft and preserve edits. Use the missing-declaration behavior when B cannot be located.
-* [ ] Close the tab or browser and reopen the document. Restore the local draft for the same user, project and document. Switching views also preserves the draft.
-* [ ] Explicitly discard the draft and reopen. Only current model text is shown. Explicit logout clears the local draft as well.
-* [ ] Restore a draft whose original model revision is unavailable. Explain why saving is blocked and allow copying the text.
+* [x] Type or paste into editable text. Mark the draft as modified, keep its original model revision, and suspend replacement by generated text. Read-only resources and workbenches stay read-only.
+* [ ] Keep a clean document read-only when the serializer reports blocking diagnostics.
+* [x] Undo and redo local edits while the editor has focus. Exhausting local undo leaves the model untouched.
+* [x] Reveal an unchanged declaration before or after a local edit. Navigate within the draft and preserve edits. If the declaration line cannot be mapped, show the missing-declaration message.
+* [ ] Resolve declarations inside modified text from draft validation results.
+* [x] In standard SysON, restore the local draft for the project and document in the same browser profile when the editor reopens.
+* [x] Explicitly discard the draft and reopen. Only current model text is shown.
+* [ ] For an authenticated deployment, scope drafts by user and clear them on explicit logout.
+* [x] Restore a draft whose original model revision is unavailable. Explain why saving is blocked and allow copying the text.
 
 == Validate and communicate changes
 
-* [ ] On each edit disable Save immediately. Show validation pending, then checking after one second without another edit. Reject invalid SysML syntax and show its diagnostic.
-* [ ] Enter syntactically valid text containing an unresolved reference. Keep Save disabled and identify the unresolved reference. Correct it and verify again.
-* [ ] Change any element in the open document from a diagram or another session. Immediately show the model-change indicator alongside the draft validation status, preserve text and selection, disable Save and schedule revalidation after one second of inactivity.
+* [x] Show validation pending as soon as the draft changes. Check syntax and references after one second without another edit. Keep a fixed-height status bar above the text and open diagnostic details on request.
+* [x] Revalidate when the open document revision changes. Keep the model-change indicator visible alongside validation and preserve local edits.
+* [x] Hide Save immediately on a text or model change and throughout validation. Ctrl+S or Cmd+S saves immediately when validation has passed. During validation, the shortcut queues a save for the current text. Further typing or a failed check cancels the queued save.
 * [ ] Deliver validation results out of order. Only a result for the current text and latest known document revision can enable Save, and only if syntax is valid, every reference resolves and no blocking diagnostic remains.
 
 == Apply an explicit save
 
 Use link:../../adrs/004_safely_reconciling_sysmlv2_textual_edits_with_concurrent_model_changes.adoc[ADR-004] for reconciliation.
 
-* [ ] Save a valid rename. Keep the editor read-only during the request. Verify element identity and diagram layout, report success, clear the local draft and refresh from the model. Formatting, line movement and comment placement alone do not block saving.
-* [ ] Save after an independent model change. Preserve both edits. Check validity and reference resolution against the current model on the server before applying anything.
-* [ ] Save conflicting edits or introduce a blocking problem between validation and Save. Reject the operation atomically, display diagnostics and keep the editable draft.
-* [ ] Lose the connection after requesting Save. Display an awaiting-confirmation status and keep the draft. On reconnect establish whether the operation succeeded before clearing the draft or allowing a retry.
-* [ ] Outside the editor, undo a successful textual save as a single model operation.
+* [x] Save a valid rename. Keep the editor read-only during the request, preserve element identity, clear the confirmed draft and refresh from the model.
+* [ ] Verify diagram layout and exercise saves containing only formatting, line movement or comment placement.
+* [x] Save after an independent model change. Preserve both edits. Check validity and reference resolution against the current model on the server before applying anything.
+* [x] Save conflicting edits or introduce a blocking problem between validation and Save. Reject the operation atomically, display diagnostics and keep the editable draft.
+* [x] Lose the connection after requesting Save. Display an awaiting-confirmation status and keep the draft. On reconnect establish whether the operation succeeded before clearing the draft or allowing a retry.
+* [x] Undo a successful textual save as a single workbench model operation.
+
+The server retains up to 128 document snapshots in memory across workbenches.
+A restart or cache eviction can make the original snapshot unavailable. The editor keeps the local text available to copy.
 
 == Decisions still open
 
-* Before persisting drafts, choose ownership across browser windows and behavior when local storage is unavailable or access is revoked. A single writable window is a candidate. Verify crash recovery before choosing it.
+* Standard SysON uses a browser lock for one writable window per document. Other windows can read the model and acquire the draft when the owner closes. If writing browser storage fails, keep the current text available for copying.
 * Before exposing conflict recovery, decide whether to offer a read-only view of current model text with a return to the draft.
 * Decide how to label documents with identical names and what to show when the document or the nearest parent disappears.
 * Verify declaration lookup in incomplete drafts, serializer diagnostics, and how long a recoverable model revision can be retained. Distinguish comment movement from actual loss of comment content.

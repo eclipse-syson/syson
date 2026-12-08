@@ -92,3 +92,4 @@ export {
   type SysMLViewFrameNodePartProps,
 } from './nodes/view_frame/SysMLViewFrameNodePart.types';
 export { useUpdateSysMLViewFrameNodeAppearance } from './nodes/view_frame/useUpdateSysMLViewFrameNodeAppearance';
+export { cleanupTextualDrafts } from './textual-view/textualDraftStorage';
