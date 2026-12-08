@@ -78,9 +78,11 @@ import org.eclipse.syson.sysml.ConcernUsage;
 import org.eclipse.syson.sysml.ConstraintUsage;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.FramedConcernMembership;
 import org.eclipse.syson.sysml.LibraryPackage;
 import org.eclipse.syson.sysml.Namespace;
+import org.eclipse.syson.sysml.Package;
 import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.RequirementConstraintMembership;
 import org.eclipse.syson.sysml.Subsetting;
@@ -103,7 +105,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
-
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -214,7 +215,7 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
     private SemanticRunnableFactory semanticRunnableFactory;
 
     @Autowired
-    private SysMLExternalResourceLoaderService resourceLoader;
+    private SysMLExternalResourceLoaderService externalResourceLoader;
 
     @BeforeEach
     public void beforeEach() {
@@ -308,6 +309,98 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
                     assertThat(this.findTreeItem(tree, sourceId)).isPresent();
                 }))
                 .then(checkConfirmedDeletion)
+                .thenCancel()
+                .verify(Duration.ofSeconds(30));
+    }
+
+    @Test
+    @GivenSysONServer({ GeneralViewItemAndAttributeProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN a local parameter with a value, WHEN its deletion preview is dismissed and then confirmed, THEN the explorer only clears it on confirmation")
+    public void previewAndConfirmParameterClearing() {
+        // GIVEN this action signature, nested in the project's writable package for the Explorer operation.
+        String model = """
+                package DeleteScenario {
+                    action def Parent {
+                        in ref p1;
+                        in ref p2;
+                        in ref p3;
+                    }
+                    action def Child :> Parent {
+                        in ref localFirst;
+                        in ref <m> localMiddle = 42;
+                        in ref localLast redefines Parent::p3;
+                    }
+                }
+                """;
+        String editingContextId = GeneralViewItemAndAttributeProjectData.EDITING_CONTEXT_ID;
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+        AtomicReference<String> localMiddleId = new AtomicReference<>();
+        AtomicReference<List<String>> originalSlots = new AtomicReference<>();
+        AtomicReference<String> localLastRedefinitionId = new AtomicReference<>();
+        AtomicReference<String> localMiddleValueId = new AtomicReference<>();
+        this.semanticRunnableFactory.createMutationRunnable(editingContextId, (editingContext, input) -> {
+            ResourceSet resources = ((IEMFEditingContext) editingContext).getDomain().getResourceSet();
+            ExternalResourceLoadingResult imported = this.externalResourceLoader.getResource(
+                    new ByteArrayInputStream(model.getBytes(StandardCharsets.UTF_8)), URI.createURI("upload:/deletion-preview.sysml"), resources, false).orElseThrow();
+            assertThat(((LoadingReport) imported.loadingReport()).content()).isEmpty();
+            Package parent = (Package) this.objectSearchService.getObject(editingContext, GeneralViewItemAndAttributeProjectData.SemanticIds.ROOTPACKAGE_ID).orElseThrow();
+            Package deleteScenario = EMFUtils.allContainedObjectOfType(imported.resource(), Package.class).findFirst().orElseThrow();
+            parent.getOwnedRelationship().add(deleteScenario.getOwningMembership());
+            resources.getResources().remove(imported.resource());
+            Feature localMiddle = EMFUtils.allContainedObjectOfType(deleteScenario, Feature.class)
+                    .filter(feature -> "localMiddle".equals(feature.getDeclaredName())).findFirst().orElseThrow();
+            List<Feature> slots = localMiddle.getOwningType().getOwnedFeature();
+            localMiddleId.set(this.identityService.getId(localMiddle));
+            originalSlots.set(slots.stream().map(this.identityService::getId).toList());
+            localLastRedefinitionId.set(this.identityService.getId(slots.getLast().getOwnedRedefinition().getFirst()));
+            FeatureValue localMiddleValue = localMiddle.getOwnedRelationship().stream().filter(FeatureValue.class::isInstance).map(FeatureValue.class::cast).findFirst().orElseThrow();
+            localMiddleValueId.set(this.identityService.getId(localMiddleValue));
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), deleteScenario);
+        }).run();
+
+        List<String> filters = List.of(SysONTreeFilterConstants.HIDE_ROOT_NAMESPACES_ID, SysONTreeFilterConstants.HIDE_MEMBERSHIPS_TREE_ITEM_FILTER_ID);
+        String treeId = this.representationIdBuilder.buildExplorerRepresentationId(this.sysONTreeViewDescriptionProvider.getDescriptionId(), this.getAllTreeItemIds(editingContextId), filters);
+        ExplorerEventInput event = new ExplorerEventInput(UUID.randomUUID(), editingContextId, treeId);
+        Map<String, Object> variables = Map.of("editingContextId", editingContextId, "representationId", treeId, "treeItemId", localMiddleId.get(),
+                "menuEntryId", SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID);
+        Runnable preview = () -> {
+            GraphQLResult result = this.treeImpactAnalysisReportQueryRunner.run(variables);
+            String report = "$.data.viewer.editingContext.representation.description.treeImpactAnalysisReport";
+            int modified = JsonPath.read(result.data(), report + ".nbElementModified");
+            int deleted = JsonPath.read(result.data(), report + ".nbElementDeleted");
+            assertThat(modified).isPositive();
+            assertThat(deleted).isPositive();
+        };
+        Consumer<Boolean> assertState = cleared -> this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {
+            Feature localMiddle = (Feature) this.objectSearchService.getObject(editingContext, localMiddleId.get()).orElseThrow();
+            List<Feature> slots = localMiddle.getOwningType().getOwnedFeature();
+            assertThat(slots).extracting(this.identityService::getId).containsExactlyElementsOf(originalSlots.get());
+            Redefinition localLastRedefinition = slots.getLast().getOwnedRedefinition().getFirst();
+            assertThat(this.identityService.getId(localLastRedefinition)).isEqualTo(localLastRedefinitionId.get());
+            assertThat(localLastRedefinition.getRedefinedFeature().getDeclaredName()).isEqualTo("p3");
+            if (cleared) {
+                assertThat(localMiddle.getDeclaredName()).isNull();
+                assertThat(localMiddle.getDeclaredShortName()).isNull();
+            } else {
+                assertThat(localMiddle.getDeclaredName()).isEqualTo("localMiddle");
+                assertThat(localMiddle.getDeclaredShortName()).isEqualTo("m");
+            }
+            assertThat(this.objectSearchService.getObject(editingContext, localMiddleValueId.get()).isEmpty()).isEqualTo(cleared);
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), localMiddle);
+        }).run();
+
+        StepVerifier.create(this.treeEventSubscriptionRunner.run(event).flux())
+                .consumeNextWith(assertRefreshedTreeThat(tree -> assertThat(this.findTreeItem(tree, localMiddleId.get())).isPresent()))
+                // WHEN the user previews and dismisses without executing, THEN names, value, links and slots are intact.
+                .then(preview)
+                .then(() -> assertState.accept(false))
+                // WHEN the user previews again and confirms, THEN the original slot remains and only local data is cleared.
+                .then(preview)
+                .then(() -> assertState.accept(false))
+                .then(() -> this.confirmDeletionWithImpactAnalysis(editingContextId, treeId, localMiddleId.get()))
+                .consumeNextWith(assertRefreshedTreeThat(tree -> assertThat(this.findTreeItem(tree, localMiddleId.get())).isPresent()))
+                .then(() -> assertState.accept(true))
                 .thenCancel()
                 .verify(Duration.ofSeconds(30));
     }
@@ -615,6 +708,13 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
                 .consumeNextWith(hasProjectContent)
                 .then(getContextualMenuRunnable)
                 .then(getUserLibrariesDirectoryMenu)
+                // WHEN the deletion action is requested directly, THEN it is rejected and the library object remains.
+                .then(() -> assertThat(this.invokeDeletionWithImpactAnalysis(WithUserLibrariesTestProjectData.EDITING_CONTEXT_ID, treeRepresentationId,
+                        WithUserLibrariesTestProjectData.SemanticIds.RO_USER_LIBRARY_PACKAGE_ID)).isEqualTo(ErrorPayload.class.getSimpleName()))
+                .then(this.semanticRunnableFactory.createQueryRunnable(WithUserLibrariesTestProjectData.EDITING_CONTEXT_ID, (editingContext, input) -> {
+                    Object libraryPackage = this.objectSearchService.getObject(editingContext, WithUserLibrariesTestProjectData.SemanticIds.RO_USER_LIBRARY_PACKAGE_ID).orElseThrow();
+                    return new ExecuteEditingContextFunctionSuccessPayload(input.id(), libraryPackage);
+                }))
                 .thenCancel()
                 .verify(Duration.ofSeconds(10));
     }
@@ -797,7 +897,7 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
         Map<String, Feature> features = new HashMap<>();
         this.semanticRunnableFactory.createMutationRunnable(editingContextId, (editingContext, input) -> {
             IEMFEditingContext emfEditingContext = (IEMFEditingContext) editingContext;
-            ExternalResourceLoadingResult imported = this.resourceLoader.getResource(
+            ExternalResourceLoadingResult imported = this.externalResourceLoader.getResource(
                     new ByteArrayInputStream(model.getBytes(StandardCharsets.UTF_8)), URI.createURI("upload:/preview-redefinition.sysml"),
                     emfEditingContext.getDomain().getResourceSet(), false).orElseThrow();
             assertThat(((LoadingReport) imported.loadingReport()).content()).isEmpty();
@@ -835,6 +935,10 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
     }
 
     private void confirmDeletionWithImpactAnalysis(String editingContextId, String treeId, String treeItemId) {
+        assertThat(this.invokeDeletionWithImpactAnalysis(editingContextId, treeId, treeItemId)).isEqualTo(SuccessPayload.class.getSimpleName());
+    }
+
+    private String invokeDeletionWithImpactAnalysis(String editingContextId, String treeId, String treeItemId) {
         String mutation = """
                 mutation invokeSingleClickTreeItemContextMenuEntry($input: InvokeSingleClickTreeItemContextMenuEntryInput!) {
                   invokeSingleClickTreeItemContextMenuEntry(input: $input) {
@@ -849,8 +953,7 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
                 "treeItemId", treeItemId,
                 "menuEntryId", SysONExplorerTreeItemContextMenuEntryProvider.DELETE_WITH_IMPACT_ANALYSIS_MENU_ENTRY_ID);
         GraphQLResult result = this.graphQLRequestor.execute(mutation, Map.of("input", input));
-        String payloadType = JsonPath.read(result.data(), "$.data.invokeSingleClickTreeItemContextMenuEntry.__typename");
-        assertThat(payloadType).isEqualTo(SuccessPayload.class.getSimpleName());
+        return JsonPath.read(result.data(), "$.data.invokeSingleClickTreeItemContextMenuEntry.__typename");
     }
 
     private boolean isStandardLibrary(Resource resource) {

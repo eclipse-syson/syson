@@ -46,6 +46,7 @@ import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureDirectionKind;
 import org.eclipse.syson.sysml.FeatureMembership;
+import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.InterfaceDefinition;
 import org.eclipse.syson.sysml.ItemDefinition;
 import org.eclipse.syson.sysml.ItemUsage;
@@ -78,6 +79,7 @@ import org.eclipse.syson.sysml.UseCaseDefinition;
 import org.eclipse.syson.sysml.UseCaseUsage;
 import org.eclipse.syson.sysml.metamodel.services.ElementInitializerSwitch;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
+import org.eclipse.syson.util.SysONEcoreUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -679,18 +681,21 @@ public class DiagramMutationToolService {
         featureReferenceExpression.getOwnedRelationship().add(returnParameterMembership);
         var featureValue = SysmlFactory.eINSTANCE.createFeatureValue();
         featureValue.getOwnedRelatedElement().add(featureReferenceExpression);
-        var referenceUsage = SysmlFactory.eINSTANCE.createReferenceUsage();
-        referenceUsage.setDeclaredName("receiver");
-        referenceUsage.setDirection(FeatureDirectionKind.IN);
-        referenceUsage.getOwnedRelationship().add(featureValue);
         var parameterMembership = this.getReceiverParameterMembership(self);
-        Feature oldParameterContent = parameterMembership.getOwnedMemberParameter();
-        if (oldParameterContent != null) {
-            this.deleteService.deleteFromModel(oldParameterContent);
+        Feature receiverParameter = parameterMembership.getOwnedMemberParameter();
+        if (receiverParameter == null) {
+            receiverParameter = SysmlFactory.eINSTANCE.createReferenceUsage();
+            receiverParameter.setDeclaredName("receiver");
+            receiverParameter.setDirection(FeatureDirectionKind.IN);
+            parameterMembership.getOwnedRelatedElement().add(receiverParameter);
+            self.getOwnedRelationship().add(parameterMembership);
         }
-        parameterMembership = this.getReceiverParameterMembership(self);
-        parameterMembership.getOwnedRelatedElement().add(referenceUsage);
-        self.getOwnedRelationship().add(parameterMembership);
+        List<FeatureValue> previousValues = receiverParameter.getOwnedRelationship().stream()
+                .filter(FeatureValue.class::isInstance)
+                .map(FeatureValue.class::cast)
+                .toList();
+        SysONEcoreUtil.deleteAll(previousValues, true);
+        receiverParameter.getOwnedRelationship().add(featureValue);
         return self;
     }
 
