@@ -68,7 +68,7 @@ public class QualifiedName {
      *            the {@link String} representation of the qualified name
      */
     public QualifiedName(String qualifiedName) {
-        String[] tmpSegments = qualifiedName.split(SEPARATOR);
+        String[] tmpSegments = splitSegments(qualifiedName);
 
         if (tmpSegments[0].startsWith(CONJUGATED)) {
             this.conjugated = true;
@@ -102,6 +102,37 @@ public class QualifiedName {
         this.segments = segments;
         this.conjugated = conjugated;
         this.global = global;
+    }
+
+    /**
+     * Splits segments of the given qualified name preserving restricted names.
+     *
+     * @param qualifiedName
+     *            the qualified name to split
+     * @return the array of segments
+     */
+    private static String[] splitSegments(String qualifiedName) {
+        List<String> segments = new ArrayList<>();
+        int segmentStart = 0;
+        int index = 0;
+        boolean quoted = false;
+        while (index < qualifiedName.length()) {
+            char character = qualifiedName.charAt(index);
+            if (quoted && character == '\\') {
+                index += 2;
+            } else if (!quoted && qualifiedName.startsWith(SEPARATOR, index)) {
+                segments.add(qualifiedName.substring(segmentStart, index));
+                index += SEPARATOR.length();
+                segmentStart = index;
+            } else {
+                if (character == '\'') {
+                    quoted = !quoted;
+                }
+                index++;
+            }
+        }
+        segments.add(qualifiedName.substring(segmentStart));
+        return segments.toArray(String[]::new);
     }
 
     /**
@@ -151,6 +182,15 @@ public class QualifiedName {
      */
     public String getFirstSegment() {
         return this.segments[0];
+    }
+
+    /**
+     * Gets the first segment as a local name using its already decoded value.
+     *
+     * @return the local qualified name for the first segment
+     */
+    public QualifiedName firstSegmentAsLocalName() {
+        return new QualifiedName(new String[] { this.getFirstSegment() }, false, false);
     }
 
     /**
@@ -270,7 +310,11 @@ public class QualifiedName {
             res.add(GLOBAL);
         }
         for (String name : this.segments) {
-            res.add(name);
+            if (name.indexOf(':') >= 0) {
+                res.add("'" + name.replace("\\", "\\\\").replace("'", "\\'") + "'");
+            } else {
+                res.add(name);
+            }
         }
 
         return res.toString();

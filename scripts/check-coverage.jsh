@@ -41,7 +41,7 @@ var moduleCoverageData = List.of(
   new ModuleCoverage("syson-form-services", 43.0),
   new ModuleCoverage("syson-model-services", 90.0),
   new ModuleCoverage("syson-representation-services", 100.0),
-  new ModuleCoverage("syson-services", 82.0),
+  new ModuleCoverage("syson-services", 83.0),
   new ModuleCoverage("syson-siriusweb-customnodes-metamodel", 48.0),
   new ModuleCoverage("syson-siriusweb-customnodes-metamodel-edit", 0.0),
   new ModuleCoverage("syson-standard-diagrams-view", 98.0),

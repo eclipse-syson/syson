@@ -355,7 +355,7 @@ public class RedefinitionResolver {
      * </p>
      */
     private Optional<Membership> resolveRedefinedReferenceFromGeneralType(Type generalType, QualifiedName qualifiedName, Set<Membership> redefined) {
-        QualifiedName firstSegment = new QualifiedName(qualifiedName.getFirstSegment());
+        QualifiedName firstSegment = qualifiedName.firstSegmentAsLocalName();
         QualifiedName remainingSegments = qualifiedName.removeFirstSegment();
         boolean isQualified = remainingSegments != null;
         Optional<Membership> resolved = this.linker.resolve(generalType, firstSegment, SysMLLinker.LOCAL, redefined, true, new HashSet<>());

@@ -139,6 +139,7 @@ Parameter-specific deletion remains outside this change.
 - https://github.com/eclipse-syson/syson/issues/2706[#2706] [impact analysis] Prevent editing context adapters from accumulating after previews and resolve standard library namespaces from the restored resources.
 - https://github.com/eclipse-syson/syson/issues/2213[#2213] [export] Keep the type tested by a `@` metadata access expression in textual export when an older model, such as the _Batmobile_ example, stores it in an ordinary feature membership: the view filter of _Batmobile_ is no longer lost.
 The template now references `ScalarValues::String` through its stable identifier, so that the exported text imports again without diagnostics.
+- https://github.com/eclipse-syson/syson/issues/1194[#1194] [import] Import fails on unrestricted names that contain ::
 
 === Improvements
 

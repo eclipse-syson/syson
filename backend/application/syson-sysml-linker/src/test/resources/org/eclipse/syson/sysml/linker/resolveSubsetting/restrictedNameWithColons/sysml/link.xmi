@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sysml:Namespace xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sysml="https://www.omg.org/spec/SysML/20250201" xmi:id="986d4004-5011-32a8-a3bc-2ee4408f5132" elementId="986d4004-5011-32a8-a3bc-2ee4408f5132">
+  <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="9c229cea-280f-3770-b04a-b97f30d714e7" elementId="9c229cea-280f-3770-b04a-b97f30d714e7">
+    <ownedRelatedElement xsi:type="sysml:Package" xmi:id="98e56896-3f8b-34a9-8195-fc6968460cd0" declaredName="current" elementId="98e56896-3f8b-34a9-8195-fc6968460cd0">
+      <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="6ee16b70-58c9-3abb-a518-a7e8280e28c5" elementId="6ee16b70-58c9-3abb-a518-a7e8280e28c5">
+        <ownedRelatedElement xsi:type="sysml:PartDefinition" xmi:id="56a1a42d-45a3-3a72-aaa5-e99972c5fb8e" declaredName="part2" elementId="56a1a42d-45a3-3a72-aaa5-e99972c5fb8e">
+          <ownedRelationship xsi:type="sysml:FeatureMembership" xmi:id="0544e50e-0c41-3b10-bb17-c8896890d847" elementId="0544e50e-0c41-3b10-bb17-c8896890d847" visibility="private">
+            <ownedRelatedElement xsi:type="sysml:AttributeUsage" xmi:id="b64126ef-bd61-32c9-b385-2e6649705259" declaredName="a::b" elementId="b64126ef-bd61-32c9-b385-2e6649705259">
+              <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="db31a850-e57e-3949-81ec-b525b73daf3e" elementId="db31a850-e57e-3949-81ec-b525b73daf3e">
+                <ownedRelatedElement xsi:type="sysml:Multiplicity" xmi:id="9a2a5a70-df44-3405-aa0f-e4b660cff6b2" elementId="9a2a5a70-df44-3405-aa0f-e4b660cff6b2"/>
+              </ownedRelationship>
+            </ownedRelatedElement>
+          </ownedRelationship>
+          <ownedRelationship xsi:type="sysml:FeatureMembership" xmi:id="53f85c6e-b8e3-35f0-ac31-588c54566a80" elementId="53f85c6e-b8e3-35f0-ac31-588c54566a80">
+            <ownedRelatedElement xsi:type="sysml:AttributeUsage" xmi:id="2edb3707-32ff-3643-8ed5-4ae51675bc01" declaredName="attribute2" elementId="2edb3707-32ff-3643-8ed5-4ae51675bc01">
+              <ownedRelationship xsi:type="sysml:Subsetting" xmi:id="5f5a10ea-426f-35df-abc1-be32af42aec0" elementId="5f5a10ea-426f-35df-abc1-be32af42aec0" subsettingFeature="2edb3707-32ff-3643-8ed5-4ae51675bc01"/>
+              <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="526ae948-0a8b-3694-a3c8-1cb6960cc362" elementId="526ae948-0a8b-3694-a3c8-1cb6960cc362">
+                <ownedRelatedElement xsi:type="sysml:Multiplicity" xmi:id="83c7a836-3877-307d-92c5-82ba2f4a0de4" elementId="83c7a836-3877-307d-92c5-82ba2f4a0de4"/>
+              </ownedRelationship>
+            </ownedRelatedElement>
+          </ownedRelationship>
+        </ownedRelatedElement>
+      </ownedRelationship>
+    </ownedRelatedElement>
+  </ownedRelationship>
+</sysml:Namespace>
