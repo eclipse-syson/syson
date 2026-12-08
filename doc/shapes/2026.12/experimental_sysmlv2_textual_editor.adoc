@@ -8,6 +8,9 @@
 
 = (M) Experimental SysMLv2 Textual Editor
 
+NOTE: The link:textual_editor_increments.adoc[delivery plan] records subsequent UX decisions and acceptance scenarios.
+It supersedes the original proposals below concerning tab identity, navigation, refresh timing and draft disposal.
+
 == Problem
 
 SysON users cannot directly edit an existing model through its SysMLv2 textual notation alongside diagrams and the Details view.
