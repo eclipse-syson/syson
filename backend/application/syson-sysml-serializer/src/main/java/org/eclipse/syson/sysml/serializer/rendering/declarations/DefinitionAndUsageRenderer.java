@@ -32,11 +32,17 @@ import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.syntax.SysMLTextSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.AssertConstraintUsage;
+import org.omg.sysml.lang.sysml.AttributeDefinition;
+import org.omg.sysml.lang.sysml.AttributeUsage;
 import org.omg.sysml.lang.sysml.Definition;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.EnumerationUsage;
+import org.omg.sysml.lang.sysml.FeatureMembership;
+import org.omg.sysml.lang.sysml.PortDefinition;
+import org.omg.sysml.lang.sysml.PortUsage;
 import org.omg.sysml.lang.sysml.Relationship;
 import org.omg.sysml.lang.sysml.SysMLPackage;
+import org.omg.sysml.lang.sysml.Usage;
 
 /**
  * Decides and emits declarations for SysML definitions and usages, including {@code PartDefinition} and
@@ -689,11 +695,52 @@ public final class DefinitionAndUsageRenderer {
         return !this.flags.isEnd(element) && this.syntax.needsRefKeywordToDeclare(element);
     }
 
-    /** Infers {@code ref} from the current composite flag, including edits to elements that retain parser markers. */
+    /**
+     * Infers {@code ref} from the current composite flag, including edits to elements that retain parser markers, unless
+     * importing makes the usage non-composite whatever its prefix.
+     */
     private boolean shouldInferNonCompositeRefPrefix(final Element element, final String keyword) {
         return !this.flags.isEnd(element)
                 && (this.isNonCompositeKeywordUsage(element, keyword)
-                        || this.mustRenderRefPrefixForNonCompositeGenericUsage(element));
+                        || this.mustRenderRefPrefixForNonCompositeGenericUsage(element))
+                && !isNonCompositeWhateverItsPrefix(element);
+    }
+
+    /**
+     * Tells whether importing makes a usage non-composite whatever its prefix, as {@code StructuralModelCompletionService}
+     * does after the SysML Pilot's {@code UsageAdapter} and {@code PortUsageAdapter}: a directed usage, a usage without
+     * owning type, such as one owned by a package, or owned by an attribute, and a port outside a port definition or
+     * usage, other than a variant. Writing {@code ref} on them changes nothing, such as {@code part A;} in a package or {@code in item x;}.
+     */
+    private static boolean isNonCompositeWhateverItsPrefix(final Element element) {
+        boolean nonComposite = false;
+        if (element instanceof final Usage usage) {
+            final Element featuringType = expectedFeaturingType(usage);
+            nonComposite = usage.getDirection() != null || !canOwnComposites(featuringType) || isPortOutsidePort(usage, featuringType);
+        }
+        return nonComposite;
+    }
+
+    /** Tells whether the features of a featuring type may be composite: it exists and is not an attribute. */
+    private static boolean canOwnComposites(final Element featuringType) {
+        return featuringType != null && !(featuringType instanceof AttributeDefinition || featuringType instanceof AttributeUsage);
+    }
+
+    /** Tells whether a usage is a port owned as a feature by a type that is neither a port definition nor a port usage. */
+    private static boolean isPortOutsidePort(final Usage usage, final Element featuringType) {
+        return usage instanceof PortUsage && usage.eContainer() instanceof FeatureMembership
+                && !(featuringType instanceof PortDefinition || featuringType instanceof PortUsage);
+    }
+
+    /** Returns the type owning a usage, or the one of the variation it is a variant of; {@code null} without owning type. */
+    private static Element expectedFeaturingType(final Usage usage) {
+        Element featuringType = null;
+        if (usage.eContainer() instanceof final FeatureMembership membership) {
+            featuringType = membership.getOwningRelatedElement();
+        } else if (usage.eContainer() != null && usage.eContainer().eContainer() instanceof final Usage variation && variation.isVariation()) {
+            featuringType = expectedFeaturingType(variation);
+        }
+        return featuringType;
     }
 
     /** Matches a reference usage serialized as a parser fragment whose rule requires an explicit {@code ref}. */

@@ -132,7 +132,7 @@ public class SysMLBatmobileTemplateTest {
         String saved = this.save(shown, edited);
 
         // The view left without exposes has an empty body, which SysON does not write.
-        String emptied = "ref view view1 : StandardViewDefinitions::GeneralView";
+        String emptied = "view view1 : StandardViewDefinitions::GeneralView";
         assertThat(edited).contains(emptied + " {\n\t}");
         assertThat(saved).isEqualTo(edited.replace(emptied + " {\n\t}", emptied + ";"));
         assertThat(this.exposesOf("view1")).isEmpty();
