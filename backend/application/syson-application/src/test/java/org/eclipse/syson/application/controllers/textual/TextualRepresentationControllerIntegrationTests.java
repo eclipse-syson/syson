@@ -184,7 +184,7 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         assertThat(text).contains("PartDefinition", "AllocationDefinition");
         List<Map<String, Object>> ranges = JsonPath.read(result.data(), "$.data.viewer.editingContext.textualViewContent.elementRanges[?(@.elementId == '"
                 + GeneralViewWithTopNodesTestProjectData.SemanticIds.PART_USAGE_ID + "')]");
-        assertThat(ranges).singleElement().satisfies(range -> assertThat(text.substring((int) range.get("start"), (int) range.get("end")).stripTrailing()).isEqualTo("ref part 'part';"));
+        assertThat(ranges).singleElement().satisfies(range -> assertThat(text.substring((int) range.get("start"), (int) range.get("end")).stripTrailing()).isEqualTo("part 'part';"));
     }
 
     @Test

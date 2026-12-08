@@ -240,7 +240,38 @@ class EditedModelStateSerializationTest {
 
     private static Stream<Arguments> editedCompositeFlags() {
         return Stream.of(SerializationMode.values()).flatMap(mode -> Stream.of(
-                Arguments.of(mode, "ref part p;", true), Arguments.of(mode, "part p {}", false)));
+                Arguments.of(mode, "part def D { ref part p; }", true), Arguments.of(mode, "part def D { part p {} }", false)));
+    }
+
+    /**
+     * Importing makes a usage non-composite whatever its prefix when it has no owning type or a direction, and a port
+     * outside a port definition or usage: {@code ref} is written only where it changes the imported model.
+     */
+    @Test
+    void writesRefOnlyWhereItChangesTheImportedModel() throws IOException {
+        final var parsed = parse("""
+                package P {
+                    ref part a;
+                    part def D {
+                        ref part r;
+                        in ref item i;
+                        ref port p;
+                    }
+                    port def PD {
+                        ref port q;
+                    }
+                    action act {
+                        in ref item x;
+                    }
+                }
+                """);
+        elements(parsed.model()).forEach(candidate -> candidate.eAdapters().removeIf(ITextAdapter.class::isInstance));
+
+        final String text = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(SerializationMode.NORMALIZED));
+
+        for (final String declaration : List.of("\tpart a;", "ref part r;", "\tin item i;", "\tport p;", "ref port q;", "\tin item x;")) {
+            assertTrue(text.contains(declaration), declaration + " in\n" + text);
+        }
     }
 
     /**
