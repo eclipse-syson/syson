@@ -25,6 +25,7 @@ import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.metamodel.services.textual.ImportedText;
 import org.eclipse.syson.sysml.metamodel.util.ElementUtil;
 import org.eclipse.syson.sysml.sync.SysMLTextualDraftMerger.Baseline;
 import org.springframework.stereotype.Service;
@@ -90,6 +91,8 @@ public class TextualDraftSnapshots {
             }
         }
         copier.copyReferences();
+        // A save tells an added or removed ref from the keywords of the snapshot.
+        new ImportedText().copyKeywords(copier);
         return new ModelBase(snapshot, copier.size());
     }
 

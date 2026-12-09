@@ -13,10 +13,12 @@
 package org.eclipse.syson.sysml.metamodel.services.textual;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
+import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.parser.adapter.KeywordAdapter;
 
 /**
@@ -91,6 +93,46 @@ public final class ImportedText {
         source.eAdapters().stream().filter(ImportedReferenceText.class::isInstance)
                 .map(ImportedReferenceText.class::cast).map(ImportedReferenceText::copy)
                 .forEach(copy.eAdapters()::add);
+    }
+
+    /**
+     * Tells whether the import recorded that an element was written with an explicit {@code ref}.
+     *
+     * @param element
+     *            an element.
+     * @return {@code true} if the element is exported with the {@code ref} it was written with.
+     */
+    public boolean hasExplicitRef(EObject element) {
+        return element.eAdapters().contains(ITextAdapter.EXPLICIT_REF_PREFIX);
+    }
+
+    /**
+     * Records whether an element is written with an explicit {@code ref}, which the serializer keeps even where it
+     * changes nothing on import.
+     *
+     * @param element
+     *            an element.
+     * @param explicitRef
+     *            whether the element is written with {@code ref}.
+     */
+    public void setExplicitRef(EObject element, boolean explicitRef) {
+        if (!explicitRef) {
+            element.eAdapters().remove(ITextAdapter.EXPLICIT_REF_PREFIX);
+        } else if (!this.hasExplicitRef(element)) {
+            element.eAdapters().add(ITextAdapter.EXPLICIT_REF_PREFIX);
+        }
+    }
+
+    /**
+     * Gives copied elements the keywords recorded on their originals, which copying leaves out, so that a change of
+     * keywords can be told from the copies.
+     *
+     * @param copies
+     *            the copies, by original, such as an {@link org.eclipse.emf.ecore.util.EcoreUtil.Copier} after it copied
+     *            the references.
+     */
+    public void copyKeywords(Map<EObject, EObject> copies) {
+        copies.forEach(this::copyKeywords);
     }
 
     private boolean haveSameType(EObject source, EObject target) {

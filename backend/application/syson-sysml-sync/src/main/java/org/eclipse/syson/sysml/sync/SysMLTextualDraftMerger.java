@@ -31,6 +31,7 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.syson.sysml.metamodel.services.textual.ImportedText;
 import org.eclipse.syson.sysml.util.ElementUtil;
 
 /**
@@ -195,6 +196,8 @@ public final class SysMLTextualDraftMerger {
         var copier = new EcoreUtil.Copier(false, true);
         copy.getContents().addAll(copier.copyAll(contents));
         copier.copyReferences();
+        // The merges tell an added or removed ref from the keywords of the copies.
+        new ImportedText().copyKeywords(copier);
         return copy;
     }
 
