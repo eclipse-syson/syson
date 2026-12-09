@@ -717,16 +717,37 @@ public final class DefinitionAndUsageRenderer {
      * <p>
      * The import decides from the context the declaration is read back in, which is not always the stored one: a usage
      * written in the body of a type is read back as a feature of that type, whatever membership owns it in the model. A
-     * usage without owner, such as the root of a parser fragment, may be inserted anywhere: it keeps its {@code ref}.
+     * usage whose context is unknown, such as the root of a parser fragment, may be inserted anywhere: it keeps its
+     * {@code ref}.
      * </p>
      */
     private static boolean isNonCompositeWhateverItsPrefix(final Element element) {
         boolean nonComposite = false;
-        if (element instanceof final Usage usage && usage.eContainer() instanceof final Membership membership && membership.eContainer() != null) {
-            final boolean ownedFeature = !(membership instanceof VariantMembership) && membership.eContainer() instanceof Type;
+        if (element instanceof final Usage usage && hasKnownReadBackContext(usage)) {
+            final boolean ownedFeature = !(usage.eContainer() instanceof VariantMembership) && usage.eContainer().eContainer() instanceof Type;
             nonComposite = StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, readBackFeaturingType(usage), ownedFeature);
         }
         return nonComposite;
+    }
+
+    /**
+     * Tells whether the context a usage is read back in is part of the serialized model: a usage without owner, such as
+     * the root of a parser fragment, or a variant of a variation without owner, may be inserted anywhere, and its
+     * featuring type is then unknown rather than absent.
+     *
+     * @param usage
+     *         the usage to write
+     * @return {@code true} if the usage and, for a variant, its variation have an owner
+     */
+    public static boolean hasKnownReadBackContext(final Usage usage) {
+        boolean known = false;
+        if (usage.eContainer() instanceof final Membership membership && membership.eContainer() != null) {
+            known = true;
+            if (membership instanceof VariantMembership && membership.eContainer() instanceof final Usage variation && variation.isVariation()) {
+                known = hasKnownReadBackContext(variation);
+            }
+        }
+        return known;
     }
 
     /**

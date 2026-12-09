@@ -58,6 +58,7 @@ import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
 import org.eclipse.syson.sysml.parser.internal.SysMLParser;
 import org.eclipse.syson.sysml.serializer.ParserRuleFixtureDiscovery.ParserRuleFolder;
+import org.eclipse.syson.sysml.serializer.rendering.declarations.DefinitionAndUsageRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.junit.jupiter.params.provider.Arguments;
 import org.omg.sysml.lang.sysml.Element;
@@ -391,13 +392,14 @@ public final class SerializerRoundTripTestSupport {
     /**
      * Gives the usages of a parsed model the composition that importing gives them, so that two texts that import into
      * the same model compare equal: {@code part A;} and {@code ref part A;} in a package, for instance, are both
-     * non-composite once imported. Only the usages whose owners are parsed with them get it: the root of a fragment
-     * keeps the composition it was parsed with, since nothing tells where it will be inserted.
+     * non-composite once imported. Only the usages whose context is parsed with them get it: the root of a fragment, or a
+     * variant of a root variation, keeps the composition it was parsed with, since nothing tells where it will be
+     * inserted.
      */
     private static Element withImportedComposition(final Element root) {
         if (root != null) {
             root.eAllContents().forEachRemaining(object -> {
-                if (object instanceof final Usage usage && usage.eContainer() != root
+                if (object instanceof final Usage usage && DefinitionAndUsageRenderer.hasKnownReadBackContext(usage)
                         && StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage)) {
                     usage.setIsComposite(false);
                 }
