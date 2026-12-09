@@ -35,6 +35,8 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.sysml.Conjugation;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureChainExpression;
+import org.eclipse.syson.sysml.FeatureChaining;
 import org.eclipse.syson.sysml.Import;
 import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.MembershipImport;
@@ -156,6 +158,8 @@ public class FileNameDeresolver implements INameDeresolver {
             qualifiedName = this.getImportQualifiedName(element, declaration);
         } else if (deresolvingNamespaces.isEmpty()) {
             qualifiedName = this.getQualifiedName(element);
+        } else if (this.isNavigatedSegment(context)) {
+            qualifiedName = this.getNavigatedSegmentName(element, deresolvingNamespaces.get(0));
         } else {
 
             List<String> qualifiedNames = new ArrayList<>();
@@ -178,6 +182,45 @@ public class FileNameDeresolver implements INameDeresolver {
             qualifiedName = qualifiedNames.stream().min(Comparator.comparingInt(String::length)).orElseGet(() -> this.getQualifiedName(element));
         }
         return qualifiedName;
+    }
+
+    /**
+     * Tells whether a reference names a member of the feature before it, as a segment after the first of a feature
+     * chain or the target of a feature chain expression: its name is looked up in that feature, never in the enclosing
+     * scopes of the reference.
+     */
+    private boolean isNavigatedSegment(Element context) {
+        boolean navigated = false;
+        if (context instanceof FeatureChaining chaining && chaining.getFeatureChained() != null) {
+            navigated = chaining.getFeatureChained().getOwnedFeatureChaining().indexOf(chaining) > 0;
+        } else if (context instanceof Membership membership && !(context instanceof OwningMembership)) {
+            navigated = membership.getMembershipOwningNamespace() instanceof FeatureChainExpression;
+        }
+        return navigated;
+    }
+
+    /**
+     * Names a segment navigated from the feature before it by a path that this feature resolves to the target, such
+     * as {@code nested::val} in {@code a.nested::val}. When no such path is found, the target's simple name is written
+     * if the feature binds that name to nothing else: SysON does not derive every supertype the linker follows, such
+     * as the library message type that {@code sourceEvent} in {@code sendSensedSpeed.sourceEvent} comes from. Otherwise
+     * the qualified name is written: it does not resolve, so reading the text back reports the reference instead of
+     * binding it to another feature.
+     */
+    private String getNavigatedSegmentName(Element element, Namespace navigatedFeature) {
+        String name = this.getResolvableDirectIdentifier(element, navigatedFeature, navigatedFeature);
+        if (name == null) {
+            name = this.getVisibleRelativeName(element, navigatedFeature, navigatedFeature, this.getPathElements(element)).orElse(null);
+        }
+        if (name == null) {
+            String simpleName = this.getElementName(element);
+            if (simpleName != null && !simpleName.isBlank() && this.getFirstNamed(navigatedFeature, true, simpleName).isEmpty()) {
+                name = new NameHelper().toPrintableName(simpleName);
+            } else {
+                name = this.getQualifiedName(element);
+            }
+        }
+        return name;
     }
 
     /**
@@ -385,16 +428,7 @@ public class FileNameDeresolver implements INameDeresolver {
                     this.deresolvedNamesCache.put(searchKey, directIdentifier);
                     return directIdentifier;
                 }
-                // should sourceNamespace be context or be contained in context, then private elements should be
-                // accessible while deresolving.
-                List<Membership> visibleMemberships = this.getPathMemberships(deresolvingNamespace,
-                        this.isContainerOrIdentity(deresolvingNamespace, sourceNamespace), pathElements);
-                // Path construction shares the visible-membership caches and must remain sequential.
-                Optional<String> relativeQualifiedName = visibleMemberships.stream()
-                        .map(membership -> this.buildRelativeQualifiedName(element, deresolvingNamespace, membership, sourceNamespace, pathElements))
-                        .filter(name -> name != null && !name.isBlank())
-                        .min(Comparator.comparingInt(String::length));
-
+                Optional<String> relativeQualifiedName = this.getVisibleRelativeName(element, sourceNamespace, deresolvingNamespace, pathElements);
                 if (relativeQualifiedName.isPresent()) {
                     qualifiedName = relativeQualifiedName.get();
                 } else {
@@ -409,6 +443,20 @@ public class FileNameDeresolver implements INameDeresolver {
         }
 
         return qualifiedName;
+    }
+
+    /**
+     * Returns the shortest path from a namespace to the element through the memberships visible in it, without
+     * looking in its enclosing namespaces. When the namespace contains the source namespace, its private memberships
+     * are visible too.
+     */
+    private Optional<String> getVisibleRelativeName(Element element, Namespace sourceNamespace, Namespace namespace, Set<Element> pathElements) {
+        List<Membership> visibleMemberships = this.getPathMemberships(namespace, this.isContainerOrIdentity(namespace, sourceNamespace), pathElements);
+        // Path construction shares the visible-membership caches and must remain sequential.
+        return visibleMemberships.stream()
+                .map(membership -> this.buildRelativeQualifiedName(element, namespace, membership, sourceNamespace, pathElements))
+                .filter(name -> name != null && !name.isBlank())
+                .min(Comparator.comparingInt(String::length));
     }
 
     /**
@@ -590,7 +638,11 @@ public class FileNameDeresolver implements INameDeresolver {
         return type.removeRedefinedFeatures(candidates);
     }
 
-    /** Returns the conjugated type, then the specialized types, of a type. */
+    /**
+     * Returns the conjugated type, then the specialized types, of a type, and the last feature of a feature chain,
+     * whose members the chain inherits as the linker resolves them (KerML 8.3.3.3.4): through {@code verify spec.req},
+     * the members of {@code req}.
+     */
     private List<Type> getGenerals(Type type) {
         return this.generalsCache.computeIfAbsent(type, key -> {
             List<Type> generals = new ArrayList<>();
@@ -602,6 +654,9 @@ public class FileNameDeresolver implements INameDeresolver {
                     .filter(specialization -> specialization.getGeneral() != null)
                     .map(specialization -> NonResolvingReads.loaded(specialization.getGeneral(), specialization))
                     .forEach(generals::add);
+            if (key instanceof Feature feature && !feature.getChainingFeature().isEmpty()) {
+                generals.add(feature.getChainingFeature().get(feature.getChainingFeature().size() - 1));
+            }
             return generals;
         });
     }

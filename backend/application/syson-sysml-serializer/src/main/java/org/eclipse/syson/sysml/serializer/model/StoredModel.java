@@ -24,12 +24,15 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.syson.sysml.serializer.names.NameEscaper;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.adapter.ElementAdapter;
+import org.omg.sysml.lang.sysml.ActionUsage;
 import org.omg.sysml.lang.sysml.ConjugatedPortDefinition;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
+import org.omg.sysml.lang.sysml.FeatureChaining;
 import org.omg.sysml.lang.sysml.Membership;
 import org.omg.sysml.lang.sysml.Namespace;
 import org.omg.sysml.lang.sysml.OwningMembership;
+import org.omg.sysml.lang.sysml.PerformActionUsage;
 import org.omg.sysml.lang.sysml.PortDefinition;
 import org.omg.sysml.lang.sysml.Redefinition;
 import org.omg.sysml.lang.sysml.ReferenceSubsetting;
@@ -358,39 +361,80 @@ public final class StoredModel {
     /**
      * Returns the feature an unnamed feature is named after, from its explicit relationships only: the redefined
      * feature of its first owned redefinition, or, for a variant usage, the referenced feature of its owned reference
-     * subsetting. As in the SysML logic, a relationship is owned by the feature only when the feature is its stored
-     * specific end (the redefining or referencing feature).
+     * subsetting. A perform action usage, such as {@code perform massTests;}, is named after the action it performs,
+     * the referenced feature of its owned reference subsetting or the last feature of that chain, else as any other
+     * feature. As in the SysML logic, a relationship is owned by the feature only when the feature is its specific end
+     * (the redefining or referencing feature).
      *
      * @param feature
      *            the feature
      * @return the naming feature, possibly a proxy, or {@code null}
      */
     public static Feature namingFeature(final Feature feature) {
-        final boolean variant = feature instanceof Usage && feature.eContainer() instanceof VariantMembership;
+        Feature naming = null;
+        if (feature instanceof final PerformActionUsage performAction) {
+            naming = performedAction(performAction);
+        }
+        if (naming == null) {
+            naming = firstNamingTarget(feature, feature instanceof Usage && feature.eContainer() instanceof VariantMembership);
+        }
+        return naming;
+    }
+
+    /** Returns the action a perform action usage performs, as the SysML logic derives it, or {@code null}. */
+    private static Feature performedAction(final PerformActionUsage performAction) {
+        Element performed = firstNamingTarget(performAction, true);
+        if (performed instanceof final Feature referenced) {
+            final List<Element> chain = referenced.getOwnedRelationship().stream()
+                    .filter(FeatureChaining.class::isInstance)
+                    .map(chaining -> value(chaining, SysMLPackage.eINSTANCE.getFeatureChaining_ChainingFeature()))
+                    .toList();
+            if (!chain.isEmpty()) {
+                performed = chain.get(chain.size() - 1);
+            }
+        }
+        Feature action = null;
+        if (performed instanceof final ActionUsage actionUsage) {
+            action = actionUsage;
+        }
+        return action;
+    }
+
+    private static Feature firstNamingTarget(final Feature feature, final boolean referencing) {
         return feature.getOwnedRelationship().stream()
                 .filter(relationship -> !relationship.isImplied())
-                .map(relationship -> namingTarget(feature, relationship, variant))
+                .map(relationship -> namingTarget(feature, relationship, referencing))
                 .filter(target -> target != null)
                 .findFirst()
                 .orElse(null);
     }
 
     /**
-     * Returns the feature that one owned relationship names the feature after: the referenced feature of a variant's
-     * reference subsetting, or the redefined feature of another feature's redefinition, when the feature is its specific
-     * end.
+     * Returns the feature that one owned relationship names the feature after: the referenced feature of its reference
+     * subsetting when the feature is named after the feature it references, else the redefined feature of its
+     * redefinition, when the feature is the specific end of the relationship.
      */
-    private static Feature namingTarget(final Feature feature, final Relationship relationship, final boolean variant) {
+    private static Feature namingTarget(final Feature feature, final Relationship relationship, final boolean referencing) {
         final SysMLPackage sysml = SysMLPackage.eINSTANCE;
         Feature target = null;
-        if (variant && relationship instanceof ReferenceSubsetting
-                && value(relationship, sysml.getReferenceSubsetting_ReferencingFeature()) == feature) {
+        if (referencing && relationship instanceof ReferenceSubsetting
+                && isReferencingEnd(feature, relationship)) {
             target = featureValue(relationship, sysml.getReferenceSubsetting_ReferencedFeature());
-        } else if (!variant && relationship instanceof Redefinition
+        } else if (!referencing && relationship instanceof Redefinition
                 && value(relationship, sysml.getRedefinition_RedefiningFeature()) == feature) {
             target = featureValue(relationship, sysml.getRedefinition_RedefinedFeature());
         }
         return target;
+    }
+
+    /**
+     * Tells whether a feature is the referencing end of a reference subsetting it owns: the stored end, else, when the
+     * end is not stored, the owning feature, as SysON derives it. A model projected from SysON never stores that end,
+     * which a parsed model does.
+     */
+    private static boolean isReferencingEnd(final Feature feature, final Relationship relationship) {
+        final Element storedEnd = value(relationship, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencingFeature());
+        return storedEnd == feature || storedEnd == null && relationship.getOwningRelatedElement() == feature;
     }
 
     private static Feature featureValue(final Relationship relationship, final EReference reference) {

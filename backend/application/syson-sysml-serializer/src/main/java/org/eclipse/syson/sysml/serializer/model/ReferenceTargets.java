@@ -395,7 +395,7 @@ public final class ReferenceTargets {
         String name = "";
         if (target != null && !target.eIsProxy()) {
             if (followsPath) {
-                name = this.renamedSegmentName(parsedName, target);
+                name = this.renamedSegmentName(relationship, parsedName, target);
             } else if (parsedName.isBlank() || !this.parsedNameDesignates(relationship, referenceName, parsedName, target)) {
                 name = this.firstReferenceTargetName(relationship, referenceName);
             }
@@ -406,12 +406,19 @@ public final class ReferenceTargets {
         return name;
     }
 
-    /** Returns the escaped name of a target navigated from a path, unless the parser spelling still names it. */
-    private String renamedSegmentName(final String parsedName, final Element target) {
+    /**
+     * Names a target navigated from a path, unless the parser spelling still names it: the caller's contextual name
+     * first, else the escaped simple name of the target. The simple name is not always right after a dot: in
+     * {@code a.nested::val}, {@code a.val} would designate another feature of the type of {@code a}.
+     */
+    private String renamedSegmentName(final Relationship relationship, final String parsedName, final Element target) {
         final String targetName = Objects.toString(StoredModel.name(target), "");
         String name = "";
         if (!targetName.isBlank() && (parsedName.isBlank() || !this.hasMatchingReferenceLeaf(parsedName, target, targetName))) {
-            name = new NameEscaper().escapeDeclaredName(targetName);
+            name = Objects.toString(SafeEmfAccess.get(() -> this.referenceNameResolver.resolve(target, relationship), ""), "");
+            if (name.isBlank()) {
+                name = new NameEscaper().escapeDeclaredName(targetName);
+            }
         }
         return name;
     }

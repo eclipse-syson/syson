@@ -12,9 +12,16 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.serializer.model;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
+import org.omg.sysml.lang.sysml.ActionUsage;
+import org.omg.sysml.lang.sysml.Feature;
+import org.omg.sysml.lang.sysml.FeatureChaining;
+import org.omg.sysml.lang.sysml.PerformActionUsage;
+import org.omg.sysml.lang.sysml.ReferenceSubsetting;
+import org.omg.sysml.lang.sysml.SysMLFactory;
 import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
 
 /**
@@ -36,5 +43,44 @@ class StoredModelTest {
         assertNull(StoredModel.owner(null));
         assertNull(StoredModel.owningNamespace(null));
         assertNull(StoredModel.owningType(null));
+    }
+
+    /**
+     * An unnamed perform action usage is named after the action it performs, also when its reference subsetting does
+     * not store its referencing end, as in a model projected from SysON: {@code perform massTests;} is named
+     * {@code massTests}, and {@code perform massTests.weighVehicle;} {@code weighVehicle}.
+     */
+    @Test
+    void namesPerformActionUsagesAfterThePerformedAction() {
+        ActionUsage massTests = this.action("massTests");
+        ActionUsage weighVehicle = this.action("weighVehicle");
+
+        assertEquals("massTests", StoredModel.name(this.perform(massTests)));
+
+        Feature chain = SysMLFactory.eINSTANCE.createFeature();
+        for (ActionUsage chained : new ActionUsage[] { massTests, weighVehicle }) {
+            FeatureChaining chaining = SysMLFactory.eINSTANCE.createFeatureChaining();
+            chaining.setChainingFeature(chained);
+            chain.getOwnedRelationship().add(chaining);
+        }
+        PerformActionUsage chainedPerform = this.perform(chain);
+        chainedPerform.getOwnedReferenceSubsetting().getOwnedRelatedElement().add(chain);
+        assertEquals("weighVehicle", StoredModel.name(chainedPerform));
+
+        assertNull(StoredModel.name(SysMLFactory.eINSTANCE.createPerformActionUsage()));
+    }
+
+    private ActionUsage action(String name) {
+        ActionUsage action = SysMLFactory.eINSTANCE.createActionUsage();
+        action.setDeclaredName(name);
+        return action;
+    }
+
+    private PerformActionUsage perform(Feature performed) {
+        PerformActionUsage perform = SysMLFactory.eINSTANCE.createPerformActionUsage();
+        ReferenceSubsetting subsetting = SysMLFactory.eINSTANCE.createReferenceSubsetting();
+        subsetting.setReferencedFeature(performed);
+        perform.getOwnedRelationship().add(subsetting);
+        return perform;
     }
 }
