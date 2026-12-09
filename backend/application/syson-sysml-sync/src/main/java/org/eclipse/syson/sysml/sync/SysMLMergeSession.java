@@ -444,6 +444,7 @@ public final class SysMLMergeSession {
                 blocked.add(this.changes.get(diff));
             }
         }
+        this.wording.carryEditedRefs(deferWording);
         return new SysMLMergeReport(merged, List.of(), overridden, blocked, this.pendingConflicts(), List.of());
     }
 

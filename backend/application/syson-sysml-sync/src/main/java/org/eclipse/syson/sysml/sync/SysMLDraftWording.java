@@ -78,6 +78,33 @@ final class SysMLDraftWording {
     }
 
     /**
+     * Gives the current elements the explicit {@code ref} of their draft counterparts wherever the draft added or removed
+     * it. On a usage that importing makes non-composite anyway, such as a part in a package, this changes no model
+     * content: no difference carries it, yet the user wrote it.
+     * <p>
+     * The other changes of wording, such as {@code specializes} written for {@code :>}, are formatting: they are not
+     * carried to the elements the draft did not change.
+     * </p>
+     *
+     * @param updateWording
+     *            runs or defers the updates to the wording adapters.
+     */
+    void carryEditedRefs(Consumer<Runnable> updateWording) {
+        this.comparison.getMatches().forEach(match -> this.carryEditedRefs(match, updateWording));
+    }
+
+    private void carryEditedRefs(Match match, Consumer<Runnable> updateWording) {
+        EObject origin = match.getOrigin();
+        EObject draft = match.getRight();
+        EObject current = match.getLeft();
+        if (origin != null && draft != null && current != null && this.importedText.hasExplicitRef(origin) != this.importedText.hasExplicitRef(draft)) {
+            boolean explicitRef = this.importedText.hasExplicitRef(draft);
+            updateWording.accept(() -> this.importedText.setExplicitRef(current, explicitRef));
+        }
+        match.getSubmatches().forEach(submatch -> this.carryEditedRefs(submatch, updateWording));
+    }
+
+    /**
      * Carries the keywords of an element the change added, or the spelling of the reference it set.
      */
     private void carry(ReferenceChange change, Consumer<Runnable> updateWording) {

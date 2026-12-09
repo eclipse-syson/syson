@@ -37,6 +37,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Merges a new text of a document into the current model as the SysON textual editor does: the origin is a snapshot of
@@ -141,6 +143,30 @@ public class SysMLTextualDraftMergerTest {
         assertThat(SysMLTextualDocuments.find(shop, "Shop::Helmet")).isEmpty();
         assertThat(SysMLTextualDocuments.find(shop, "Shop::Saddle")).isPresent();
         assertThat(SysMLTextualDocuments.find(shop, "Shop::Lock")).containsSame(lock);
+    }
+
+    @DisplayName("GIVEN a document shown in the editor, WHEN Alice only adds or removes ref on a usage that stays non-composite and saves, THEN the document is exported as she wrote it")
+    @ParameterizedTest(name = "{1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "package Shop { part a; }|part a;|ref part a;",
+        "package Shop { ref part a; }|ref part a;|part a;",
+    })
+    public void keepsRefOnlyEdits(String base, String written, String rewritten) {
+        var shop = new ResourceImpl(URI.createURI("memory:/Shop.sysml"));
+        this.current.getResources().add(shop);
+        shop.getContents().add(this.parser.parse(this.current, base).root());
+        var original = SysMLTextualDocuments.snapshot(this.current);
+        String shown = this.documents.serialize(shop);
+        String edited = shown.replace(written, rewritten);
+        assertThat(edited).isNotEqualTo(shown);
+
+        var preparation = this.merger.prepare(original, this.current, shop.getURI(), shown, edited);
+        assertThat(preparation.blockingDiagnostics()).isEmpty();
+        var report = preparation.session().orElseThrow().mergeNonConflictingChanges();
+
+        assertThat(report.isComplete()).isTrue();
+        assertThat(report.merged()).isEmpty();
+        assertThat(this.documents.serialize(shop)).isEqualTo(edited);
     }
 
     @DisplayName("GIVEN a model Bob did not change, WHEN Alice saves a new text, THEN her changes are merged, renamed elements keep their identity and references lead to the current model")

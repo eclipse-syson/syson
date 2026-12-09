@@ -196,7 +196,8 @@ public final class SysMLTextualDocuments {
 
     /**
      * Takes a snapshot of the documents of a project, as SysON does when a textual editor shows a document: a new
-     * resource set holding copies of the documents with the same URIs and identifiers, referring to the same libraries.
+     * resource set holding copies of the documents with the same URIs, identifiers and recorded keywords, referring to the
+     * same libraries.
      *
      * @param project
      *            the resource set of a project.
@@ -212,6 +213,7 @@ public final class SysMLTextualDocuments {
             copies.put(document, new ArrayList<>(copier.copyAll(document.getContents())));
         }
         copier.copyReferences();
+        new ImportedText().copyKeywords(copier);
         copies.forEach((document, roots) -> {
             Resource copy = new XMIResourceImpl(document.getURI());
             copy.getContents().addAll(roots);
