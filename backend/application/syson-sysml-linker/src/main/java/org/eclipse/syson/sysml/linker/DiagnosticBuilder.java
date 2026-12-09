@@ -356,9 +356,23 @@ public final class DiagnosticBuilder {
      *            the {@link QualifiedName}
      */
     private void addNotResolvedInfo(String messageFormat, Namespace namespace, QualifiedName qualifiedName) {
-        QualifiedName contextName = this.getDiagnosticQualifiedName(namespace);
-        String message = String.format(messageFormat, contextName, qualifiedName);
-        this.addContextDiagnostic(Diagnostic.INFO, message, namespace, qualifiedName);
+        // Formatted on first read: naming the namespace can compute implicit specializations, and most of these
+        // diagnostics are discarded with their context once the name resolves elsewhere.
+        this.getDiagnosticContext().add(new BasicDiagnostic(Diagnostic.INFO, null, 0, null, new Object[] { namespace, qualifiedName }) {
+            @Override
+            public String getMessage() {
+                if (this.message == null) {
+                    this.message = String.format(messageFormat, DiagnosticBuilder.this.getDiagnosticQualifiedName(namespace), qualifiedName);
+                }
+                return this.message;
+            }
+
+            @Override
+            public String toString() {
+                this.getMessage();
+                return super.toString();
+            }
+        });
     }
 
     /**

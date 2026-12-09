@@ -1,5 +1,5 @@
 /*******************************************************************************
-* Copyright (c) 2023, 2025 Obeo.
+* Copyright (c) 2023, 2026 Obeo.
 * This program and the accompanying materials
 * are made available under the terms of the Eclipse Public License v2.0
 * which accompanies this distribution, and is available at
@@ -266,14 +266,14 @@ public class UsageImpl extends FeatureImpl implements Usage {
      */
     @Override
     public boolean isMayTimeVary() {
-        boolean isMayTimeVary = false;
-        isMayTimeVary = this.getOwningType() != null;
-        isMayTimeVary = isMayTimeVary && this.getOwningType().specializesFromLibrary("Occurrences::Occurrence");
-        isMayTimeVary = isMayTimeVary && !this.isIsPortion();
-        isMayTimeVary = isMayTimeVary && !this.specializesFromLibrary("Links::SelfLink");
-        isMayTimeVary = isMayTimeVary && !this.specializesFromLibrary("Occurrences::HappensLink");
-        isMayTimeVary = isMayTimeVary && (this.isIsComposite() && !this.specializesFromLibrary("Actions::Action"));
-        return isMayTimeVary;
+        // The field tests come first: each library lookup computes the memberships of every enclosing scope.
+        return this.isIsComposite()
+                && !this.isIsPortion()
+                && this.getOwningType() != null
+                && this.getOwningType().specializesFromLibrary("Occurrences::Occurrence")
+                && !this.specializesFromLibrary("Links::SelfLink")
+                && !this.specializesFromLibrary("Occurrences::HappensLink")
+                && !this.specializesFromLibrary("Actions::Action");
     }
 
     /**

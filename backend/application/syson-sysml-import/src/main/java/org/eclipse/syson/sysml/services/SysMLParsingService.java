@@ -48,6 +48,7 @@ import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
+import org.eclipse.syson.sysml.util.ElementUtil;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.Membership;
 import org.omg.sysml.lang.sysml.NamespaceImport;
@@ -193,7 +194,8 @@ public class SysMLParsingService {
             ISysMLParseResult<?> parsed, List<Message> messages, Map<Namespace, Set<Namespace>> importsToAdd) {
         ResourceSet workspace = new ResourceSetImpl();
         workspace.getPackageRegistry().put(SysMLPackage.eNS_URI, SysMLPackage.eINSTANCE);
-        ImplicitSpecializationServices.install(workspace, new ImplicitSpecializationService());
+        // Standard library types never change during a parse: compute their implicit specializations once.
+        ImplicitSpecializationServices.install(workspace, new ImplicitSpecializationService(type -> ElementUtil.isStandardLibraryResource(type.eResource())));
         var forward = new ContextCopier();
         // shortcut: copies the complete context per operation; add snapshot caching only if profiling justifies its invalidation complexity.
         for (Resource resource : List.copyOf(context)) {
