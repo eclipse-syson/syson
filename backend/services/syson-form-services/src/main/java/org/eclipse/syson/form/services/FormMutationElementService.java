@@ -80,14 +80,16 @@ public class FormMutationElementService {
      *            the feedback message service
      * @param formQueryElementService
      *            the form query element service
+     * @param deleteService
+     *            the non-null delete service
      */
-    public FormMutationElementService(IFeedbackMessageService feedbackMessageService, FormQueryElementService formQueryElementService) {
+    public FormMutationElementService(IFeedbackMessageService feedbackMessageService, FormQueryElementService formQueryElementService, DeleteService deleteService) {
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.formQueryElementService = Objects.requireNonNull(formQueryElementService);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
         this.metamodelMutationImportService = new MetamodelMutationImportService();
         this.elementInitializerSwitch = new ElementInitializerSwitch();
-        this.deleteService = new DeleteService(this.feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
     }
 
     /**

@@ -47,12 +47,26 @@ public class ToolService {
 
     protected final UtilService utilService;
 
-    public ToolService(IIdentityService identityService, IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService, ISysMLMoveElementService moveService) {
+    /**
+     * Creates the tool service.
+     *
+     * @param identityService
+     *            the non-null identity service
+     * @param objectSearchService
+     *            the non-null object search service
+     * @param feedbackMessageService
+     *            the non-null feedback message service
+     * @param moveService
+     *            the non-null move service
+     * @param deleteService
+     *            the non-null delete service
+     */
+    public ToolService(IIdentityService identityService, IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService, ISysMLMoveElementService moveService, DeleteService deleteService) {
         this.identityService = Objects.requireNonNull(identityService);
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.moveService = Objects.requireNonNull(moveService);
-        this.deleteService = new DeleteService(this.feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
     }
 

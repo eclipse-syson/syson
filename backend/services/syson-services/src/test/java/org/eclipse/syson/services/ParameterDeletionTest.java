@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -26,6 +27,8 @@ import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.sirius.emfjson.resource.JsonResourceFactoryImpl;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.Behavior;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureDirectionKind;
@@ -56,7 +59,7 @@ class ParameterDeletionTest {
 
     private final List<Message> feedback = new ArrayList<>();
 
-    private final DeleteService deleteService = new DeleteService(new IFeedbackMessageService.NoOp() {
+    private final DeleteService deleteService = this.createDeleteService(new IFeedbackMessageService.NoOp() {
         @Override
         public void addFeedbackMessage(Message message) {
             ParameterDeletionTest.this.feedback.add(message);
@@ -457,4 +460,11 @@ class ParameterDeletionTest {
         relationship.setRedefinedFeature(target);
         return relationship;
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }

@@ -15,11 +15,15 @@ package org.eclipse.syson.form.services;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.ILabelService;
+import org.eclipse.syson.services.DeleteService;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.AnalysisCaseDefinition;
 import org.eclipse.syson.sysml.AnalysisCaseUsage;
 import org.eclipse.syson.sysml.CalculationDefinition;
@@ -56,7 +60,7 @@ public class FormMutationElementServiceTest {
     @BeforeEach
     public void setUp() {
         FormQueryElementService formQueryElementService = new FormQueryElementService(List.of(), element -> false, List.of(), new ILabelService.NoOp());
-        this.formMutationElementService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), formQueryElementService);
+        this.formMutationElementService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), formQueryElementService, this.createDeleteService(new IFeedbackMessageService.NoOp()));
     }
 
     @Test
@@ -183,4 +187,11 @@ public class FormMutationElementServiceTest {
 
         assertThat(partUsage.getOwnedRelationship()).isEmpty();
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }

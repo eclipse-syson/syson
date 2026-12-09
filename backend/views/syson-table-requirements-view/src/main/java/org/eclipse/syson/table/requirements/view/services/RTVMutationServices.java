@@ -18,7 +18,6 @@ import java.util.Optional;
 
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.sirius.components.core.api.IEditingContext;
-import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.tables.Table;
 import org.eclipse.syson.services.DeleteService;
@@ -44,9 +43,17 @@ public class RTVMutationServices {
 
     private final DeleteService deleteService;
 
-    public RTVMutationServices(IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService) {
+    /**
+     * Creates the r t v mutation services.
+     *
+     * @param objectSearchService
+     *            the non-null object search service
+     * @param deleteService
+     *            the non-null delete service
+     */
+    public RTVMutationServices(IObjectSearchService objectSearchService, DeleteService deleteService) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
-        this.deleteService = new DeleteService(feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
     }
 
     public boolean removeFromExposedElements(RequirementUsage requirementUsage, IEditingContext editingContext, Table siriusTable) {

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.eclipse.emf.ecore.EcorePackage;
@@ -33,6 +34,9 @@ import org.eclipse.sirius.web.application.editingcontext.EditingContext;
 import org.eclipse.syson.form.services.FormMutationElementService;
 import org.eclipse.syson.form.services.FormQueryElementService;
 import org.eclipse.syson.form.services.aql.FormMutationAQLService;
+import org.eclipse.syson.services.DeleteService;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.junit.jupiter.api.Test;
@@ -63,7 +67,7 @@ public class SysONDetailsViewDescriptionProviderTest {
         assertThat(widgets).hasSize(2);
 
         var queryService = new FormQueryElementService(List.of(), element -> false, List.of(), new ILabelService.NoOp());
-        var mutationService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), queryService);
+        FormMutationElementService mutationService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), queryService, this.createDeleteService(new IFeedbackMessageService.NoOp()));
         var interpreter = new AQLInterpreter(List.of(), List.of(new FormMutationAQLService(mutationService)), List.of(SysmlPackage.eINSTANCE, EcorePackage.eINSTANCE));
         for (var widget : widgets) {
             var subsetting = SysmlFactory.eINSTANCE.createSubsetting();
@@ -83,4 +87,11 @@ public class SysONDetailsViewDescriptionProviderTest {
             assertThat(subsetting.isIsImplied()).isFalse();
         }
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }

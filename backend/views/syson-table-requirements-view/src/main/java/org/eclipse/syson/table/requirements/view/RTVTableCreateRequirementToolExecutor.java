@@ -18,13 +18,13 @@ import java.util.Objects;
 import org.eclipse.sirius.components.collaborative.api.ChangeKind;
 import org.eclipse.sirius.components.collaborative.tables.api.IToolMenuEntryExecutor;
 import org.eclipse.sirius.components.core.api.IEditingContext;
-import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.representations.Failure;
 import org.eclipse.sirius.components.representations.IStatus;
 import org.eclipse.sirius.components.representations.Success;
 import org.eclipse.sirius.components.tables.Table;
 import org.eclipse.sirius.components.tables.descriptions.TableDescription;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.sysml.ViewUsage;
 import org.eclipse.syson.table.requirements.view.services.RTVMutationServices;
 import org.springframework.stereotype.Service;
@@ -41,9 +41,17 @@ public class RTVTableCreateRequirementToolExecutor implements IToolMenuEntryExec
 
     private final RTVMutationServices mutationServices;
 
-    public RTVTableCreateRequirementToolExecutor(IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService) {
+    /**
+     * Creates the r t v table create requirement tool executor.
+     *
+     * @param objectSearchService
+     *            the non-null object search service
+     * @param deleteService
+     *            the non-null delete service
+     */
+    public RTVTableCreateRequirementToolExecutor(IObjectSearchService objectSearchService, DeleteService deleteService) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
-        this.mutationServices = new RTVMutationServices(this.objectSearchService, feedbackMessageService);
+        this.mutationServices = new RTVMutationServices(this.objectSearchService, Objects.requireNonNull(deleteService));
     }
 
     @Override

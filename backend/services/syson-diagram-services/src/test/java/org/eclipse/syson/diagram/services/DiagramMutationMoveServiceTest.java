@@ -21,14 +21,18 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.labels.StyledString;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.api.ISysMLMoveElementService;
 import org.eclipse.syson.services.api.MoveStatus;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +61,7 @@ public class DiagramMutationMoveServiceTest {
         TestLabelService labelService = new TestLabelService()
                 .withLabel(droppedElement, DROPPED_LABEL)
                 .withLabel(targetElement, TARGET_LABEL);
-        DiagramMutationMoveService service = new DiagramMutationMoveService(feedbackMessageService, labelService, moveService, diagramMutationExposeService, diagramQueryElementService);
+        DiagramMutationMoveService service = new DiagramMutationMoveService(feedbackMessageService, labelService, moveService, diagramMutationExposeService, diagramQueryElementService, this.createDeleteService(new IFeedbackMessageService.NoOp()));
 
         when(moveService.moveSemanticElement(droppedElement, targetElement)).thenReturn(MoveStatus.buildFailure("move refused"));
 
@@ -103,4 +107,11 @@ public class DiagramMutationMoveServiceTest {
             return this.labels.getOrDefault(object, StyledString.of(""));
         }
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }

@@ -30,6 +30,7 @@ import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.syson.services.RelatedElementsSwitch;
+import org.eclipse.syson.services.api.IDeletionMessageService;
 import org.eclipse.syson.sysml.Behavior;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
@@ -61,6 +62,8 @@ public final class DeletionPlan {
 
     /** The requested element can be cleared only when it was selected directly. */
     private final Element selectedElement;
+
+    private final IDeletionMessageService messageService;
 
     /** Publishes feedback for local parameter configuration actually cleared by this plan. */
     private final IFeedbackMessageService feedbackMessageService;
@@ -112,8 +115,11 @@ public final class DeletionPlan {
      *            the non-null element requested for deletion
      * @param feedbackMessageService
      *            a feedback message service used to report information to the user
+     * @param messageService
+     *            the non-null provider of customizable deletion messages
      */
-    public DeletionPlan(Element element, IFeedbackMessageService feedbackMessageService) {
+    public DeletionPlan(Element element, IFeedbackMessageService feedbackMessageService, IDeletionMessageService messageService) {
+        this.messageService = Objects.requireNonNull(messageService);
         this.selectedElement = Objects.requireNonNull(element);
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.dependencyAnalysis = new FeatureDependencyAnalysis();
@@ -156,8 +162,7 @@ public final class DeletionPlan {
         this.redirections.forEach(Redefinition::setRedefinedFeature);
         SysONEcoreUtil.deleteAll(this.deletionRoots, true);
         if (clearedParameterName != null) {
-            String message = ("Parameter '%s' could not be deleted because it would shift a later redefined parameter in the signature."
-                    + " Its local configuration was cleared.").formatted(clearedParameterName);
+            String message = this.messageService.getParameterConfigurationClearedMessage(clearedParameterName);
             this.feedbackMessageService.addFeedbackMessage(new Message(message, MessageLevel.WARNING));
         }
         return List.of();

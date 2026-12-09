@@ -30,5 +30,53 @@ Use `elementLabel` to format other model elements referenced by the message.
 Return `Optional.empty()` when the information needed for a custom message is unavailable; the validator then produces a generic diagnostic containing the rule name, location, and element metaclass.
 See xref:user-manual:features/validation.adoc[Validation] for the location notation.
 
+[#customize-deletion-messages]
+== Customize deletion messages
+
+Semantic deletion uses `org.eclipse.syson.services.api.IDeletionMessageService` to format warnings for cleared parameter configurations and deletions cancelled by redefinition cycles.
+`IFeedbackMessageService` still publishes these warnings; changing their text does not change deletion behavior or message severity.
+The default `DeletionMessageService` resolves its messages using a dedicated `MessageSourceAccessor`.
+
+To change wording, add a UTF-8 catalog to your application's classpath, for example `messages/customer-deletion.properties`:
+
+[source,properties]
+----
+PARAMETER_CONFIGURATION_CLEARED=The parameter {0} has been reset. Its position has been retained.
+----
+
+Then configure its basename without a file extension:
+
+[source,properties]
+----
+syson.messages.deletion.basenames=messages/customer-deletion
+----
+
+Several override basenames can be supplied as a comma-separated list, in priority order.
+SysON's `messages/syson-deletion` catalog is always appended as the fallback, so a downstream catalog only needs to contain the keys it changes.
+The supported keys and arguments are:
+
+[cols="1,2"]
+|===
+|Key |Arguments
+|`PARAMETER_CONFIGURATION_CLEARED` |`{0}`: printable qualified parameter name captured before its local configuration is cleared.
+|`DELETION_CANCELLED_BY_REDEFINITION_CYCLE` |`{0}`: selected element's document-qualified location; `{1}`: closed redefinition cycle path.
+|===
+
+Patterns use Java `MessageFormat` syntax, rather than `%s` placeholders.
+Write two single quotes (`''`) to display a literal single quote in a pattern containing arguments.
+Argument values themselves do not need escaping.
+
+The accessor uses `spring.mvc.locale`, defaulting to `en`.
+Localized variants such as `messages/customer-deletion_fr.properties` can be provided for the configured language.
+The base SysON catalog supplies English defaults; the server's operating-system locale does not select a different fallback language.
+This configuration selects one application locale, not a locale per user or WebSocket event.
+
+For Java customization, contribute a Spring bean implementing `IDeletionMessageService` and mark it `@Primary`.
+Implement `getParameterConfigurationClearedMessage(String)` and `getDeletionCancelledByRedefinitionCycleMessage(String, String)` to return the complete user-facing text.
+The supplied arguments are strings, so the provider does not need to access or modify the semantic model.
+
+`DeleteService` is a shared Spring service injected into its callers, ensuring that the same selected message provider is used by editing, diagram, form, move and table operations.
+When constructing it outside Spring, pass an `IFeedbackMessageService` and an `IDeletionMessageService` explicitly.
+
 Interested in extending {product}?
 Feel free to xref:ROOT:help.adoc[contact us] for more details.

@@ -15,7 +15,6 @@ package org.eclipse.syson.services;
 import java.util.Objects;
 
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.syson.services.api.IDefaultSysMLMoveElementService;
 import org.eclipse.syson.services.api.ISysMLMoveElementCheckerService;
 import org.eclipse.syson.services.api.MoveStatus;
@@ -44,9 +43,17 @@ public class DefaultSysMLMoveElementService implements IDefaultSysMLMoveElementS
 
     private final ISysMLMoveElementCheckerService moveElementCheckerService;
 
-    public DefaultSysMLMoveElementService(ISysMLMoveElementCheckerService moveElementCheckerService, IFeedbackMessageService feedbackMessageService) {
+    /**
+     * Creates the default SysML move service.
+     *
+     * @param moveElementCheckerService
+     *            the non-null move element checker service
+     * @param deleteService
+     *            the non-null delete service
+     */
+    public DefaultSysMLMoveElementService(ISysMLMoveElementCheckerService moveElementCheckerService, DeleteService deleteService) {
         this.moveElementCheckerService = Objects.requireNonNull(moveElementCheckerService);
-        this.deleteService = new DeleteService(feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
     }
 

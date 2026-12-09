@@ -17,14 +17,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.labels.StyledString;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.api.ISysMLMoveElementService;
 import org.eclipse.syson.services.api.MoveStatus;
+import org.eclipse.syson.services.messages.DeletionMessageService;
+import org.eclipse.syson.services.messages.DeletionMessageServiceConfiguration;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
@@ -105,7 +109,7 @@ public class DiagramMutationToolServiceTest {
             labelService.withLabel(thirdObject, thirdLabel);
         }
 
-        DiagramMutationToolService service = new DiagramMutationToolService(feedbackMessageService, moveService, labelService);
+        DiagramMutationToolService service = new DiagramMutationToolService(feedbackMessageService, moveService, labelService, this.createDeleteService(new IFeedbackMessageService.NoOp()));
         return new TestServices(service, moveService, feedbackMessageService);
     }
 
@@ -183,4 +187,11 @@ public class DiagramMutationToolServiceTest {
             return this.labels.getOrDefault(object, StyledString.of(""));
         }
     }
+
+    private DeleteService createDeleteService(IFeedbackMessageService feedbackService) {
+        DeletionMessageServiceConfiguration configuration = new DeletionMessageServiceConfiguration();
+        DeletionMessageService messages = new DeletionMessageService(configuration.createDeletionMessageSourceAccessor(new String[0], Locale.ENGLISH));
+        return new DeleteService(feedbackService, messages);
+    }
+
 }
