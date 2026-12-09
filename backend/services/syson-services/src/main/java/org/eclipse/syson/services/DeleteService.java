@@ -43,8 +43,7 @@ public class DeleteService {
      * Creates a deletion service that reports cancelled operations.
      *
      * @param feedbackMessageService
-     *            the non-null service receiving the location and cycle that prevented deletion; the application's
-     *            request-scoped implementation requires an active request when a message is reported
+     *            the non-null service receiving messages
      */
     public DeleteService(IFeedbackMessageService feedbackMessageService) {
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
@@ -54,13 +53,14 @@ public class DeleteService {
      * Deletes the requested element and affected related elements using a {@link DeletionPlan}. If the affected
      * dependency graph contains a cycle involving a feature outside the final deletion scope, leaves the model
      * unchanged and reports the cycle through feedback. Fully deleted cycles do not prevent deletion.
+     * A selected intermediate parameter may remain in its original slot with its local configuration cleared.
      *
      * @param element
      *            the non-null element requested for deletion
      * @return the requested element, unchanged when deletion is cancelled
      */
     public EObject deleteFromModel(Element element) {
-        List<Feature> cycle = new DeletionPlan(element).execute();
+        List<Feature> cycle = new DeletionPlan(element, this.feedbackMessageService).execute();
         if (!cycle.isEmpty()) {
             String cyclePath = cycle.stream().map(this::getElementLocation).collect(Collectors.joining(" -> "));
             String message = "Deletion of '%s' was cancelled because a redefinition cycle includes an element outside the deletion scope (redefining -> redefined): %s. No model elements were deleted."

@@ -15,11 +15,16 @@ package org.eclipse.syson.application.services;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.ECrossReferenceAdapter;
 import org.eclipse.sirius.components.core.api.IEditingContextSearchService;
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
@@ -28,23 +33,30 @@ import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.sirius.web.application.document.services.LoadingReport;
 import org.eclipse.sirius.web.application.document.services.api.ExternalResourceLoadingResult;
+import org.eclipse.sirius.web.application.editingcontext.services.api.IResourceLoader;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.Package;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.Redefinition;
+import org.eclipse.syson.sysml.Specialization;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
 import org.eclipse.syson.sysml.upload.SysMLExternalResourceLoaderService;
+import org.eclipse.syson.sysml.util.VirtualLinkAdapter;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -73,6 +85,9 @@ public class FeatureDeletionIntegrationTests extends AbstractIntegrationTests {
 
     @Autowired
     private SysMLExternalResourceLoaderService resourceLoader;
+
+    @Autowired
+    private IResourceLoader documentResourceLoader;
 
     @Autowired
     private IFeedbackMessageService feedbackMessageService;
@@ -400,6 +415,277 @@ public class FeatureDeletionIntegrationTests extends AbstractIntegrationTests {
         assertThat(typed.getOwnedFeature()).isEmpty();
         assertThat(specialized.getOwnedFeature()).isEmpty();
         assertThat(local.eResource()).isNull();
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN an action with positional redefinitions, WHEN the middle input is cleared and the document reloaded, THEN its slot and later mappings persist")
+    public void clearImplicitParameterThroughEditService() throws IOException {
+        // GIVEN this reduced version of the reported model. The action and the ports inherit their names.
+        String model = """
+                package Package1 {
+                    package Example {
+                        part def PD1 {
+                            part partPD3 : PD3;
+                        }
+                        part def PD3 {
+                            action a1 : A1;
+                        }
+                        action def A1 {
+                            in ref port p1 {
+                                attribute p1a1;
+                            }
+                            in ref port p2 {
+                                attribute p2a1;
+                            }
+                            out ref port p3 {
+                                attribute p3a1;
+                            }
+                        }
+                        ref part part3 : PD1 {
+                            part :>> partPD3 {
+                                action :>> a1 {
+                                    in ref port;
+                                    in ref port {
+                                        attribute :>> p2a1;
+                                    }
+                                    out ref port {
+                                        attribute :>> p3a1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        resource.setURI(URI.createURI("sirius:///" + UUID.randomUUID()));
+        Feature part3 = this.findFeature(resource, "part3");
+        Feature partPD3 = part3.getOwnedFeature().getFirst();
+        Feature a1 = partPD3.getOwnedFeature().getFirst();
+        Feature p2 = a1.getOwnedFeature().get(1);
+        Feature inheritedP2 = this.findFeature(resource, "p2");
+        Feature p3 = a1.getOwnedFeature().getLast();
+        Feature inheritedP3 = this.findFeature(resource, "p3");
+        FeatureMembership p2Membership = p2.getOwningFeatureMembership();
+        List<String> a1ParameterIds = p2.getOwningType().getOwnedFeature().stream().map(Feature::getElementId).toList();
+        assertThat(p2.getDeclaredName()).isNull();
+        assertThat(p2.effectiveName()).isEqualTo("p2");
+        assertThat(p2.getOwnedFeature()).hasSize(1);
+        assertThat(p2.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(inheritedP2);
+
+        // WHEN deleting the selected middle input in a request, where Sirius Web collects the feedback.
+        RequestAttributes previousRequest = RequestContextHolder.getRequestAttributes();
+        ServletRequestAttributes request = new ServletRequestAttributes(new MockHttpServletRequest());
+        RequestContextHolder.setRequestAttributes(request);
+        try {
+            this.editService.delete(p2);
+
+            // THEN the same input stays in place, the positional mapping is stable, and the warning identifies its local path.
+            assertThat(p2.getOwningFeatureMembership()).isSameAs(p2Membership);
+            assertThat(p2.getDeclaredName()).isNull();
+            assertThat(p2.getOwnedFeature()).isEmpty();
+            assertThat(p2.effectiveName()).isEqualTo(inheritedP2.effectiveName());
+            assertThat(p3.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(inheritedP3);
+            assertThat(this.feedbackMessageService.getFeedbackMessages().stream()
+                    .filter(message -> message.level() == MessageLevel.WARNING).map(message -> message.body()).toList())
+                    .containsExactly("Parameter 'Package1::Example::part3::partPD3::a1::p2' could not be deleted because it would shift a later redefined parameter in the signature."
+                            + " Its local configuration was cleared.");
+        } finally {
+            RequestContextHolder.setRequestAttributes(previousRequest);
+            request.requestCompleted();
+        }
+
+        // WHEN saving the confirmed model and reloading the document through the application resource loader.
+        ByteArrayOutputStream saved = new ByteArrayOutputStream();
+        resource.save(saved, Map.of());
+        ResourceSet resourceSet = context.getDomain().getResourceSet();
+        resourceSet.getResources().remove(resource);
+        Resource reloaded = this.documentResourceLoader.toResource(resourceSet, resource.getURI().lastSegment(), "feature-deletion.sysml",
+                saved.toString(StandardCharsets.UTF_8), false, false).orElseThrow();
+
+        // THEN the same IDs occupy the same slots, and implicit targets are recomputed from the reloaded model.
+        Feature reloadedA1 = this.findFeature(reloaded, "part3").getOwnedFeature().getFirst().getOwnedFeature().getFirst();
+        List<Feature> reloadedA1Parameters = reloadedA1.getOwnedFeature();
+        Feature reloadedP3 = reloadedA1Parameters.getLast();
+        Feature reloadedP2 = reloadedA1Parameters.get(1);
+        assertThat(reloadedA1Parameters).extracting(Feature::getElementId).containsExactlyElementsOf(a1ParameterIds);
+        assertThat(reloadedP2.getDeclaredName()).isNull();
+        assertThat(reloadedP2.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(this.findFeature(reloaded, "p2"));
+        assertThat(reloadedP3.getOwnedRedefinition()).extracting(Redefinition::getRedefinedFeature).containsExactly(this.findFeature(reloaded, "p3"));
+    }
+
+    @ParameterizedTest(name = "Materialized implicit relationships: {0}")
+    @ValueSource(booleans = { false, true })
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN an entry action implicitly redefining the library action, WHEN deleting it, THEN its dependent relies on its implicit role without storing a library redefinition")
+    public void redirectThroughImplicitEntryAction(boolean materialized) {
+        // GIVEN this SysML model, with the same semantic relationships in both storage variants.
+        String model = """
+                package Model {
+                    state def Parent {
+                        entry action middleEntry;
+                    }
+                    state def Child :> Parent {
+                        entry action leafEntry redefines Parent::middleEntry;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Feature middleEntry = this.findFeature(resource, "middleEntry");
+        Feature leafEntry = this.findFeature(resource, "leafEntry");
+        Redefinition leafEntryRedefinition = leafEntry.getOwnedRedefinition().getFirst();
+        // The entry role requires middleEntry to redefine States::StateAction::entryAction without an explicit clause.
+        List<Specialization> impliedSpecializations = middleEntry.getOwnedSpecialization().stream().filter(Specialization::isIsImplied).toList();
+        Redefinition impliedRedefinition = impliedSpecializations.stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .findFirst().orElseThrow();
+        Feature entryAction = impliedRedefinition.getRedefinedFeature();
+        assertThat(entryAction.getDeclaredName()).isEqualTo("entryAction");
+        assertThat(entryAction.getOwningType().getDeclaredName()).isEqualTo("StateAction");
+        assertThat(middleEntry.getDirection()).isNull();
+        assertThat(leafEntryRedefinition.getRedefinedFeature()).isSameAs(middleEntry);
+        if (materialized) {
+            // Store the relationships actually inferred by SysON, as an interchange file may do.
+            middleEntry.getOwnedRelationship().addAll(impliedSpecializations);
+            middleEntry.setIsImpliedIncluded(true);
+        }
+
+        // WHEN deleting the intermediate entry action through the application's edit service.
+        this.editService.delete(middleEntry);
+
+        // THEN the dependent survives, but its explicit link is removed because its entry role supplies the same target.
+        assertThat(middleEntry.eResource()).isNull();
+        assertThat(leafEntry.eResource()).isSameAs(resource);
+        assertThat(leafEntryRedefinition.eContainer()).isNull();
+        assertThat(leafEntry.getOwnedRelationship()).noneMatch(Redefinition.class::isInstance);
+        assertThat(leafEntry.getOwnedRedefinition()).isEmpty();
+        List<Redefinition> redefinitions = leafEntry.getOwnedSpecialization().stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .toList();
+        assertThat(redefinitions).singleElement().satisfies(redefinition -> {
+            assertThat(redefinition.isIsImplied()).isTrue();
+            assertThat(redefinition.getRedefinedFeature()).isSameAs(entryAction);
+            assertThat(redefinition.eContainer()).isNull();
+            assertThat(redefinition.eAdapters()).anyMatch(VirtualLinkAdapter.class::isInstance);
+        });
+        List<Redefinition> recomputedRedefinitions = leafEntry.getOwnedSpecialization().stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .toList();
+        assertThat(recomputedRedefinitions)
+                .singleElement().satisfies(redefinition -> {
+                    assertThat(redefinition).isNotSameAs(redefinitions.getFirst());
+                    assertThat(redefinition.getRedefinedFeature()).isSameAs(entryAction);
+                });
+        assertThat(entryAction.eResource()).isNotNull();
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN an ordinary action redefining a parent's entry action, WHEN deleting the parent's entry, THEN the dependent keeps an explicit link because its role cannot imply the replacement")
+    public void retainExplicitRedefinitionWithoutImplicitEntryRole() {
+        // GIVEN this SysML model. Child::dependent has no entry role and needs its explicit redefinition.
+        String model = """
+                package Model {
+                    state def Parent {
+                        entry action middleEntry;
+                    }
+                    state def Child :> Parent {
+                        action dependent redefines Parent::middleEntry;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Feature middleEntry = this.findFeature(resource, "middleEntry");
+        Feature dependent = this.findFeature(resource, "dependent");
+        Redefinition dependentRedefinition = dependent.getOwnedRedefinition().getFirst();
+        Feature entryAction = middleEntry.getOwnedSpecialization().stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .map(Redefinition::getRedefinedFeature)
+                .findFirst().orElseThrow();
+        assertThat(dependentRedefinition.getRedefinedFeature()).isSameAs(middleEntry);
+
+        // WHEN removing the intermediate entry action.
+        this.editService.delete(middleEntry);
+
+        // THEN the same stored relationship is redirected; dropping it would lose the dependent's redefinition.
+        assertThat(middleEntry.eResource()).isNull();
+        assertThat(dependent.eResource()).isSameAs(resource);
+        assertThat(dependent.getOwnedRedefinition()).containsExactly(dependentRedefinition);
+        assertThat(dependentRedefinition.eContainer()).isSameAs(dependent);
+        assertThat(dependentRedefinition.isIsImplied()).isFalse();
+        assertThat(dependentRedefinition.getRedefinedFeature()).isSameAs(entryAction);
+    }
+
+    @Test
+    @GivenSysONServer({ SimpleProjectElementsTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN state entry actions without explicit redefinitions, WHEN deleting the parent's entry, THEN the child's sole implicit redefinition is recomputed without being stored")
+    public void recomputeImplicitEntryActionWithoutStoredRedefinition() {
+        // GIVEN this SysML model. Each entry role independently implies a link to States::StateAction::entryAction.
+        // Child::leafEntry has no explicit link to Parent::middleEntry.
+        String model = """
+                package Model {
+                    state def Parent {
+                        entry action middleEntry;
+                    }
+                    state def Child :> Parent {
+                        entry action leafEntry;
+                    }
+                }
+                """;
+        IEMFEditingContext context = (IEMFEditingContext) this.editingContextSearchService
+                .findById(SimpleProjectElementsTestProjectData.EDITING_CONTEXT_ID).orElseThrow();
+        Resource resource = this.importModel(context, model);
+        Feature middleEntry = this.findFeature(resource, "middleEntry");
+        Feature leafEntry = this.findFeature(resource, "leafEntry");
+        Redefinition initialRedefinition = leafEntry.getOwnedSpecialization().stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .findFirst().orElseThrow();
+        Feature entryAction = initialRedefinition.getRedefinedFeature();
+        assertThat(entryAction.getDeclaredName()).isEqualTo("entryAction");
+        assertThat(entryAction.getOwningType().getDeclaredName()).isEqualTo("StateAction");
+        assertThat(leafEntry.getOwnedRedefinition()).isEmpty();
+
+        // WHEN deleting the parent's local entry action, leaving the child's entry role in place.
+        this.editService.delete(middleEntry);
+
+        // THEN the child's link is recreated virtually at each query, always with the same library target.
+        assertThat(middleEntry.eResource()).isNull();
+        assertThat(leafEntry.eResource()).isSameAs(resource);
+        List<Redefinition> redefinitions = leafEntry.getOwnedSpecialization().stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .toList();
+        assertThat(redefinitions).singleElement().satisfies(redefinition -> {
+            assertThat(redefinition).isNotSameAs(initialRedefinition);
+            assertThat(redefinition.isIsImplied()).isTrue();
+            assertThat(redefinition.getRedefinedFeature()).isSameAs(entryAction);
+            assertThat(redefinition.eContainer()).isNull();
+            assertThat(redefinition.getOwningRelatedElement()).isSameAs(leafEntry);
+            assertThat(redefinition.eAdapters()).anyMatch(VirtualLinkAdapter.class::isInstance);
+        });
+        List<Redefinition> recomputedRedefinitions = leafEntry.getOwnedSpecialization().stream()
+                .filter(Redefinition.class::isInstance)
+                .map(Redefinition.class::cast)
+                .toList();
+        assertThat(recomputedRedefinitions)
+                .singleElement().satisfies(redefinition -> {
+                    assertThat(redefinition).isNotSameAs(redefinitions.getFirst());
+                    assertThat(redefinition.getRedefinedFeature()).isSameAs(entryAction);
+                });
+        assertThat(leafEntry.getOwnedRelationship()).noneMatch(Redefinition.class::isInstance);
+        assertThat(leafEntry.getOwnedRedefinition()).isEmpty();
     }
 
     /**

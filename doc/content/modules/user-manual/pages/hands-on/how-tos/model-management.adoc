@@ -280,7 +280,7 @@ You can reset it by deleting the {product} data in cache of your browser.
 [#delete-feature-redefinitions]
 === What happens to redefined features?
 
-Deleting an ordinary _Feature_ that has no explicit redefinition also deletes the features that redefine it, directly or indirectly.
+Deleting an ordinary _Feature_ that has no redefinition target also deletes the features that redefine it, directly or indirectly.
 The cascade follows existing redefinition links across contexts, packages, and documents.
 The owners of the redefining features remain in the model unless they are themselves being deleted.
 
@@ -312,6 +312,15 @@ The warning shows the selected element and the complete cycle, with each arrow p
 The path starts and ends at a surviving feature.
 Each participant is identified by its document and qualified containment path; unnamed elements use a metaclass and sibling position, such as `<PartUsage#2>`.
 Correct the relationships shown in this path before trying the deletion again.
+
+[#delete-redefined-parameter]
+=== Delete a redefined parameter
+
+Deleting an original parameter also removes the parameters that redefine it, including implicit redefinitions by position.
+When you delete a local redefinition and another local redefined parameter follows it, {product} clears its local names, value and content and retains the parameter in its original slot.
+Later parameters keep their original inherited targets, and the cleared parameter still inherits its information from the parameter it redefines.
+Deleting the last local redefined parameter removes its declaration and reconnects surviving explicit redefinitions when a replacement target is available.
+Return parameters have a separate slot and do not count as later inputs or outputs in the ordinary parameter order.
 
 [#delete-element-with-impact-analysis]
 == Delete an element with impact analysis
