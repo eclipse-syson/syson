@@ -152,6 +152,8 @@ The template now references `ScalarValues::String` through its stable identifier
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [doc] Add the experimental textual editor in the user documentation.
 - https://github.com/eclipse-syson/syson/issues/2677[#2677] [export] Name the references of exported SysML text by looking each name up in its scope instead of listing every membership visible from it, which makes the export several times faster on models importing large libraries.
 The exported names no longer change from one export to the next, an alias is no longer written as targeting itself, and names account for the members of packages imported from other documents.
+- https://github.com/eclipse-syson/syson/issues/2738[#2738] [import] Compute the implicit specializations of standard library types once per import, and name the scopes of informational linking diagnostics only when they are read, which makes importing and saving SysML text several times faster.
+- https://github.com/eclipse-syson/syson/issues/2738[#2738] [metamodel] Check whether a usage is composite before looking its owning type up in the libraries when computing whether it may vary in time, which makes comparing models holding many connection ends much faster, as saving a textual document does.
 
 === New features
 
