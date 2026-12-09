@@ -22,11 +22,15 @@ import java.util.function.Consumer;
 import org.eclipse.syson.sysml.AttributeDefinition;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Feature;
+import org.eclipse.syson.sysml.FeatureChaining;
 import org.eclipse.syson.sysml.NamespaceImport;
 import org.eclipse.syson.sysml.Package;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.PerformActionUsage;
+import org.eclipse.syson.sysml.RequirementDefinition;
+import org.eclipse.syson.sysml.RequirementUsage;
 import org.eclipse.syson.sysml.VerificationCaseUsage;
 import org.eclipse.syson.sysml.VisibilityKind;
 import org.eclipse.syson.sysml.metamodel.services.textual.utils.FileNameDeresolver;
@@ -91,6 +95,58 @@ public class FileNameDeresolverTest {
         assertEquals(expected, this.getDeresolvedName(inherited, owned.getOwnedSubsetting().getFirst()));
         assertEquals(inherited, context.resolve(expected).getMemberElement());
         assertEquals(List.of(inherited), context.getInheritedFeature());
+    }
+
+    /**
+     * A feature chain inherits the members of its last feature: under {@code verify spec.req}, a redefinition names
+     * the {@code massActual} that {@code req} redefines by its simple name.
+     */
+    @Test
+    public void memberInheritedThroughFeatureChain() {
+        var root = this.builder.createRootNamespace();
+        var pack = this.builder.createInWithName(Package.class, root, "P");
+        var requirementDefinition = this.builder.createInWithName(RequirementDefinition.class, pack, "R");
+        var massActual = this.builder.createInWithName(AttributeUsage.class, requirementDefinition, "massActual");
+        var spec = this.builder.createInWithName(PartUsage.class, pack, "spec");
+        var req = this.builder.createInWithName(RequirementUsage.class, spec, "req");
+        this.builder.setType(req, requirementDefinition);
+        var reqMassActual = this.builder.createInWithName(AttributeUsage.class, req, null);
+        this.builder.addRedefinition(reqMassActual, massActual);
+        var verified = this.builder.createInWithName(RequirementUsage.class, pack, null);
+        this.builder.addReferenceSubsetting(verified, this.builder.createFeatureChaining(spec, req));
+        var redefining = this.builder.createInWithName(AttributeUsage.class, verified, null);
+        this.builder.addRedefinition(redefining, reqMassActual);
+
+        assertEquals("massActual", this.getDeresolvedName(reqMassActual, redefining.getOwnedRedefinition().getFirst()));
+    }
+
+    /**
+     * A segment after a dot is looked up in the feature before it, never in the enclosing scopes: in
+     * {@code a.nested::val}, {@code nested::val} names the {@code val} of {@code nested}, not the {@code val} of the
+     * type of {@code a}. When that feature binds the simple name of the target to another feature, the qualified name
+     * is written: it does not resolve there, so reading the text back reports the reference instead of binding it to
+     * that other feature.
+     */
+    @Test
+    @DisplayName("GIVEN feature chain segments after the first, WHEN naming them, THEN the name is a path from the feature before them that designates them")
+    public void navigatedSegmentIsNamedFromThePrecedingFeature() {
+        var root = this.builder.createRootNamespace();
+        var pack = this.builder.createInWithName(Package.class, root, "P");
+        var type = this.builder.createInWithName(PartDefinition.class, pack, "A");
+        var nested = this.builder.createInWithName(PartUsage.class, type, "nested");
+        var nestedValue = this.builder.createInWithName(AttributeUsage.class, nested, "val");
+        this.builder.createInWithName(AttributeUsage.class, type, "val");
+        var other = this.builder.createInWithName(PartDefinition.class, pack, "Other");
+        var otherValue = this.builder.createInWithName(AttributeUsage.class, other, "val");
+        var a = this.builder.createInWithName(PartUsage.class, pack, "a");
+        this.builder.setType(a, type);
+        var nestedResult = this.builder.createInWithName(AttributeUsage.class, pack, "nestedResult");
+        this.builder.addSubsetting(nestedResult, this.builder.createFeatureChaining(a, nestedValue));
+        var otherResult = this.builder.createInWithName(AttributeUsage.class, pack, "otherResult");
+        this.builder.addSubsetting(otherResult, this.builder.createFeatureChaining(a, otherValue));
+
+        assertEquals("nested::val", this.getDeresolvedName(nestedValue, this.lastChaining(nestedResult)));
+        assertEquals("P::Other::val", this.getDeresolvedName(otherValue, this.lastChaining(otherResult)));
     }
 
     /**
@@ -685,6 +741,11 @@ public class FileNameDeresolverTest {
             namespaceImport.setVisibility(visibility);
         }
         return importing;
+    }
+
+    /** Returns the last feature chaining of the feature chain that a feature subsets. */
+    private FeatureChaining lastChaining(Feature feature) {
+        return feature.getOwnedSubsetting().getFirst().getSubsettedFeature().getOwnedFeatureChaining().getLast();
     }
 
     private String getDeresolvedName(Element toDeresolve, Element context) {

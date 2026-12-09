@@ -53,6 +53,8 @@ import org.eclipse.syson.sysml.services.SysMLParsingResult;
 import org.eclipse.syson.sysml.services.SysMLParsingService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.omg.sysml.lang.sysml.SysMLPackage;
 
 /**
@@ -408,6 +410,124 @@ public class SysMLParsingServiceTests {
         String text = this.assertExportKeepsReferenceTargets(this.reload(context, client.root(), "Client"));
 
         assertThat(text).contains("part def Use :> Fallback::X;");
+    }
+
+    /**
+     * A model reloaded from a project no longer has the wording recorded at import: its export must still name every
+     * reference so that it reimports without diagnostics, as the textual editor reparses it on save.
+     */
+    @DisplayName("GIVEN references through unnamed perform actions, verified requirement chains and message ends, WHEN exporting the model without its import wording and reimporting it, THEN every name resolves")
+    @Test
+    public void reimportsTheExportOfAReloadedModel() throws Exception {
+        ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        var imported = this.parse(context, null, """
+                package FixesDemo {
+                    private import ISQ::*;
+                    item def SensedSpeed;
+                    package Requirements {
+                        requirement def MassRequirement {
+                            attribute massActual :> ISQ::mass;
+                        }
+                        ref requirement vehicleSpecification {
+                            requirement <'1'> vehicleMassRequirement : MassRequirement {
+                                attribute redefines massActual;
+                            }
+                        }
+                    }
+                    package VerificationCases {
+                        public import Requirements::*;
+                        action def WeighVehicle {
+                            out massMeasured :> ISQ::mass;
+                        }
+                        ref verification massTests {
+                            objective {
+                                verify vehicleSpecification.vehicleMassRequirement {
+                                    redefines massActual = weighVehicle.massMeasured;
+                                }
+                            }
+                            action weighVehicle : WeighVehicle;
+                        }
+                    }
+                    package VerificationSystem {
+                        public import VerificationCases::*;
+                        ref part verificationContext {
+                            perform massTests;
+                            part scale {
+                                perform massTests.weighVehicle;
+                            }
+                        }
+                    }
+                    occurrence def CruiseScenario {
+                        part speedSensor {
+                            event sendSensedSpeed.sourceEvent;
+                        }
+                        part cruiseController {
+                            event sendSensedSpeed.targetEvent;
+                        }
+                        message sendSensedSpeed of SensedSpeed;
+                    }
+                }
+                """);
+        assertThat(imported.messages()).isEmpty();
+
+        String text = this.assertExportKeepsReferenceTargets(this.reload(context, imported.root(), "reloaded"));
+
+        assertThat(text).contains("perform massTests.weighVehicle;", "massActual = weighVehicle.massMeasured;", "event sendSensedSpeed.sourceEvent;",
+                "event sendSensedSpeed.targetEvent;");
+    }
+
+    /**
+     * A segment after a dot names a member of the feature before it: {@code nested::val} in {@code a.nested::val}
+     * names the {@code val} of {@code nested}, while {@code a.val} would name the {@code val} of the type of
+     * {@code a}, and reparse without diagnostics. The target of the segment is a proxy when the library is another
+     * document, and loaded when it is in the same document: both are named from the feature before them.
+     */
+    @DisplayName("GIVEN feature chain segments named by a path from the feature before them, WHEN exporting the model loaded from a project, THEN the paths designate the same features")
+    @ParameterizedTest(name = "library in the same document: {0}")
+    @ValueSource(booleans = { false, true })
+    public void keepsTheTargetOfAQualifiedChainSegmentInAReloadedModel(boolean sameDocument) throws IOException {
+        ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        String library = """
+                package Lib {
+                    part def A {
+                        part nested {
+                            attribute val {
+                                attribute x;
+                            }
+                        }
+                        attribute val {
+                            attribute x;
+                        }
+                    }
+                    part def B {
+                        part inner : A;
+                    }
+                }
+                """;
+        String client = """
+                package Client {
+                    part a : Lib::A;
+                    part b : Lib::B;
+                    attribute result :> a.nested::val;
+                    attribute deep :> b.inner.nested::val;
+                    attribute byValue = a.nested::val;
+                    attribute deepByValue = b.inner.nested::val;
+                    attribute appended = a.nested::val.x;
+                }
+                """;
+        String text = client;
+        if (sameDocument) {
+            text = library + client;
+        } else {
+            this.addDocument(context, "Lib", library);
+        }
+        var parsed = this.parse(context, null, text);
+        assertThat(parsed.messages()).isEmpty();
+
+        String exported = this.assertExportKeepsReferenceTargets(this.reload(context, parsed.root(), "Client"));
+
+        assertThat(exported).contains("attribute result :> a.nested::val;", "attribute deep :> b.inner.nested::val;", "attribute byValue = a.nested::val;",
+                "attribute deepByValue = b.inner.nested::val;", "attribute appended = a.nested::val.x;");
     }
 
     /**

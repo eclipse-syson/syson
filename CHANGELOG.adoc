@@ -140,6 +140,10 @@ Parameter-specific deletion remains outside this change.
 - https://github.com/eclipse-syson/syson/issues/2213[#2213] [export] Keep the type tested by a `@` metadata access expression in textual export when an older model, such as the _Batmobile_ example, stores it in an ordinary feature membership: the view filter of _Batmobile_ is no longer lost.
 The template now references `ScalarValues::String` through its stable identifier, so that the exported text imports again without diagnostics.
 - https://github.com/eclipse-syson/syson/issues/1194[#1194] [import] Import fails on unrestricted names that contain ::
+- https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Write the whole feature chain of a reference starting at an unnamed perform action usage, such as `perform massTests.weighVehicle`, in models loaded from a project: the textual editor dropped its first segment after a server restart, and the text could not be saved again.
+- https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature chain segment after the first from the feature before it, in models loaded from a project: the textual editor wrote `event sendSensedSpeed.Flows::Message::sourceEvent`, which does not resolve, instead of `event sendSensedSpeed.sourceEvent`.
+A segment named by a path from the feature before it, such as `nested::val` in `a.nested::val`, keeps its path, and a segment is never written with a name that the feature before it binds to another feature.
+- https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature inherited through a feature chain by its simple name, such as `redefines massActual` under `verify vehicleSpecification.vehicleMassRequirement`: the export qualified it with the chain's own path, which does not resolve there.
 
 === Improvements
 
