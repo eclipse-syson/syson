@@ -19,9 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.syson.sysml.AcceptActionUsage;
 import org.eclipse.syson.sysml.Comment;
 import org.eclipse.syson.sysml.Element;
@@ -162,20 +160,9 @@ public final class SysONTextSerializer {
 
     /** Looks up a proxy in already loaded resources without replacing it in the live model. */
     private Element loadedTarget(Element target, Element context) {
-        if (target == null || !target.eIsProxy()) {
-            return target;
-        }
-        Element result = null;
-        var resource = context.eResource();
-        if (resource != null && resource.getResourceSet() != null) {
-            URI uri = ((InternalEObject) target).eProxyURI();
-            if (uri.isRelative() && resource.getURI() != null) {
-                uri = uri.resolve(resource.getURI());
-            }
-            var loaded = resource.getResourceSet().getResource(uri.trimFragment(), false);
-            if (loaded != null && uri.hasFragment() && loaded.getEObject(uri.fragment()) instanceof Element resolved && !resolved.eIsProxy()) {
-                result = resolved;
-            }
+        Element result = NonResolvingReads.loaded(target, context);
+        if (result != null && result.eIsProxy()) {
+            result = null;
         }
         return result;
     }

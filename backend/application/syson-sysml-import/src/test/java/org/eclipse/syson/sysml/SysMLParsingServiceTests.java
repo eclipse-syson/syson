@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,11 +30,13 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EEnum;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.emf.edit.domain.AdapterFactoryEditingDomain;
 import org.eclipse.emf.edit.provider.ComposedAdapterFactory;
@@ -316,6 +319,158 @@ public class SysMLParsingServiceTests {
     }
 
     /**
+     * Naming a reference looks names up through cyclic imports: a lookup that cuts a cycle short misses what the
+     * lookup it cycles back to finds, and must not serve the next references. {@code B} sees {@code Lib::X} through
+     * {@code A}, so in {@code Second} a bare {@code X} is ambiguous, whichever package is named first.
+     */
+    @DisplayName("GIVEN packages importing each other, WHEN exporting the model loaded from a project, THEN each specialization keeps its target, in any package order")
+    @Test
+    public void keepsTargetsThroughCyclicImports() throws IOException {
+        String first = """
+                package First {
+                    private import A::*;
+                    part def UseLib :> Lib::X;
+                }
+                """;
+        String second = """
+                package Second {
+                    private import B::*;
+                    private import Fallback::*;
+                    part def UseFallback :> Fallback::X;
+                }
+                """;
+        for (String packages : List.of(first + second, second + first)) {
+            ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+            var imported = this.parse(context, null, """
+                    package Lib { part def X; }
+                    package Fallback { part def X; }
+                    package A { public import B::*; public import Lib::*; }
+                    package B { public import A::*; }
+                    """ + packages);
+            assertThat(imported.messages()).isEmpty();
+
+            String text = this.assertExportKeepsReferenceTargets(this.reload(context, imported.root(), "Cycle"));
+
+            assertThat(text).contains("part def UseLib :> X;", "part def UseFallback :> Fallback::X;");
+        }
+    }
+
+    /**
+     * The linker does not resolve the target of an alias through the alias itself: {@code alias Torque for Torque;}
+     * names nothing, and the specializations through the alias lose their target.
+     */
+    @DisplayName("GIVEN an alias named like its target, WHEN exporting the model loaded from a project, THEN the alias names its target without itself")
+    @Test
+    public void namesTheTargetOfAnAliasWithoutTheAlias() throws IOException {
+        ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        var imported = this.parse(context, null, """
+                package Lib {
+                    part def Torque;
+                }
+                package Client {
+                    alias Torque for Lib::Torque;
+                    part def Use :> Torque;
+                }
+                """);
+        assertThat(imported.messages()).isEmpty();
+
+        String text = this.assertExportKeepsReferenceTargets(this.reload(context, imported.root(), "Alias"));
+
+        assertThat(text).contains("alias Torque for Lib::Torque;", "part def Use :> Torque;");
+    }
+
+    /**
+     * An import of a package in another document brings its members, although the export reads the model without
+     * resolving the proxies of the references to that document: seen through an unresolved proxy, {@code Lib} would
+     * bring nothing, and a bare {@code X} would seem to designate {@code Fallback::X} only.
+     */
+    @DisplayName("GIVEN an import of a package in another document, WHEN exporting the model loaded from a project, THEN names account for the members of that package")
+    @Test
+    public void accountsForTheMembersImportedFromAnotherDocument() throws IOException {
+        ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        this.addDocument(context, "Lib", """
+                package Lib {
+                    part def X;
+                }
+                """);
+        var client = this.parse(context, null, """
+                package Fallback {
+                    part def X;
+                }
+                package Client {
+                    private import Lib::*;
+                    private import Fallback::*;
+                    part def Use :> Fallback::X;
+                }
+                """);
+        assertThat(client.messages()).isEmpty();
+
+        String text = this.assertExportKeepsReferenceTargets(this.reload(context, client.root(), "Client"));
+
+        assertThat(text).contains("part def Use :> Fallback::X;");
+    }
+
+    /**
+     * A name found in an enclosing scope is only valid where nothing closer shadows it: {@code torque} names the
+     * imported {@code ISQ::torque} in {@code MotorInput}, but in {@code MotorOutput} it names the feature declaring the
+     * reference. Naming the first reference must not decide how the second one is named.
+     */
+    @DisplayName("GIVEN a name that a nested feature shadows, WHEN exporting the model loaded from a project, THEN it is not used where it is shadowed")
+    @Test
+    public void doesNotReuseANameWhereItIsShadowed() throws IOException {
+        ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        var parsed = this.parse(context, null, """
+                package EV {
+                    private import SI::*;
+                    private import StateSpaceRepresentation::*;
+                    part def Motor {
+                        attribute def MotorInput :> Input {
+                            attribute friction :> ISQ::torque;
+                        }
+                        attribute def MotorOutput :> Output {
+                            attribute torque :> ISQ::torque;
+                        }
+                    }
+                }
+                """);
+        assertThat(parsed.messages()).isEmpty();
+
+        String text = this.assertExportKeepsReferenceTargets(this.reload(context, parsed.root(), "EV"));
+
+        assertThat(text).doesNotContain("torque :> torque;");
+    }
+
+    /**
+     * A redefined feature is looked up in the supertypes of the type owning the redefinition, which are proxies once a
+     * model is loaded from a project when they come from a library: {@code transformation} is a member of the type of
+     * the redefined {@code coordinateFrame}, and must not be written through the redefining anonymous feature, whose
+     * name is {@code coordinateFrame} too.
+     */
+    @DisplayName("GIVEN a feature redefined from a library supertype, WHEN exporting the model loaded from a project, THEN its name is looked up in that supertype")
+    @Test
+    public void namesARedefinedFeatureFromALoadedLibrarySupertype() throws IOException {
+        ResourceSet context = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        var parsed = this.parse(context, null, """
+                package Geometry {
+                    private import SpatialItems::*;
+                    part def Chassis :> SpatialItem;
+                    part vehicle : SpatialItem {
+                        part chassis : Chassis [1] :> componentParts {
+                            attribute :>> coordinateFrame {
+                                attribute :>> transformation;
+                            }
+                        }
+                    }
+                }
+                """);
+        assertThat(parsed.messages()).isEmpty();
+
+        String text = this.assertExportKeepsReferenceTargets(this.reload(context, parsed.root(), "Geometry"));
+
+        assertThat(text).contains("attribute :>> transformation;");
+    }
+
+    /**
      * Bare imports need a default visibility without modifying explicit modifiers or text inside comments and strings.
      */
     @Test
@@ -504,6 +659,120 @@ public class SysMLParsingServiceTests {
      * @param text the textual input
      * @return the converted model and messages
      */
+    /**
+     * Imports a text as a document of its own, as uploading a model does.
+     *
+     * @param context the resource set holding the documents
+     * @param name the name of the document
+     * @param text the textual content of the document
+     */
+    private void addDocument(ResourceSet context, String name, String text) {
+        var imported = this.parse(context, null, text);
+        assertThat(imported.messages()).isEmpty();
+        var document = new XMIResourceImpl(URI.createURI("memory:/" + name + ".xmi"));
+        context.getResources().add(document);
+        document.getContents().add(imported.root());
+    }
+
+    /**
+     * Saves a model and loads it again, as a project does: it loses the wording recorded at import and its transient
+     * features.
+     *
+     * @param context the resource set to load the model in
+     * @param root the model to save
+     * @param name the name of the reloaded resource
+     * @return the reloaded resource
+     * @throws IOException if the model cannot be saved or loaded
+     */
+    private Resource reload(ResourceSet context, Element root, String name) throws IOException {
+        var saved = new XMIResourceImpl(URI.createURI("memory:/" + name + "-saved.xmi"));
+        context.getResources().add(saved);
+        saved.getContents().add(root);
+        var bytes = new ByteArrayOutputStream();
+        saved.save(bytes, Map.of());
+        context.getResources().remove(saved);
+        var reloaded = new XMIResourceImpl(URI.createURI("memory:/" + name + ".xmi"));
+        context.getResources().add(reloaded);
+        reloaded.load(new ByteArrayInputStream(bytes.toByteArray()), Map.of());
+        return reloaded;
+    }
+
+    /**
+     * Exports a document as the textual editor shows it, and reads the text back as the editor saves it: as a draft
+     * replacing the document. Reading it back without diagnostics is not enough, since a name can designate another
+     * element than the one it was written for: every reference of the draft must designate what the model references.
+     *
+     * @param document the document to export
+     * @return the exported text
+     */
+    private String assertExportKeepsReferenceTargets(Resource document) {
+        Element root = (Element) document.getContents().get(0);
+        String text = new SysONTextSerializer().serialize(root);
+
+        var draft = this.parsingService.parseDocumentDraft(document, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(draft.messages()).as(text).isEmpty();
+        assertThat(this.referenceTargets(draft.root())).as(text).containsExactlyElementsOf(this.referenceTargets(root));
+        return text;
+    }
+
+    /**
+     * Describes the cross-references of every relationship of a model by the containment path of the relationship and
+     * its target: the containment path of a target in the model, the qualified name of a target outside it.
+     *
+     * @param root the model
+     * @return a description of each reference target, in containment order
+     */
+    private List<String> referenceTargets(Element root) {
+        List<String> targets = new ArrayList<>();
+        root.eAllContents().forEachRemaining(object -> {
+            if (object instanceof Relationship relationship) {
+                for (EReference reference : relationship.eClass().getEAllReferences()) {
+                    if (!reference.isContainment() && !reference.isContainer() && !reference.isDerived() && reference.isChangeable()) {
+                        Object value = relationship.eGet(reference);
+                        List<?> values = List.of();
+                        if (value instanceof List<?> list) {
+                            values = list;
+                        } else if (value != null) {
+                            values = List.of(value);
+                        }
+                        values.forEach(target -> targets.add(this.containmentPath(relationship, root) + "." + reference.getName() + " -> " + this.describe((EObject) target, root)));
+                    }
+                }
+            }
+        });
+        return targets;
+    }
+
+    /** Names a reference target by its path in the model, else by its qualified name, else by its URI. */
+    private String describe(EObject target, Element root) {
+        String description;
+        if (EcoreUtil.isAncestor(root, target)) {
+            description = "/" + this.containmentPath(target, root);
+        } else if (target instanceof Element element && element.getQualifiedName() != null) {
+            description = element.getQualifiedName();
+        } else {
+            description = EcoreUtil.getURI(target).toString();
+        }
+        return description;
+    }
+
+    /** Returns the path of an object below the root: the declared name of each container, else its kind and position. */
+    private String containmentPath(EObject object, EObject root) {
+        List<String> segments = new ArrayList<>();
+        for (EObject current = object; current != null && current != root; current = current.eContainer()) {
+            String segment = null;
+            if (current instanceof Element element) {
+                segment = element.getDeclaredName();
+            }
+            if (segment == null) {
+                segment = current.eClass().getName() + "#" + current.eContainer().eContents().indexOf(current);
+            }
+            segments.add(segment);
+        }
+        return String.join("/", segments.reversed());
+    }
+
     private SysMLParsingResult parse(ResourceSet context, Element parent, String text) {
         return this.parsingService.parseAndLink(context, parent, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
     }

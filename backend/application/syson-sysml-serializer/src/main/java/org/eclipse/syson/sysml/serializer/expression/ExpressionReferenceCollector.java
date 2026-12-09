@@ -77,7 +77,7 @@ public final class ExpressionReferenceCollector {
 
     private Map<String, List<TextOutput.Reference>> indexedReferencesByName;
 
-    private List<ReferenceRename> qualifiedIndexedRenames = List.of();
+    private List<ReferenceRename> qualifiedIndexedRenames;
 
     private boolean hasReferenceRenames;
 
@@ -341,7 +341,7 @@ public final class ExpressionReferenceCollector {
     public String updatedText(final Element element, final String text) {
         String updated = text;
         if (this.context.hasResolvedDanglingTargets()) {
-            this.indexReferencesAndRenames();
+            this.indexRenames();
             if (this.hasReferenceRenames) {
                 updated = this.updatedTextWithRenames(element, text);
             }
@@ -401,7 +401,7 @@ public final class ExpressionReferenceCollector {
     private void addVisibleIndexedReferences(
             final List<TextOutput.Reference> references, final String text) {
         final Map<String, List<TextOutput.Reference>> indexedReferences = this
-                .indexReferencesAndRenames();
+                .indexReferences();
         for (final String name : ReferenceTextScanner.referenceTokens(text)) {
             final List<TextOutput.Reference> matches = indexedReferences
                     .get(name);
@@ -412,16 +412,40 @@ public final class ExpressionReferenceCollector {
     }
 
     /**
-     * Initializes reference and rename caches together on first use; subsequent calls return the cached index.
+     * Indexes the resolved dangling references by name on first use; subsequent calls return the cached index. Only
+     * reference tracing reads it, and building it names every target of the model.
      */
-    private Map<String, List<TextOutput.Reference>> indexReferencesAndRenames() {
+    private Map<String, List<TextOutput.Reference>> indexReferences() {
         if (this.indexedReferencesByName == null) {
             final Map<String, List<TextOutput.Reference>> references = new HashMap<>();
+            for (final EObject referenceContext : this.context
+                    .danglingReferenceIndex().contexts()) {
+                for (final String referenceName : this.context.danglingReferenceIndex()
+                        .referenceNames(referenceContext)) {
+                    if (referenceContext.eClass().getEStructuralFeature(referenceName) instanceof final EReference reference) {
+                        this.resolvedTargets(referenceContext, reference)
+                                .forEach(target -> this.addIndexedReference(references, target));
+                    }
+                }
+            }
+            // Certify each spelling once; repeated occurrences must not rescan all of its model-wide candidates.
+            references.replaceAll((name, candidates) -> unambiguousIndexedReferences(candidates));
+            this.indexedReferencesByName = references;
+        }
+        return this.indexedReferencesByName;
+    }
+
+    /**
+     * Collects the model-wide renames on first use, independently of the reference index that updating a text does
+     * not need.
+     */
+    private void indexRenames() {
+        if (this.qualifiedIndexedRenames == null) {
             final Map<String, Element> bindings = new HashMap<>();
             final List<ReferenceRename> qualifiedRenames = new ArrayList<>();
             for (final EObject referenceContext : this.context
                     .danglingReferenceIndex().contexts()) {
-                this.collectIndexedReferences(referenceContext, references, bindings);
+                this.collectSpellingBindings(referenceContext, bindings);
                 final List<ReferenceRename> contextRenames = new ArrayList<>();
                 this.collectReferenceRenames(referenceContext, contextRenames);
                 this.hasReferenceRenames = this.hasReferenceRenames
@@ -431,12 +455,8 @@ public final class ExpressionReferenceCollector {
                                 .contains(SysMLTokens.NAMESPACE_SEPARATOR))
                         .forEach(qualifiedRenames::add);
             }
-            // Certify each spelling once; repeated occurrences must not rescan all of its model-wide candidates.
-            references.replaceAll((name, candidates) -> unambiguousIndexedReferences(candidates));
-            this.indexedReferencesByName = references;
             this.qualifiedIndexedRenames = unambiguousQualifiedRenames(qualifiedRenames, bindings);
         }
-        return this.indexedReferencesByName;
     }
 
     /** Collapses a nonempty index bucket only when every candidate denotes the same object. */
@@ -468,8 +488,7 @@ public final class ExpressionReferenceCollector {
                 .map(sameSpellingRenames -> sameSpellingRenames.get(0)).toList();
     }
 
-    private void collectIndexedReferences(final EObject referenceContext,
-            final Map<String, List<TextOutput.Reference>> references, final Map<String, Element> bindings) {
+    private void collectSpellingBindings(final EObject referenceContext, final Map<String, Element> bindings) {
         for (final String referenceName : this.context.danglingReferenceIndex()
                 .referenceNames(referenceContext)) {
             final EStructuralFeature feature = referenceContext.eClass()
@@ -478,8 +497,6 @@ public final class ExpressionReferenceCollector {
                 continue;
             }
             final List<Element> targets = this.resolvedTargets(referenceContext, reference);
-            targets.forEach(
-                    target -> this.addIndexedReference(references, target));
             final List<String> spellings = this.context.danglingReferenceIndex().targets(referenceContext, referenceName);
             for (int index = 0; index < spellings.size(); index++) {
                 final String spelling = ReferenceNameMatcher.normalized(this.referenceResolver.referenceName(spellings.get(index)));

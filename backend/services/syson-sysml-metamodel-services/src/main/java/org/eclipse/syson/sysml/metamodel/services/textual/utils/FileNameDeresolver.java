@@ -15,56 +15,90 @@ package org.eclipse.syson.sysml.metamodel.services.textual.utils;
 import static java.util.stream.Collectors.joining;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import org.apache.commons.lang3.tuple.Pair;
+import org.eclipse.emf.common.util.BasicEList;
 import org.eclipse.emf.common.util.EList;
-import org.eclipse.emf.common.util.UniqueEList;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.ECrossReferenceAdapter;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.syson.sysml.Conjugation;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.Import;
 import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.MembershipImport;
 import org.eclipse.syson.sysml.Namespace;
+import org.eclipse.syson.sysml.NamespaceImport;
+import org.eclipse.syson.sysml.OwningMembership;
 import org.eclipse.syson.sysml.SysmlPackage;
+import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.VisibilityKind;
 import org.eclipse.syson.sysml.metamodel.helper.DeresolvingNamespaceProvider;
 import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
 import org.eclipse.syson.sysml.metamodel.helper.MembershipComputer;
-import org.eclipse.syson.sysml.metamodel.helper.NameConflictingFilter;
 import org.eclipse.syson.sysml.metamodel.helper.NameHelper;
+import org.eclipse.syson.sysml.util.NonResolvingReads;
 
 /**
  * Object in charge of converting an Element to a resolvable qualified name depending on its context. This class tries
- * its best to find the shortest resolvable name. Be aware that this element keeps a cache of the computation of
- * {@link Namespace#visibleMemberships(EList, boolean, boolean)}. It should be used on a static model, discard this
- * object if the model changes.
+ * its best to find the shortest resolvable name. Candidate names are built from the memberships that designate the
+ * target and its namespaces, then checked by looking each segment up in its scope, so that no scope is listed whole:
+ * a scope importing a library package would otherwise list the whole package. Be aware that this element keeps
+ * caches of these lookups. It should be used on a static model, discard this object if the model changes.
  *
  * @author Arthur Daussy
  */
 public class FileNameDeresolver implements INameDeresolver {
 
-    private final Supplier<NameConflictingFilter> nameConflictFilters = NameConflictingFilter.forStableModel();
+    /**
+     * The visible memberships with a given name in each namespace, for each way of seeing it: from a scope, an import or
+     * a subtype. An import of a library package thus looks a name up in the package once for all importing scopes.
+     */
+    private final Map<NameKey, List<Membership>> namedCache = new HashMap<>();
+
+    /** The depth of each lookup in progress: a lookup reached again through an import or specialization cycle. */
+    private final Map<NameKey, Integer> activeLookups = new HashMap<>();
 
     /**
-     * Keep a cache of the visible memberships of a given namespace and the visibility
-     * mode used to compute them.
+     * The results of lookups that cut a cycle back to a lookup still in progress. They miss what that lookup finds, so
+     * they serve only until it completes, which keeps cyclic imports from being explored again for every path.
      */
-    private final Map<Pair<Namespace, Boolean>, VisibleMemberships> visibleMembershipsCache = new HashMap<>();
+    private final Map<NameKey, PartialLookup> partialLookups = new HashMap<>();
+
+    /** The depth of the shallowest lookup in progress that the current lookup cut a cycle back to. */
+    private int shallowestCycleCut = Integer.MAX_VALUE;
+
+    /**
+     * The alias whose target is being named, if any: the linker does not resolve the target of an alias through the
+     * alias itself, so {@code alias Torque for Torque;} names nothing.
+     */
+    private Membership namingMembership;
+
+    /** The owned memberships of each namespace by name, shared by all the scopes that import or inherit them. */
+    private final Map<Namespace, Map<String, List<Membership>>> ownedByName = new IdentityHashMap<>();
+
+    /** The imports of each namespace: they are derived by scanning all its owned relationships. */
+    private final Map<Namespace, List<Import>> ownedImports = new IdentityHashMap<>();
+
+    /** The direct supertypes of each type: they are derived through implicit specializations, which costs much. */
+    private final Map<Type, List<Type>> generalsCache = new IdentityHashMap<>();
+
+    /** The short name and name of each membership: naming an unnamed feature goes through its redefinitions. */
+    private final Map<Membership, List<String>> namesByMembership = new IdentityHashMap<>();
+
+    /** The owning memberships and aliases of the elements of each path. */
+    private final Map<Set<Element>, List<Membership>> pathCandidatesCache = new IdentityHashMap<>();
 
     /**
      * Shares paths between scopes with the same private visibility and no conflicting path identifiers. A scope
@@ -100,8 +134,23 @@ public class FileNameDeresolver implements INameDeresolver {
             return null;
         }
 
-        List<Namespace> deresolvingNamespaces = this.deresolvingNamespaceProvider.getDeresolvingNamespaces(context);
+        // The supertypes a redefinition is looked up in may be proxies, which the export does not resolve.
+        List<Namespace> deresolvingNamespaces = this.deresolvingNamespaceProvider.getDeresolvingNamespaces(context).stream()
+                .map(namespace -> NonResolvingReads.loaded(namespace, context))
+                .toList();
 
+        if (context instanceof Membership alias && !(context instanceof OwningMembership)) {
+            this.namingMembership = alias;
+        }
+        try {
+            return this.getDeresolvedName(element, context, deresolvingNamespaces);
+        } finally {
+            this.namingMembership = null;
+        }
+    }
+
+    /** Names the element in the deresolving namespaces of its context, once the alias being named is known. */
+    private String getDeresolvedName(Element element, Element context, List<Namespace> deresolvingNamespaces) {
         final String qualifiedName;
         if (context instanceof Import declaration) {
             qualifiedName = this.getImportQualifiedName(element, declaration);
@@ -128,9 +177,7 @@ public class FileNameDeresolver implements INameDeresolver {
             }
             qualifiedName = qualifiedNames.stream().min(Comparator.comparingInt(String::length)).orElseGet(() -> this.getQualifiedName(element));
         }
-
         return qualifiedName;
-
     }
 
     /**
@@ -219,7 +266,7 @@ public class FileNameDeresolver implements INameDeresolver {
     private String getImportVisiblePath(Element element, Namespace importingNamespace) {
         Set<Element> pathElements = this.getPathElements(element);
         return importingNamespace.getOwnedMembership().stream()
-                .filter(membership -> pathElements.contains(membership.getMemberElement()))
+                .filter(membership -> pathElements.contains(this.memberElement(membership)))
                 .map(membership -> this.buildRelativeQualifiedName(element, importingNamespace, membership, importingNamespace, pathElements))
                 .filter(name -> name != null && !name.isBlank())
                 .min(Comparator.comparing(String::length))
@@ -279,7 +326,8 @@ public class FileNameDeresolver implements INameDeresolver {
 
     /** Collects lexical owners and incoming aliases from the available cross-reference index. */
     private Set<Element> collectPathElements(Element element) {
-        Set<Element> pathElements = new HashSet<>();
+        // Insertion order keeps the choice between equally long names stable from one run to the next.
+        Set<Element> pathElements = new LinkedHashSet<>();
         List<Element> pending = new ArrayList<>(List.of(element));
         while (!pending.isEmpty()) {
             Element current = pending.removeLast();
@@ -288,14 +336,25 @@ public class FileNameDeresolver implements INameDeresolver {
                 if (owner != null) {
                     pending.add(owner);
                 }
-                EMFUtils.getAdapter(current, ECrossReferenceAdapter.class).stream()
-                        .flatMap(index -> index.getInverseReferences(current, SysmlPackage.eINSTANCE.getMembership_MemberElement(), false).stream())
-                        .map(setting -> this.getOwningNamespaceFromContainment((Element) setting.getEObject()))
+                this.getAliases(current)
+                        .map(this::getOwningNamespaceFromContainment)
                         .filter(namespace -> namespace != null)
                         .forEach(pending::add);
             }
         }
         return pathElements;
+    }
+
+    /**
+     * Finds the aliases of an element in the available cross-reference index. Unnamed memberships, such as those of
+     * the expressions referencing the element, cannot be part of a name: following them would make every usage of a
+     * unit a candidate path to that unit.
+     */
+    private Stream<Membership> getAliases(Element element) {
+        return EMFUtils.getAdapter(element, ECrossReferenceAdapter.class).stream()
+                .flatMap(index -> index.getInverseReferences(element, SysmlPackage.eINSTANCE.getMembership_MemberElement(), false).stream())
+                .map(setting -> (Membership) setting.getEObject())
+                .filter(membership -> !this.getNames(membership).isEmpty());
     }
 
     /**
@@ -328,8 +387,8 @@ public class FileNameDeresolver implements INameDeresolver {
                 }
                 // should sourceNamespace be context or be contained in context, then private elements should be
                 // accessible while deresolving.
-                List<Membership> visibleMemberships = this.getVisibleMembershipsIndex(deresolvingNamespace,
-                        this.isContainerOrIdentity(deresolvingNamespace, sourceNamespace)).pathMemberships(pathElements);
+                List<Membership> visibleMemberships = this.getPathMemberships(deresolvingNamespace,
+                        this.isContainerOrIdentity(deresolvingNamespace, sourceNamespace), pathElements);
                 // Path construction shares the visible-membership caches and must remain sequential.
                 Optional<String> relativeQualifiedName = visibleMemberships.stream()
                         .map(membership -> this.buildRelativeQualifiedName(element, deresolvingNamespace, membership, sourceNamespace, pathElements))
@@ -355,7 +414,9 @@ public class FileNameDeresolver implements INameDeresolver {
     /**
      * Shares a path only when private access and all possible first-segment bindings are equivalent. The closest
      * containing namespace on a possible target path determines private visibility throughout that path; other
-     * scope differences matter only when a first segment is shadowed.
+     * scope differences matter only when a first segment is shadowed. The name found from a namespace may start with
+     * a membership visible only further out, such as an import of an enclosing package: every membership that can start
+     * a path to the target is checked, not only those visible in the namespace.
      */
     private DeresolutionKey deresolutionKey(Element element, Namespace sourceNamespace, Namespace namespace, Set<Element> pathElements) {
         Namespace privateScope = sourceNamespace;
@@ -364,14 +425,14 @@ public class FileNameDeresolver implements INameDeresolver {
         }
         Namespace shadowingScope = null;
         if (sourceNamespace != namespace) {
-            VisibleMemberships visible = this.getVisibleMembershipsIndex(namespace, this.isContainerOrIdentity(namespace, sourceNamespace));
-            boolean shadowed = visible.pathMemberships(pathElements).stream().anyMatch(membership -> visible.names(membership).stream()
-                    .anyMatch(identifier -> !identifier.isBlank() && !this.hasNoShadowingConflict(membership.getMemberElement(), identifier, sourceNamespace, namespace)));
+            boolean shadowed = this.getPathCandidates(pathElements).stream()
+                    .anyMatch(membership -> this.getNames(membership).stream()
+                            .anyMatch(identifier -> !identifier.isBlank() && !this.hasNoShadowingConflict(this.memberElement(membership), identifier, sourceNamespace, namespace)));
             if (shadowed) {
                 shadowingScope = sourceNamespace;
             }
         }
-        return new DeresolutionKey(element, namespace, privateScope, shadowingScope);
+        return new DeresolutionKey(element, namespace, privateScope, shadowingScope, this.namingMembership);
     }
 
     private boolean isContainerOrIdentity(Namespace ancestorObjectNamespace, Namespace namespace) {
@@ -383,23 +444,213 @@ public class FileNameDeresolver implements INameDeresolver {
     }
 
     /**
-     * Returns the memberships visible from a namespace, together with their lookup by name for this serialization.
+     * Returns the first membership that a name designates in a scope, that is the first one with this name among the
+     * visible memberships of the scope. The name is looked up through the owned memberships, imports and supertypes
+     * of the scope, as {@link MembershipComputer#visibleMemberships(boolean, boolean, boolean)} would list them,
+     * instead of listing the whole scope. The alias being named is not a candidate: it cannot designate its own target.
      *
-     * @param deresolvingNamespace
-     *            the namespace whose visible memberships are needed
+     * @param namespace
+     *            the scope
      * @param includePrivate
      *            whether private memberships are visible, as they are from the namespace itself or its contents
-     * @return the visible memberships of the namespace
+     * @param identifier
+     *            the short name or name to look up
+     * @return the first visible membership with that name, if any
      */
-    private VisibleMemberships getVisibleMembershipsIndex(Namespace deresolvingNamespace, boolean includePrivate) {
-        return this.visibleMembershipsCache.computeIfAbsent(Pair.of(deresolvingNamespace, includePrivate), key -> {
-            EList<Membership> visible = new MembershipComputer<>(deresolvingNamespace, new UniqueEList<>(), this.nameConflictFilters)
-                    .visibleMemberships(false, includePrivate, true);
-            return new VisibleMemberships(visible.stream()
-                    .filter(m -> m.getMemberElement() != null)
-                    .filter(m -> includePrivate || m.getVisibility() != VisibilityKind.PRIVATE)
-                    .distinct().toList());
+    private Optional<Membership> getFirstNamed(Namespace namespace, boolean includePrivate, String identifier) {
+        return this.getNamed(namespace, includePrivate, true, identifier).stream()
+                .filter(membership -> membership != this.namingMembership)
+                .filter(membership -> this.memberElement(membership) != null)
+                .filter(membership -> includePrivate || membership.getVisibility() != VisibilityKind.PRIVATE)
+                .findFirst();
+    }
+
+    /**
+     * Lists the visible memberships of a namespace that have a given name, in visibility order: owned memberships,
+     * then imported ones, then inherited ones. An owned membership thus hides the imported ones with the same name.
+     * A lookup reached again through an import or specialization cycle contributes nothing.
+     */
+    private List<Membership> getNamed(Namespace namespace, boolean includeAll, boolean includeProtectedInherited, String identifier) {
+        NameKey key = new NameKey(namespace, includeAll, includeProtectedInherited, identifier);
+        List<Membership> named = this.namedCache.get(key);
+        if (named == null) {
+            PartialLookup partial = this.partialLookups.get(key);
+            Integer activeDepth = this.activeLookups.get(key);
+            if (partial != null) {
+                this.shallowestCycleCut = Math.min(this.shallowestCycleCut, partial.cycleCut());
+                named = partial.memberships();
+            } else if (activeDepth != null) {
+                // The lookup in progress lists what this path would bring.
+                this.shallowestCycleCut = Math.min(this.shallowestCycleCut, activeDepth);
+                named = List.of();
+            } else {
+                named = this.lookUpNamed(key);
+            }
+        }
+        return named;
+    }
+
+    /**
+     * Looks a name up in a namespace. The result is cached unless it cut a cycle back to an enclosing lookup still in
+     * progress: it then misses what that lookup finds, and serves only until that lookup completes.
+     */
+    private List<Membership> lookUpNamed(NameKey key) {
+        int depth = this.activeLookups.size();
+        int enclosingCycleCut = this.shallowestCycleCut;
+        this.shallowestCycleCut = Integer.MAX_VALUE;
+        this.activeLookups.put(key, depth);
+        // Import and inheritance diamonds reach a membership by several paths: it is listed once, where first found.
+        Set<Membership> found = new LinkedHashSet<>();
+        try {
+            this.getOwnedByName(key.namespace()).getOrDefault(key.identifier(), List.of()).stream()
+                    .filter(membership -> key.includeAll() || membership.getVisibility() == VisibilityKind.PUBLIC)
+                    .forEach(found::add);
+            this.ownedImports.computeIfAbsent(key.namespace(), Namespace::getOwnedImport).stream()
+                    .filter(anImport -> key.includeAll() || anImport.getVisibility() == VisibilityKind.PUBLIC)
+                    .flatMap(anImport -> this.getImported(anImport, key.identifier()).stream())
+                    .forEach(found::add);
+            if (key.namespace() instanceof Type type) {
+                this.getInherited(type, key.identifier()).stream()
+                        .filter(membership -> key.includeAll() || membership.getVisibility() == VisibilityKind.PUBLIC
+                                || key.includeProtectedInherited() && membership.getVisibility() == VisibilityKind.PROTECTED)
+                        .forEach(found::add);
+            }
+        } finally {
+            this.activeLookups.remove(key);
+            this.partialLookups.values().removeIf(partial -> partial.cycleCut() >= depth);
+        }
+        List<Membership> named = List.copyOf(found);
+        int cycleCut = this.shallowestCycleCut;
+        if (cycleCut >= depth) {
+            // Only cycles back to this lookup were cut: it lists what they would bring.
+            this.namedCache.put(key, named);
+            this.shallowestCycleCut = enclosingCycleCut;
+        } else {
+            this.partialLookups.put(key, new PartialLookup(named, cycleCut));
+            this.shallowestCycleCut = Math.min(enclosingCycleCut, cycleCut);
+        }
+        return named;
+    }
+
+    /** Lists the memberships with a given name that an import brings. */
+    private List<Membership> getImported(Import anImport, String identifier) {
+        List<Membership> imported = new ArrayList<>();
+        Namespace importedNamespace = null;
+        if (anImport instanceof NamespaceImport namespaceImport) {
+            importedNamespace = NonResolvingReads.loaded(namespaceImport.getImportedNamespace(), anImport);
+        } else if (anImport instanceof MembershipImport membershipImport && membershipImport.getImportedMembership() != null) {
+            Membership membership = NonResolvingReads.loaded(membershipImport.getImportedMembership(), anImport);
+            if (this.getNames(membership).contains(identifier)) {
+                imported.add(membership);
+            }
+            if (anImport.isIsRecursive() && this.memberElement(membership) instanceof Namespace memberNamespace) {
+                importedNamespace = memberNamespace;
+            }
+        }
+        if (importedNamespace != null && anImport.isIsRecursive()) {
+            imported.addAll(this.getRecursivelyNamed(importedNamespace, anImport.isIsImportAll(), identifier));
+        } else if (importedNamespace != null) {
+            imported.addAll(this.getNamed(importedNamespace, anImport.isIsImportAll(), false, identifier));
+        }
+        return imported;
+    }
+
+    /**
+     * Lists the memberships with a given name that a recursive import brings: those of the namespace, then those of
+     * its owned namespaces, depth first, as the linker resolves them.
+     */
+    private List<Membership> getRecursivelyNamed(Namespace namespace, boolean importAll, String identifier) {
+        List<Membership> named = new ArrayList<>(this.getNamed(namespace, importAll, false, identifier));
+        // shortcut: aliases to namespaces are not followed, which keeps the walk acyclic; the linker follows them.
+        namespace.getOwnedMembership().stream()
+                .filter(OwningMembership.class::isInstance)
+                .filter(membership -> importAll || membership.getVisibility() == VisibilityKind.PUBLIC)
+                .map(Membership::getMemberElement)
+                .filter(Namespace.class::isInstance)
+                .forEach(child -> named.addAll(this.getRecursivelyNamed((Namespace) child, importAll, identifier)));
+        return named;
+    }
+
+    /**
+     * Lists the non-private memberships with a given name that a type inherits from its conjugated and specialized
+     * types, without the features it redefines.
+     */
+    private List<Membership> getInherited(Type type, String identifier) {
+        EList<Membership> candidates = new BasicEList<>();
+        for (Type general : this.getGenerals(type)) {
+            this.getNamed(general, true, true, identifier).stream()
+                    .filter(membership -> membership.getVisibility() != VisibilityKind.PRIVATE)
+                    .forEach(candidates::add);
+        }
+        if (candidates.isEmpty()) {
+            // Most lookups find nothing, and finding the redefined features derives every owned feature's redefinitions.
+            return candidates;
+        }
+        // shortcut: a feature redefined under another name is not removed; list all inherited memberships if this matters.
+        return type.removeRedefinedFeatures(candidates);
+    }
+
+    /** Returns the conjugated type, then the specialized types, of a type. */
+    private List<Type> getGenerals(Type type) {
+        return this.generalsCache.computeIfAbsent(type, key -> {
+            List<Type> generals = new ArrayList<>();
+            Conjugation conjugator = key.getOwnedConjugator();
+            if (conjugator != null && conjugator.getOriginalType() != null) {
+                generals.add(NonResolvingReads.loaded(conjugator.getOriginalType(), conjugator));
+            }
+            key.getOwnedSpecialization().stream()
+                    .filter(specialization -> specialization.getGeneral() != null)
+                    .map(specialization -> NonResolvingReads.loaded(specialization.getGeneral(), specialization))
+                    .forEach(generals::add);
+            return generals;
         });
+    }
+
+    /** Groups the owned memberships of a namespace by short name and by name, keeping their order. */
+    private Map<String, List<Membership>> getOwnedByName(Namespace namespace) {
+        return this.ownedByName.computeIfAbsent(namespace, key -> {
+            Map<String, List<Membership>> byName = new HashMap<>();
+            for (Membership membership : key.getOwnedMembership()) {
+                this.getNames(membership).forEach(name -> byName.computeIfAbsent(name, ignored -> new ArrayList<>()).add(membership));
+            }
+            return byName;
+        });
+    }
+
+    /**
+     * Returns the element a membership designates. The textual export reads the model without resolving proxies: the
+     * target of an alias in another document is looked up in the loaded documents, as are supertypes and imports.
+     */
+    private Element memberElement(Membership membership) {
+        return NonResolvingReads.loaded(membership.getMemberElement(), membership);
+    }
+
+    /** Returns the short name and name of a membership. */
+    private List<String> getNames(Membership membership) {
+        return this.namesByMembership.computeIfAbsent(membership, key -> Stream.of(key.getMemberShortName(), key.getMemberName())
+                .filter(Objects::nonNull)
+                .toList());
+    }
+
+    /**
+     * Lists the memberships that can start a path in a scope: those designating a path element and bound first in
+     * the scope to one of their names. They are taken from the path elements rather than from a listing of the scope.
+     */
+    private List<Membership> getPathMemberships(Namespace namespace, boolean includePrivate, Set<Element> pathElements) {
+        return this.getPathCandidates(pathElements).stream()
+                .filter(membership -> this.getNames(membership).stream()
+                        .anyMatch(name -> !name.isBlank() && this.getFirstNamed(namespace, includePrivate, name)
+                                .filter(visible -> this.memberElement(visible) == this.memberElement(membership)).isPresent()))
+                .toList();
+    }
+
+    /** Returns the owning memberships and aliases of path elements. */
+    private List<Membership> getPathCandidates(Set<Element> pathElements) {
+        return this.pathCandidatesCache.computeIfAbsent(pathElements, elements -> elements.stream()
+                .flatMap(element -> Stream.concat(Stream.of(element.eContainer()).filter(Membership.class::isInstance).map(Membership.class::cast),
+                        this.getAliases(element)))
+                .distinct()
+                .toList());
     }
 
     /** Names the target through a visible first membership in the referencing scope. */
@@ -470,12 +721,8 @@ public class FileNameDeresolver implements INameDeresolver {
      * @return {@code true} if the identifier directly denotes the target element in the given namespace
      */
     private boolean isDirectlyVisibleIdentifier(Element targetElement, Namespace contextNamespace, Namespace sourceNamespace, String identifier) {
-        var index = this.getVisibleMembershipsIndex(contextNamespace, true);
-        if (!index.memberElements.contains(targetElement)) {
-            return false;
-        }
-        Optional<Membership> directlyVisibleMembership = index.firstNamed(identifier)
-                .filter(membership -> membership.getMemberElement() == targetElement);
+        Optional<Membership> directlyVisibleMembership = this.getFirstNamed(contextNamespace, true, identifier)
+                .filter(membership -> this.memberElement(membership) == targetElement);
         return directlyVisibleMembership.isPresent() && this.hasNoShadowingConflict(targetElement, identifier, sourceNamespace, contextNamespace);
     }
 
@@ -498,7 +745,7 @@ public class FileNameDeresolver implements INameDeresolver {
         if (sourceNamespace == contextNamespace) {
             return true;
         }
-        ShadowingKey key = new ShadowingKey(targetElement, identifier, sourceNamespace, contextNamespace);
+        ShadowingKey key = new ShadowingKey(targetElement, identifier, sourceNamespace, contextNamespace, this.namingMembership);
         return this.shadowingCache.computeIfAbsent(key,
                 ignored -> this.computeHasNoShadowingConflict(targetElement, identifier, sourceNamespace, contextNamespace));
     }
@@ -508,7 +755,7 @@ public class FileNameDeresolver implements INameDeresolver {
         boolean hasNoShadowingConflict = false;
         Namespace currentNamespace = sourceNamespace;
         while (currentNamespace != null) {
-            Optional<Membership> visibleMembership = this.getVisibleMembershipsIndex(currentNamespace, true).firstNamed(identifier);
+            Optional<Membership> visibleMembership = this.getFirstNamed(currentNamespace, true, identifier);
             if (visibleMembership.isPresent() && !this.match(targetElement, visibleMembership.get())) {
                 hasNoShadowingConflict = false;
                 break;
@@ -533,11 +780,11 @@ public class FileNameDeresolver implements INameDeresolver {
      * @return <code>true</code> if the elements match
      */
     private boolean match(Element element, Membership resolvedElement) {
-        return resolvedElement.getMemberElement() == element || this.implicitMatch(resolvedElement, element);
+        return this.memberElement(resolvedElement) == element || this.implicitMatch(resolvedElement, element);
     }
 
     private boolean implicitMatch(Membership resolvedMembership, Element context) {
-        Element resolvedElement = resolvedMembership.getMemberElement();
+        Element resolvedElement = this.memberElement(resolvedMembership);
 
         if (resolvedElement.getDeclaredName() == null && resolvedElement.getDeclaredShortName() == null && resolvedElement instanceof Feature feature) {
             return feature.namingFeature() == context;
@@ -552,13 +799,12 @@ public class FileNameDeresolver implements INameDeresolver {
      */
     private String buildVisiblePath(Element element, Namespace namespace, Membership membership, Namespace sourceNamespace,
             Set<Element> pathElements, Set<Namespace> visited) {
-        Element member = membership.getMemberElement();
+        Element member = this.memberElement(membership);
         boolean includePrivate = this.isContainerOrIdentity(namespace, sourceNamespace);
         boolean firstSegment = visited.size() == 1;
-        VisibleMemberships visibleMemberships = this.getVisibleMembershipsIndex(namespace, includePrivate);
-        Optional<String> name = visibleMemberships.names(membership).stream()
+        Optional<String> name = this.getNames(membership).stream()
                 .filter(identifier -> !identifier.isBlank())
-                .filter(identifier -> visibleMemberships.firstNamed(identifier)
+                .filter(identifier -> this.getFirstNamed(namespace, includePrivate, identifier)
                         .filter(visible -> this.match(member, visible)).isPresent())
                 .filter(identifier -> !firstSegment || this.hasNoShadowingConflict(member, identifier, sourceNamespace, namespace))
                 .map(identifier -> new NameHelper().toPrintableName(identifier))
@@ -571,8 +817,7 @@ public class FileNameDeresolver implements INameDeresolver {
             path = name.get();
         } else if (member instanceof Namespace memberNamespace && visited.add(memberNamespace)) {
             try {
-                String suffix = this.getVisibleMembershipsIndex(memberNamespace, this.isContainerOrIdentity(memberNamespace, sourceNamespace))
-                        .pathMemberships(pathElements).stream()
+                String suffix = this.getPathMemberships(memberNamespace, this.isContainerOrIdentity(memberNamespace, sourceNamespace), pathElements).stream()
                         .map(candidate -> this.buildVisiblePath(element, memberNamespace, candidate, sourceNamespace, pathElements, visited))
                         .filter(candidate -> !candidate.isBlank())
                         .min(Comparator.comparingInt(String::length))
@@ -621,83 +866,22 @@ public class FileNameDeresolver implements INameDeresolver {
     }
 
 
-    /** Private access and prefix shadowing determine whether two scopes can reuse a qualified name. */
-    private record DeresolutionKey(Element target, Namespace namespace, Namespace privateScope, Namespace shadowingScope) {
-    }
-
-    /** Shadowing checks can be shared only for the same identifier, expected target and lexical scopes. */
-    private record ShadowingKey(Element target, String identifier, Namespace sourceNamespace, Namespace contextNamespace) {
-    }
-
     /**
-     * The memberships visible from a namespace, in the order {@link Namespace#visibleMemberships} gives them, with the
-     * lookup of the first one that a name designates.
-     * <p>
-     * The names of a membership are derived: naming an unnamed feature goes through its redefinitions and their
-     * implicit specializations, which costs far more than a lookup. The memberships are therefore indexed by name as
-     * they are scanned, at most once each, and only as far as a lookup needs, so that each name is computed once per
-     * namespace instead of once per reference, and no name is computed beyond the first match.
-     * </p>
+     * Private access and prefix shadowing determine whether two scopes can reuse a qualified name; the alias being
+     * named, which cannot be part of the name of its target, too.
      */
-    private static final class VisibleMemberships {
+    private record DeresolutionKey(Element target, Namespace namespace, Namespace privateScope, Namespace shadowingScope, Membership namingMembership) {
+    }
 
-        private final List<Membership> memberships;
+    /** Shadowing checks can be shared only for the same identifier, expected target, lexical scopes and named alias. */
+    private record ShadowingKey(Element target, String identifier, Namespace sourceNamespace, Namespace contextNamespace, Membership namingMembership) {
+    }
 
-        /** Rejects impossible direct bindings before deriving names for the scope. */
-        private final Set<Element> memberElements = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** A lookup result missing what the lookup in progress at depth {@code cycleCut} finds. */
+    private record PartialLookup(List<Membership> memberships, int cycleCut) {
+    }
 
-        /** The first scanned membership for each of its short name and name. */
-        private final Map<String, Membership> firstByName = new HashMap<>();
-
-        private final Map<Membership, List<String>> namesByMembership = new IdentityHashMap<>();
-
-        private final Map<Set<Element>, List<Membership>> membershipsByPath = new IdentityHashMap<>();
-
-        /** The number of memberships already indexed, from the start of the list. */
-        private int scannedCount;
-
-        /** Starts an index in the same resolution order as the visible memberships. */
-        private VisibleMemberships(List<Membership> memberships) {
-            this.memberships = memberships;
-            memberships.forEach(membership -> this.memberElements.add(membership.getMemberElement()));
-        }
-
-        /**
-         * Returns the first membership whose short name or name is {@code identifier}, as a scan of the list in order
-         * would.
-         *
-         * @param identifier
-         *            the name to look for
-         * @return the first membership with that name, if any
-         */
-        Optional<Membership> firstNamed(String identifier) {
-            Membership found = this.firstByName.get(identifier);
-            while (found == null && this.scannedCount < this.memberships.size()) {
-                Membership membership = this.memberships.get(this.scannedCount);
-                this.scannedCount++;
-                this.names(membership).forEach(name -> this.index(name, membership));
-                found = this.firstByName.get(identifier);
-            }
-            return Optional.ofNullable(found);
-        }
-
-        /** Keeps namespace scans independent of the referencing scope; shadowing is checked after this selection. */
-        private List<Membership> pathMemberships(Set<Element> pathElements) {
-            return this.membershipsByPath.computeIfAbsent(pathElements, elements -> this.memberships.stream()
-                    .filter(membership -> elements.contains(membership.getMemberElement())).toList());
-        }
-
-        /** Reads each membership's derived names once, whether first requested by lookup or path construction. */
-        private List<String> names(Membership membership) {
-            return this.namesByMembership.computeIfAbsent(membership, member -> Stream.of(member.getMemberShortName(), member.getMemberName())
-                    .filter(name -> name != null).toList());
-        }
-
-        /** Keeps the first membership that binds an identifier. */
-        private void index(String name, Membership membership) {
-            if (name != null) {
-                this.firstByName.putIfAbsent(name, membership);
-            }
-        }
+    /** A name looked up in a namespace, with or without its non-public memberships and its protected inherited ones. */
+    private record NameKey(Namespace namespace, boolean includeAll, boolean includeProtectedInherited, String identifier) {
     }
 }

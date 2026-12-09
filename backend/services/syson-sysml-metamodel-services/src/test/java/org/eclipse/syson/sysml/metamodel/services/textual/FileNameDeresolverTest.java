@@ -13,7 +13,9 @@
 package org.eclipse.syson.sysml.metamodel.services.textual;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -89,6 +91,31 @@ public class FileNameDeresolverTest {
         assertEquals(expected, this.getDeresolvedName(inherited, owned.getOwnedSubsetting().getFirst()));
         assertEquals(inherited, context.resolve(expected).getMemberElement());
         assertEquals(List.of(inherited), context.getInheritedFeature());
+    }
+
+    /**
+     * Each level of an import diamond doubles the paths to a member that all its packages import, but adds no
+     * candidate for its name: the member is listed once, so naming it costs as much through forty levels as through
+     * two.
+     */
+    @Test
+    @DisplayName("GIVEN forty levels of import diamonds, WHEN naming a member they all import, THEN it is named by its simple name in bounded time")
+    public void importDiamondsListAMemberOnce() {
+        var root = this.builder.createRootNamespace();
+        var library = this.builder.createInWithName(Package.class, root, "Lib");
+        var x = this.builder.createInWithName(PartDefinition.class, library, "X");
+        Package left = this.importingPackage(root, "Left0", VisibilityKind.PUBLIC, library);
+        Package right = this.importingPackage(root, "Right0", VisibilityKind.PUBLIC, library);
+        for (int level = 1; level <= 40; level++) {
+            Package nextLeft = this.importingPackage(root, "Left" + level, VisibilityKind.PUBLIC, left, right);
+            right = this.importingPackage(root, "Right" + level, VisibilityKind.PUBLIC, left, right);
+            left = nextLeft;
+        }
+        var client = this.importingPackage(root, "Client", VisibilityKind.PRIVATE, left);
+        var use = this.builder.createInWithName(PartDefinition.class, client, "Use");
+        this.builder.addSubclassification(use, x);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertEquals("X", this.getDeresolvedName(x, use.getOwnedSubclassification().getFirst())));
     }
 
     /**
@@ -647,6 +674,17 @@ public class FileNameDeresolverTest {
 
         // create part in P2
         assertEquals(DEF1, this.getDeresolvedName(model.def1, model.def2x1));
+    }
+
+    /** Creates a package importing all the members of the given packages, with the given import visibility. */
+    private Package importingPackage(Element parent, String name, VisibilityKind visibility, Package... importedPackages) {
+        Package importing = this.builder.createInWithName(Package.class, parent, name);
+        for (Package imported : importedPackages) {
+            NamespaceImport namespaceImport = this.builder.createIn(NamespaceImport.class, importing);
+            namespaceImport.setImportedNamespace(imported);
+            namespaceImport.setVisibility(visibility);
+        }
+        return importing;
     }
 
     private String getDeresolvedName(Element toDeresolve, Element context) {

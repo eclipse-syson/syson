@@ -150,6 +150,8 @@ The template now references `ScalarValues::String` through its stable identifier
 - https://github.com/eclipse-syson/syson/issues/2687[#2687] [parser] Syntax diagnostic tests should show the diagnostic level
 - https://github.com/eclipse-syson/syson/issues/2734[#2734] [UX] Improve the `Delete with impact analysis` icons with an enlarged trash icon.
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [doc] Add the experimental textual editor in the user documentation.
+- https://github.com/eclipse-syson/syson/issues/2677[#2677] [export] Name the references of exported SysML text by looking each name up in its scope instead of listing every membership visible from it, which makes the export several times faster on models importing large libraries.
+The exported names no longer change from one export to the next, an alias is no longer written as targeting itself, and names account for the members of packages imported from other documents.
 
 === New features
 
