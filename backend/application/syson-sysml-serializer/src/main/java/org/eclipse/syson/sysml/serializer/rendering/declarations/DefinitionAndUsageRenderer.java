@@ -15,7 +15,9 @@ package org.eclipse.syson.sysml.serializer.rendering.declarations;
 import java.util.Set;
 
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EObject;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
+import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
@@ -32,17 +34,15 @@ import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.syntax.SysMLTextSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.AssertConstraintUsage;
-import org.omg.sysml.lang.sysml.AttributeDefinition;
-import org.omg.sysml.lang.sysml.AttributeUsage;
 import org.omg.sysml.lang.sysml.Definition;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.EnumerationUsage;
-import org.omg.sysml.lang.sysml.FeatureMembership;
-import org.omg.sysml.lang.sysml.PortDefinition;
-import org.omg.sysml.lang.sysml.PortUsage;
+import org.omg.sysml.lang.sysml.Membership;
 import org.omg.sysml.lang.sysml.Relationship;
 import org.omg.sysml.lang.sysml.SysMLPackage;
+import org.omg.sysml.lang.sysml.Type;
 import org.omg.sysml.lang.sysml.Usage;
+import org.omg.sysml.lang.sysml.VariantMembership;
 
 /**
  * Decides and emits declarations for SysML definitions and usages, including {@code PartDefinition} and
@@ -707,38 +707,37 @@ public final class DefinitionAndUsageRenderer {
     }
 
     /**
-     * Tells whether importing makes a usage non-composite whatever its prefix, as {@code StructuralModelCompletionService}
-     * does after the SysML Pilot's {@code UsageAdapter} and {@code PortUsageAdapter}: a directed usage, a usage without
-     * owning type, such as one owned by a package, or owned by an attribute, and a port outside a port definition or
-     * usage, other than a variant. Writing {@code ref} on them changes nothing, such as {@code part A;} in a package or {@code in item x;}.
+     * Tells whether importing makes a usage non-composite whatever its prefix, such as {@code part A;} in a package or
+     * {@code in item x;}: writing {@code ref} on it changes nothing.
+     * <p>
+     * The import decides from the context the declaration is read back in, which is not always the stored one: a usage
+     * written in the body of a type is read back as a feature of that type, whatever membership owns it in the model.
+     * </p>
      */
     private static boolean isNonCompositeWhateverItsPrefix(final Element element) {
         boolean nonComposite = false;
         if (element instanceof final Usage usage) {
-            final Element featuringType = expectedFeaturingType(usage);
-            nonComposite = usage.getDirection() != null || !canOwnComposites(featuringType) || isPortOutsidePort(usage, featuringType);
+            final boolean ownedFeature = usage.eContainer() instanceof final Membership membership && !(membership instanceof VariantMembership)
+                    && membership.eContainer() instanceof Type;
+            nonComposite = StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, readBackFeaturingType(usage), ownedFeature);
         }
         return nonComposite;
     }
 
-    /** Tells whether the features of a featuring type may be composite: it exists and is not an attribute. */
-    private static boolean canOwnComposites(final Element featuringType) {
-        return featuringType != null && !(featuringType instanceof AttributeDefinition || featuringType instanceof AttributeUsage);
-    }
-
-    /** Tells whether a usage is a port owned as a feature by a type that is neither a port definition nor a port usage. */
-    private static boolean isPortOutsidePort(final Usage usage, final Element featuringType) {
-        return usage instanceof PortUsage && usage.eContainer() instanceof FeatureMembership
-                && !(featuringType instanceof PortDefinition || featuringType instanceof PortUsage);
-    }
-
-    /** Returns the type owning a usage, or the one of the variation it is a variant of; {@code null} without owning type. */
-    private static Element expectedFeaturingType(final Usage usage) {
+    /**
+     * Returns the type a usage is a feature of once its declaration is read back: the type owning its membership, or for
+     * a variant, the one of its variation; {@code null} outside a type, as in a package.
+     */
+    private static Element readBackFeaturingType(final Usage usage) {
         Element featuringType = null;
-        if (usage.eContainer() instanceof final FeatureMembership membership) {
-            featuringType = membership.getOwningRelatedElement();
-        } else if (usage.eContainer() != null && usage.eContainer().eContainer() instanceof final Usage variation && variation.isVariation()) {
-            featuringType = expectedFeaturingType(variation);
+        if (usage.eContainer() instanceof final Membership membership) {
+            final EObject owner = membership.eContainer();
+            final boolean variant = membership instanceof VariantMembership;
+            if (variant && owner instanceof final Usage variation && variation.isVariation()) {
+                featuringType = readBackFeaturingType(variation);
+            } else if (!variant && owner instanceof final Type type) {
+                featuringType = type;
+            }
         }
         return featuringType;
     }

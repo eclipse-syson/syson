@@ -137,10 +137,8 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
         if (object.isVariation()) {
             object.setIsAbstract(true);
         }
-        Type featuringType = this.getExpectedFeaturingTypeOf(object);
-        boolean isNotCompositeFeatureType = featuringType == null ||
-                featuringType instanceof AttributeDefinition || featuringType instanceof AttributeUsage;
-        if (object.getDirection() != null || object.isEnd() || isNotCompositeFeatureType) {
+        // Also covers org.omg.sysml.adapter.PortUsageAdapter#postProcess() for ports.
+        if (isNonCompositeWhateverItsPrefix(object)) {
             object.setIsComposite(false);
         }
         // UsageAdapter calls super.postProcess(). caseFeature will therefore be
@@ -150,13 +148,50 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
     }
 
     /**
+     * Tells whether completing a usage of a document makes it non-composite, whatever its declaration says: a
+     * {@code ref} prefix on such a usage changes nothing.
+     *
+     * @param usage
+     *            a usage of a document, whose owners are known.
+     * @return {@code true} if completion sets {@code isComposite} to {@code false}.
+     */
+    public static boolean isNonCompositeWhateverItsPrefix(Usage usage) {
+        return isNonCompositeWhateverItsPrefix(usage, getExpectedFeaturingTypeOf(usage), usage.eContainer() instanceof FeatureMembership);
+    }
+
+    /**
+     * Tells whether completing a usage declared in a given context makes it non-composite, whatever its declaration
+     * says, as the SysML Pilot's {@code UsageAdapter} and {@code PortUsageAdapter} do: a directed usage, an end, a usage
+     * without featuring type, such as one owned by a package, or featured by an attribute, and a port owned as a feature
+     * by a type that is neither a port definition nor a port usage.
+     * <p>
+     * The context is a parameter so that the serializer can ask about the context a declaration is read back in, which
+     * may differ from the one the usage is stored in.
+     * </p>
+     *
+     * @param usage
+     *            the usage.
+     * @param featuringType
+     *            the type the usage is a feature of in that context, either the type owning it as a feature or the one
+     *            of the variation it is a variant of; {@code null} if none.
+     * @param ownedFeature
+     *            whether the usage is owned as a feature of {@code featuringType}, rather than a variant.
+     * @return {@code true} if completion sets {@code isComposite} to {@code false}.
+     */
+    public static boolean isNonCompositeWhateverItsPrefix(Usage usage, Element featuringType, boolean ownedFeature) {
+        boolean nonCompositeFeaturingType = featuringType == null || featuringType instanceof AttributeDefinition || featuringType instanceof AttributeUsage;
+        boolean portOutsidePort = usage instanceof PortUsage && ownedFeature && !(featuringType instanceof PortDefinition || featuringType instanceof PortUsage);
+        return usage.getDirection() != null || usage.isEnd() || nonCompositeFeaturingType || portOutsidePort;
+    }
+
+    /**
      * Determine the featuringType a Usage is expected to have after transformation, without actually computing the full
      * derivation for featuringType. Assumes that a Usage in SysML can only get a featuringType in one of two ways: 1.
      * If it is an ownedFeature. 2. If it is a variant of a variation Usage that has a featuringType. Note that the
      * special featuringTypes of variable features are ignored.
      */
     // copied from logic UsageUtil
-    private Type getExpectedFeaturingTypeOf(Usage usage) {
+    private static Type getExpectedFeaturingTypeOf(Usage usage) {
         Type res;
 
         EObject container = usage.eContainer();
@@ -165,7 +200,7 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
         } else if (container != null &&
                 container.eContainer() instanceof Usage containingUsage &&
                 containingUsage.isVariation()) {
-            res = this.getExpectedFeaturingTypeOf(containingUsage);
+            res = getExpectedFeaturingTypeOf(containingUsage);
         } else {
             res = null;
         }
@@ -221,22 +256,6 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
             endFeature.setIsEnd(true);
         }
         // EndFeatureMembershipAdapter calls super.postProcess().
-        return null;
-    }
-
-    @Override
-    public Boolean casePortUsage(PortUsage object) {
-        // Source: org.omg.sysml.adapter.PortUsageAdapter#postProcess().
-        // Follow containment rather than FeatureMembership#getOwningType(), whose
-        // generated implementation may resolve a proxy.
-        if (object.eContainer() instanceof FeatureMembership membership) {
-            Element owner = membership.getOwningRelatedElement();
-            if (!(owner instanceof PortDefinition || owner instanceof PortUsage)) {
-                object.setIsComposite(false);
-            }
-        }
-        // Continue through OccurrenceUsage and then Usage, reproducing the current
-        // PortUsageParserPostProcessor inheritance chain.
         return null;
     }
 
