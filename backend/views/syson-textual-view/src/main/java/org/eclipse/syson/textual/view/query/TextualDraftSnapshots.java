@@ -13,6 +13,7 @@
 package org.eclipse.syson.textual.view.query;
 
 import java.io.Serial;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -50,6 +51,13 @@ public class TextualDraftSnapshots {
 
     private final Map<SaveRequest, String> receipts = new LeastRecentlyUsed<>(CAPACITY);
 
+    /**
+     * The saves accepted in each editing context. A save that only changes wording, such as an added {@code ref}, keeps
+     * the persisted revision: counting saves tells the model it leaves from the one copied before it. One counter per
+     * project is kept, since forgetting one could pair a later text with a copy taken before a save.
+     */
+    private final Map<String, Long> saves = new HashMap<>();
+
     private long modelSize;
 
     public TextualDraftSnapshots() {
@@ -62,9 +70,10 @@ public class TextualDraftSnapshots {
 
     /** Copies a new model revision while the editing context is stable. Registers document text after rendering. */
     public Function<String, String> prepare(String contextId, String revision, String documentId, Resource document) {
-        var key = new ProjectRevision(contextId, Objects.requireNonNullElseGet(revision, () -> UUID.randomUUID().toString()));
+        ProjectRevision key;
         ModelBase existing;
         synchronized (this) {
+            key = new ProjectRevision(contextId, Objects.requireNonNullElseGet(revision, () -> UUID.randomUUID().toString()), this.saves.getOrDefault(contextId, 0L));
             existing = this.models.get(key);
         }
         if (existing == null) {
@@ -133,16 +142,22 @@ public class TextualDraftSnapshots {
         return this.receipts.get(new SaveRequest(input.editingContextId(), input.documentId(), input.snapshotId(), input.id()));
     }
 
+    /**
+     * Records an accepted save: a repeated request is confirmed without merging again, and the next document shown is
+     * compared with a new copy of the model, which has the wording the save changed. The copies of drafts already open
+     * stay as they are.
+     */
     public synchronized void recordSave(SaveTextualDraftInput input) {
         this.receipts.put(new SaveRequest(input.editingContextId(), input.documentId(), input.snapshotId(), input.id()), input.text());
+        this.saves.merge(input.editingContextId(), 1L, Long::sum);
     }
 
     /** Holds a shared model and a baseline parsed on the editing context thread. */
     public record Snapshot(ResourceSet resources, Baseline baseline) {
     }
 
-    /** The identity of one persisted project revision. */
-    private record ProjectRevision(String contextId, String revision) {
+    /** The identity of one persisted project revision, and of the saves that changed its wording only. */
+    private record ProjectRevision(String contextId, String revision, long saves) {
     }
 
     /** A detached model shared by the document baselines of that revision. */
