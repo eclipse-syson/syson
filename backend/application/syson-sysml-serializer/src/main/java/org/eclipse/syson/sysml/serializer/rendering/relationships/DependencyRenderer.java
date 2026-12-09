@@ -53,7 +53,7 @@ public final class DependencyRenderer {
      * Creates the renderer.
      *
      * @param declarations
-     *            writes comments, user keywords and the statement end
+     *            writes comments, user keywords, identification and the statement end
      * @param referenceResolver
      *            resolves the declared name and reference spellings
      * @param referenceWriter
@@ -74,9 +74,9 @@ public final class DependencyRenderer {
     }
 
     /**
-     * Writes a dependency (grammar {@code dependency}) as {@code dependency [name] from clients to suppliers;}. The
-     * {@code from} keyword is dropped when the source omitted it (allowed for anonymous dependencies). Client and
-     * supplier names keep their parser spellings so unresolved targets survive.
+     * Writes a dependency with its optional identification and its client and supplier references. The {@code from}
+     * keyword can stay omitted while the dependency is anonymous and the source omitted it. Client and supplier
+     * names keep their parser spellings so unresolved targets survive.
      *
      * @param dependency
      *            the dependency
@@ -85,9 +85,9 @@ public final class DependencyRenderer {
         this.declarations.serializeLeadingComments(dependency);
         this.declarations.serializeUserKeywords(dependency);
         final TextOutput output = this.context.output().token(SysMLTokens.DEPENDENCY_KEYWORD);
-        this.declarations.renderOptionalName(this.referenceResolver.declaredName(dependency));
+        this.declarations.renderOptionalIdentification(dependency, this.referenceResolver.declaredName(dependency));
         output.space();
-        if (!this.adapters.hasTextAdapter(dependency, ITextAdapter.DEPENDENCY_FROM_OMITTED)) {
+        if (this.referenceResolver.hasIdentification(dependency) || !this.adapters.hasTextAdapter(dependency, ITextAdapter.DEPENDENCY_FROM_OMITTED)) {
             output.token(SysMLTokens.FROM_KEYWORD).space();
         }
         this.writeTargets(output, this.endpointTargets(dependency, CLIENT_REFERENCE));
