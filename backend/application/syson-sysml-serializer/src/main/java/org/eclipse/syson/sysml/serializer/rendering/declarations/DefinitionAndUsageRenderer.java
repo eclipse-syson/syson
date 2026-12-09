@@ -711,14 +711,14 @@ public final class DefinitionAndUsageRenderer {
      * {@code in item x;}: writing {@code ref} on it changes nothing.
      * <p>
      * The import decides from the context the declaration is read back in, which is not always the stored one: a usage
-     * written in the body of a type is read back as a feature of that type, whatever membership owns it in the model.
+     * written in the body of a type is read back as a feature of that type, whatever membership owns it in the model. A
+     * usage without owner, such as the root of a parser fragment, may be inserted anywhere: it keeps its {@code ref}.
      * </p>
      */
     private static boolean isNonCompositeWhateverItsPrefix(final Element element) {
         boolean nonComposite = false;
-        if (element instanceof final Usage usage) {
-            final boolean ownedFeature = usage.eContainer() instanceof final Membership membership && !(membership instanceof VariantMembership)
-                    && membership.eContainer() instanceof Type;
+        if (element instanceof final Usage usage && usage.eContainer() instanceof final Membership membership && membership.eContainer() != null) {
+            final boolean ownedFeature = !(membership instanceof VariantMembership) && membership.eContainer() instanceof Type;
             nonComposite = StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, readBackFeaturingType(usage), ownedFeature);
         }
         return nonComposite;

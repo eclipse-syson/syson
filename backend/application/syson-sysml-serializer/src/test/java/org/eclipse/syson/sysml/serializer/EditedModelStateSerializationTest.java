@@ -16,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -29,6 +31,7 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
+import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -299,6 +302,24 @@ class EditedModelStateSerializationTest {
         final PartUsage reparsed = elements(parse(text).model()).filter(PartUsage.class::isInstance)
                 .map(PartUsage.class::cast).findFirst().orElseThrow();
         assertFalse(reparsed.isComposite(), text);
+    }
+
+    /**
+     * Nothing tells where a standalone fragment will be inserted: a non-composite part parsed alone keeps its
+     * {@code ref}, which keeps it non-composite in a part definition.
+     */
+    @Test
+    void keepsRefOnAStandaloneFragment() throws IOException {
+        final SysMLModelParser parser = new SysMLModelParser();
+        final var parsed = parser.parsePartUsage(new ByteArrayInputStream("ref part p;".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        parsed.model().eAdapters().removeIf(ITextAdapter.class::isInstance);
+        elements(parsed.model()).forEach(candidate -> candidate.eAdapters().removeIf(ITextAdapter.class::isInstance));
+
+        final String text = new SysMLSerializer().serialize(parsed,
+                SerializationOptions.defaults().withMode(SerializationMode.NORMALIZED).withParserEntryPoint("parsePartUsage"));
+
+        assertEquals("ref part p;", oneLine(text));
+        assertFalse(parser.parsePartUsage(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8).model().isComposite(), text);
     }
 
     /**

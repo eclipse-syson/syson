@@ -62,8 +62,8 @@ import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.junit.jupiter.params.provider.Arguments;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Namespace;
-import org.omg.sysml.lang.sysml.Relationship;
 import org.omg.sysml.lang.sysml.SysMLPackage;
+import org.omg.sysml.lang.sysml.Usage;
 import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
@@ -362,7 +362,7 @@ public final class SerializerRoundTripTestSupport {
         final ISysMLParseResult<? extends Element> result = parse(parser, fixture, fixture.readSource());
         assertParseSucceeded(fixture, "source", result, RemovedTextAdapters.NONE);
         final String expectedLinks = canonicalDanglingLinks(result);
-        final String expectedXmi = toCanonicalXmi(completed(EcoreUtil.copy(result.model())), "expected-" + fixture.sysmlPath().getFileName());
+        final String expectedXmi = toCanonicalXmi(withImportedComposition(EcoreUtil.copy(result.model())), "expected-" + fixture.sysmlPath().getFileName());
 
         final RemovedTextAdapters removedAdapters = RemovedTextAdapters.removeFrom(result.model());
         final String serialized = serializer.serialize(result, NORMALIZED_OPTIONS.withParserEntryPoint(fixture.parseMethod()));
@@ -377,7 +377,7 @@ public final class SerializerRoundTripTestSupport {
         assertParseSucceeded(fixture, "adapter-free serialization", reparsed, removedAdapters);
 
         final String actualLinks = canonicalDanglingLinks(reparsed);
-        final String actualXmi = toCanonicalXmi(completed(reparsed.model()), "actual-" + fixture.sysmlPath().getFileName());
+        final String actualXmi = toCanonicalXmi(withImportedComposition(reparsed.model()), "actual-" + fixture.sysmlPath().getFileName());
         if (!expectedXmi.equals(actualXmi)) {
             fail("Removing ITextAdapter instances before serializing changed the semantic XMI after reparsing " + fixture + context
                     + "\nFirst canonical XMI difference: " + firstLineDifference(expectedXmi, actualXmi));
@@ -389,18 +389,17 @@ public final class SerializerRoundTripTestSupport {
     }
 
     /**
-     * Completes a parsed model as importing it does, so that two texts that import into the same model compare equal:
-     * {@code part A;} and {@code ref part A;} in a package, for instance, are both non-composite once imported. The
-     * import completes documents, whose relationships all have an owner: a fixture whose root is a relationship, which
-     * completing would make its own owner, is left as parsed.
+     * Gives the usages of a parsed model the composition that importing gives them, so that two texts that import into
+     * the same model compare equal: {@code part A;} and {@code ref part A;} in a package, for instance, are both
+     * non-composite once imported. Only the usages whose owners are parsed with them get it: the root of a fragment
+     * keeps the composition it was parsed with, since nothing tells where it will be inserted.
      */
-    private static Element completed(final Element root) {
-        if (root != null && !(root instanceof Relationship)) {
-            final StructuralModelCompletionService completion = new StructuralModelCompletionService();
-            completion.complete(root);
+    private static Element withImportedComposition(final Element root) {
+        if (root != null) {
             root.eAllContents().forEachRemaining(object -> {
-                if (object instanceof final Element element) {
-                    completion.complete(element);
+                if (object instanceof final Usage usage && usage.eContainer() != root
+                        && StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage)) {
+                    usage.setIsComposite(false);
                 }
             });
         }
