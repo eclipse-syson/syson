@@ -147,7 +147,6 @@ A segment named by a path from the feature before it, such as `nested::val` in `
 
 === Improvements
 
-- https://github.com/eclipse-syson/syson/issues/2750[#2750] [export] Write the `ref` keyword only where it changes the imported model: a usage without owning type, such as `part A;` in a package, a directed usage, such as `in item x;`, and a port outside a port definition or usage are no longer written with `ref`, since importing makes them non-composite anyway.
 - https://github.com/eclipse-syson/syson/issues/2582[#2582] [details] Extract the Details view providers into the new `syson-form-details-view` module.
 - https://github.com/eclipse-syson/syson/issues/2605[#2605] [metamodel] Reduce allocations in membership queries used during diagram refresh.
 - https://github.com/eclipse-syson/syson/issues/2606[#2606] [diagrams] Reuse inherited features across compartment and inherited border-node queries within each diagram render.
@@ -159,6 +158,7 @@ A segment named by a path from the feature before it, such as `nested::val` in `
 The exported names no longer change from one export to the next, an alias is no longer written as targeting itself, and names account for the members of packages imported from other documents.
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [import] Compute the implicit specializations of standard library types once per import, and name the scopes of informational linking diagnostics only when they are read, which makes importing and saving SysML text several times faster.
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [metamodel] Check whether a usage is composite before looking its owning type up in the libraries when computing whether it may vary in time, which makes comparing models holding many connection ends much faster, as saving a textual document does.
+- https://github.com/eclipse-syson/syson/issues/2750[#2750] [export] Write the `ref` keyword only where it changes the imported model: a usage without owning type, such as `part A;` in a package, a directed usage, such as `in item x;`, a usage owned by an attribute, and a port owned outside a port definition or usage are no longer written with `ref`, since importing makes them non-composite anyway. A usage exported alone, as a parser fragment, keeps its `ref`, and disabling implicit reference keyword elision keeps every `ref`. Adding or removing `ref` in the textual editor on a usage that importing makes non-composite anyway is now saved.
 
 === New features
 
