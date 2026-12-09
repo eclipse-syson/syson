@@ -36,6 +36,7 @@ import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.omg.sysml.lang.sysml.AttributeUsage;
@@ -302,6 +303,22 @@ class EditedModelStateSerializationTest {
         final PartUsage reparsed = elements(parse(text).model()).filter(PartUsage.class::isInstance)
                 .map(PartUsage.class::cast).findFirst().orElseThrow();
         assertFalse(reparsed.isComposite(), text);
+    }
+
+    /**
+     * Dropping a {@code ref} that changes nothing is an implicit reference keyword elision: disabling these elisions
+     * keeps it.
+     */
+    @ParameterizedTest
+    @CsvSource({ "true, package P { part a; }", "false, package P { ref part a; }" })
+    void dropsRefThatChangesNothingOnlyWithImplicitReferenceKeywordElision(final boolean elision, final String expected) throws IOException {
+        final var parsed = parse("package P { ref part a; }");
+        elements(parsed.model()).forEach(candidate -> candidate.eAdapters().removeIf(ITextAdapter.class::isInstance));
+
+        final String text = new SysMLSerializer().serialize(parsed,
+                SerializationOptions.defaults().withMode(SerializationMode.NORMALIZED).withImplicitReferenceKeywordElision(elision));
+
+        assertEquals(expected, oneLine(text));
     }
 
     /**

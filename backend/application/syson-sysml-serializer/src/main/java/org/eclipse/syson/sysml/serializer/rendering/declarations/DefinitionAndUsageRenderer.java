@@ -697,13 +697,18 @@ public final class DefinitionAndUsageRenderer {
 
     /**
      * Infers {@code ref} from the current composite flag, including edits to elements that retain parser markers, unless
-     * importing makes the usage non-composite whatever its prefix.
+     * importing makes the usage non-composite whatever its prefix and implicit reference keywords are elided.
      */
     private boolean shouldInferNonCompositeRefPrefix(final Element element, final String keyword) {
         return !this.flags.isEnd(element)
                 && (this.isNonCompositeKeywordUsage(element, keyword)
                         || this.mustRenderRefPrefixForNonCompositeGenericUsage(element))
-                && !isNonCompositeWhateverItsPrefix(element);
+                && !this.elidesRefThatChangesNothing(element);
+    }
+
+    /** Tells whether {@code ref} is left out of a usage that importing makes non-composite anyway, as implicit reference keywords are. */
+    private boolean elidesRefThatChangesNothing(final Element element) {
+        return this.context.options().implicitReferenceKeywordElision() && isNonCompositeWhateverItsPrefix(element);
     }
 
     /**
