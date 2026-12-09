@@ -13,6 +13,7 @@
 package org.eclipse.syson.sysml.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -272,6 +273,32 @@ class EditedModelStateSerializationTest {
         for (final String declaration : List.of("\tpart a;", "ref part r;", "\tin item i;", "\tport p;", "ref port q;", "\tin item x;")) {
             assertTrue(text.contains(declaration), declaration + " in\n" + text);
         }
+    }
+
+    /**
+     * A usage is read back from the context its declaration is written in, not from the membership storing it: a
+     * non-composite part owned by a part definition through a plain membership is read back as a feature of that
+     * definition, where only {@code ref} keeps it non-composite.
+     */
+    @Test
+    void writesRefFromTheContextTheDeclarationIsReadBackIn() throws IOException {
+        final var parsed = parse("package P { part def D; }");
+        final PartDefinition definition = elements(parsed.model()).filter(PartDefinition.class::isInstance)
+                .map(PartDefinition.class::cast).findFirst().orElseThrow();
+        final PartUsage part = SysMLFactory.eINSTANCE.createPartUsage();
+        part.setDeclaredName("p");
+        part.setIsComposite(false);
+        final OwningMembership membership = SysMLFactory.eINSTANCE.createOwningMembership();
+        membership.getOwnedRelatedElement().add(part);
+        definition.getOwnedRelationship().add(membership);
+        elements(parsed.model()).forEach(candidate -> candidate.eAdapters().removeIf(ITextAdapter.class::isInstance));
+
+        final String text = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(SerializationMode.NORMALIZED));
+
+        assertTrue(text.contains("ref part p;"), text);
+        final PartUsage reparsed = elements(parse(text).model()).filter(PartUsage.class::isInstance)
+                .map(PartUsage.class::cast).findFirst().orElseThrow();
+        assertFalse(reparsed.isComposite(), text);
     }
 
     /**
