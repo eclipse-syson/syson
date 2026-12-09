@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.omg.sysml.lang.sysml.AttributeUsage;
+import org.omg.sysml.lang.sysml.Dependency;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Expression;
 import org.omg.sysml.lang.sysml.FeatureMembership;
@@ -111,6 +112,17 @@ class EditedModelStateSerializationTest {
         // Alias targets accept any Element, whereas first targets are restricted to Feature by the grammar.
         final String expectedLinks = SerializerRoundTripTestSupport.canonicalDanglingLinks(parsed).replace(" : Feature ->", " : Element ->");
         assertEditedModelRoundTrip(parsed, mode, expectedLinks);
+    }
+
+    /** Adding a short name to an anonymous dependency makes the {@code from} keyword mandatory. */
+    @ParameterizedTest
+    @EnumSource(SerializationMode.class)
+    void preservesShortNameAddedToAnonymousDependency(final SerializationMode mode) throws IOException {
+        final var parsed = parse("part part1; part part2; dependency part2 to part1;");
+        final var dependency = elements(parsed.model()).filter(Dependency.class::isInstance)
+                .map(Dependency.class::cast).findFirst().orElseThrow();
+        dependency.setDeclaredShortName("d1");
+        assertEditedModelRoundTrip(parsed, mode);
     }
 
     /** Flow-end structure must take priority over an old message spelling after a model edit. */
