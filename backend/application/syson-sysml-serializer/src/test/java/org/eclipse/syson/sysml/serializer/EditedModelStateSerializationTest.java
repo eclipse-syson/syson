@@ -346,6 +346,24 @@ class EditedModelStateSerializationTest {
     }
 
     /**
+     * A variant of a variation parsed alone is inserted with it: nothing tells whether the type it is inserted in makes
+     * the variant composite, so a non-composite variant keeps its {@code ref}.
+     */
+    @Test
+    void keepsRefOnAVariantOfAStandaloneVariation() throws IOException {
+        final SysMLModelParser parser = new SysMLModelParser();
+        final var parsed = parser.parsePortUsage(new ByteArrayInputStream("variation port v { variant ref port w; }".getBytes(StandardCharsets.UTF_8)),
+                StandardCharsets.UTF_8);
+        parsed.model().eAdapters().removeIf(ITextAdapter.class::isInstance);
+        elements(parsed.model()).forEach(candidate -> candidate.eAdapters().removeIf(ITextAdapter.class::isInstance));
+
+        final String text = new SysMLSerializer().serialize(parsed,
+                SerializationOptions.defaults().withMode(SerializationMode.NORMALIZED).withParserEntryPoint("parsePortUsage"));
+
+        assertTrue(oneLine(text).contains("variant ref port w;"), text);
+    }
+
+    /**
      * A definition or usage that is both abstract and variation must be written with {@code variation} only, since
      * {@code basicDefinitionPrefix} and {@code refPrefix} accept one of the two keywords, never both; a variation is
      * abstract by definition.
