@@ -249,8 +249,9 @@ class EditedModelStateSerializationTest {
     }
 
     /**
-     * Importing makes a usage non-composite whatever its prefix when it has no owning type or a direction, and a port
-     * outside a port definition or usage: {@code ref} is written only where it changes the imported model.
+     * Importing makes a usage non-composite whatever its prefix when it has no owning type, a direction or an attribute
+     * as owning type, and a port owned as a feature outside a port definition or usage, but not a port variant:
+     * {@code ref} is written only where it changes the imported model.
      */
     @Test
     void writesRefOnlyWhereItChangesTheImportedModel() throws IOException {
@@ -265,8 +266,13 @@ class EditedModelStateSerializationTest {
                     port def PD {
                         ref port q;
                     }
-                    action act {
-                        in ref item x;
+                    attribute def A {
+                        ref item x;
+                    }
+                    part def V {
+                        variation port v {
+                            variant ref port w;
+                        }
                     }
                 }
                 """);
@@ -274,7 +280,7 @@ class EditedModelStateSerializationTest {
 
         final String text = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(SerializationMode.NORMALIZED));
 
-        for (final String declaration : List.of("\tpart a;", "ref part r;", "\tin item i;", "\tport p;", "ref port q;", "\tin item x;")) {
+        for (final String declaration : List.of("\tpart a;", "ref part r;", "\tin item i;", "\tport p;", "ref port q;", "\titem x;", "variant ref port w;")) {
             assertTrue(text.contains(declaration), declaration + " in\n" + text);
         }
     }
