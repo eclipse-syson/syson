@@ -9,28 +9,53 @@
 
 == New features
 
-* The _Configurations Table View_ lists configurable attributes and variations relative to a SysML `Usage` or `Definition`.
-Each row shows a dot-separated path from the selected element to the configurable feature.
-For example, `pump.^speed` identifies the `speed` attribute of the nested `pump` part.
-The `^` indicates that `speed` is inherited from the part definition used as the type of `pump`.
-The position in the table of an attribute is preserved even if it is redefined locally.
-+
---
-Create the table from the _Explorer_ view.
+* The new _Configurations Table View_ lets you configure attributes and variations within a selected SysML `Usage` or `Definition`.
 
-. Open the context menu of the `Usage` or `Definition` you want to inspect and select `New representation`.
-. Enter a name and choose `Configurations Table View` as the representation type.
-. Click `Create` to open the table.
+The table includes:
 
-The *Value* column shows the inherited value until the feature is redefined locally, then its local value.
-*Inherited Value* shows the inherited default.
-In the pump station example, `pump.pressure` has a local value of `4.0` and an inherited default of `3.0`.
-The *Inherited Value* column is read-only.
+* *Inherited configurable features*: attributes without a value or with a value declared as `default`, and variations offering a choice of variants or enumeration values.
+* *Local attributes and variations*: features whose entire containment path belongs to the context.
 
-To set a local value with a SysML expression, click the attribute's cell in the *Value* column.
-For example, enter `1500 + 300` for `pump.^speed` and click *Update*.
-When you submit a valid expression, the editor automatically creates the local redefinitions required along the feature path.
-The inherited value of `1500` remains visible in *Inherited Value*.
+For example, the following SysML model describes a pump station:
+
+[source,sysml]
+----
+package PumpStationExample {
+    private import ScalarValues::*;
+
+    enum def ControlMode {
+        enum manual;
+        enum automatic;
+    }
+
+    part def Pump {
+        attribute flowRate : Real;
+        attribute speed : Real default = 1500;
+        attribute pressure : Real default = 3.0;
+        attribute controlMode : ControlMode default = ControlMode::manual;
+        attribute ratedPower : Real = 10.0;
+
+        variation part drive {
+            variant part electric;
+            variant part hydraulic;
+        }
+    }
+
+    part pumpStation {
+        attribute stationNumber : Integer = 1;
+        part pump : Pump {
+            attribute :>> pressure = 4.0;
+            attribute :>> controlMode = ControlMode::automatic;
+            attribute maintenanceInterval : Real = 500;
+        }
+    }
+}
+----
+Here is the configuration table from `pumpStation`:
+
+image::configurations-table-selectors.png[Pump station configuration table with the control mode drop-down showing manual and automatic]
+
+See xref:user-manual:features/configurations-table-view.adoc[Configurations Table View] for configuration rules, a SysML example and editing instructions.
 
 For enumeration attributes and variations, the *Value* column provides drop-down lists.
 If several distinct values are inherited, the list has no selected value; *Inherited Value* shows all inherited values so you can choose a local value explicitly.
@@ -39,9 +64,6 @@ If the default cannot be matched to a single option, *Inherited Value* displays 
 Choosing an anonymous enumeration member stores a local copy of its literal value, which is preserved when exporting to SysML text and importing it again.
 In the example, `pump.controlMode` shows a local selection of `automatic` and the inherited value `manual`.
 The `pump.^drive` selector offers the `electric` and `hydraulic` variants.
-
-image::configurations-table-selectors.png[Pump station table showing automatic control and the electric and hydraulic drive options]
---
 
 * In the _Explorer_ view:
 
@@ -75,11 +97,10 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 
 * In the experimental textual editor:
 
-** Expand a new or imported SysML document in the Explorer and click its textual representation to load the text. *Open in Textual Editor* from the document's context menu opens the same view. Choose *Show in > Textual Editor* from an element's context menu to jump to its declaration.
-** Renaming a SysML document in the Explorer also renames its textual view. Undo and redo keep the view with its document.
+** Choose *Open in Textual Editor* from a document's explorer context menu to open its SysML text. Choose *Show in > Textual Editor* from an element's context menu to jump to its declaration.
 ** The editor keeps a draft in the browser and validates it as you type. *Save* merges a valid draft into the current model, preserving compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
 ** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
-** The editor is enabled by default. Set `org.eclipse.syson.textual.representation.enabled` to `false` to disable the editor and hide its views in the Explorer. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
+** The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
 
 == Bug fixes
 
@@ -93,19 +114,13 @@ SysON matches return parameters by their own positions, independently of input p
 ** Computing the featuring types of a _Feature_ now terminates even when its feature chain contains a cycle, preventing a stack overflow while inspecting an inconsistent model.
 ** Deleting an ordinary _Feature_ now keeps its redefinition chain coherent.
 Deleting the original feature also removes features that redefine it, directly or indirectly, including features declared in another package or document.
-Deleting an intermediate feature with one target reconnects the remaining explicit redefinitions to the surviving target while preserving their local configuration.
-Features with several distinct redefinition targets are removed without choosing a replacement target.
+Deleting an intermediate feature with one explicit target reconnects the remaining redefinitions to the surviving target while preserving their local configuration.
+Features with several explicit redefinition targets are removed without choosing a replacement target.
 Deleting a container applies these rules to its nested features; features inside the deleted container are still removed, while redefinitions outside it can be reconnected to a surviving target.
 Redefinition cycles outside the affected incoming dependencies remain unchanged.
 Cycles are removed normally when all their features belong to the complete deletion scope, including cascading deletions.
 If an affected cycle includes a feature that would survive, SysON cancels the entire operation and keeps the model unchanged.
 The warning identifies the cycle's features by document and qualified name, including unnamed elements, so you can locate and correct the relationships.
-An existing redefinition cycle between surviving features is preserved when a relationship is reconnected.
-** https://github.com/eclipse-syson/syson/issues/2744[#2744] Impact previews now show both the original and replacement targets when a relationship is reconnected, rather than suggesting that its target is simply removed.
-** When deleting a redefined parameter would shift a later redefined parameter, SysON keeps the selected parameter in its slot and clears its local configuration.
-This keeps later parameters matched with their original inherited parameters.
-Deleting the original parameter also removes its dependent overrides.
-When local configuration is cleared, a warning identifies the parameter by its qualified name and explains why its slot was preserved.
 
 * In diagrams:
 
@@ -142,15 +157,6 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 * In export:
 
 ** The _Batmobile_ example exported as SysML text keeps its view filter and can be imported again without errors.
-
-* In the _Requirements Table View_:
-
-** Reopening a requirements table in the same browser restores its expanded rows, so previously visible nested requirements appear without selecting `Expand all` again.
-
-* In the experimental textual editor:
-
-** Draft status, validation results, and messages appear above a dedicated row where you can find _Save_, _Reveal_, _Discard draft_, and validation controls.
-   _Save_ and _Discard draft_ stay visible and are disabled whenever their actions are unavailable.
 
 == Improvements
 

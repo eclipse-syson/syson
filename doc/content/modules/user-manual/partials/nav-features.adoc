@@ -35,6 +35,8 @@
 
 * xref:user-manual:features/requirement-management.adoc[]
 
+* xref:user-manual:features/configurations-table-view.adoc[]
+
 * xref:user-manual:features/parametric-modeling.adoc[]
 
 * xref:user-manual:features/simulation.adoc[]
