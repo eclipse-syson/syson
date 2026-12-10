@@ -23,6 +23,9 @@ image::textual-editor-overview.png[Textual editor]
 * *Status bar* (2): Tells whether the text holds your edits, the result of their check, and offers `Save` and `Discard draft`.
 * *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
 
+To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
+Hold `Shift` as well to extend the selection by a word.
+
 The xref:hands-on/how-tos/textual-editor.adoc[textual editor how-tos] explain how to:
 
 * xref:hands-on/how-tos/textual-editor.adoc#open-model[Open a model in the textual editor].
