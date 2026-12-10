@@ -48,7 +48,8 @@ The validator displays this string verbatim; include `location` in custom messag
 The supplied location combines the document label and the element containment path; `elementLabel` formats other elements referenced by the message.
 Return `Optional.empty()` to use the generic diagnostic, which retains the element location.
 For fixed messages, keep using the existing `ValidationRule` constructor, which preserves the standard diagnostic format.
-- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary root feature and redirects incoming explicit relationships through a deleted feature with one target.
+- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary
+ root feature and redirects incoming explicit relationships through a deleted feature with one explicit target.
 Callers must account for deletions beyond the selected subtree and retargeted surviving relationships.
 Move and replacement code should continue deleting the emptied old membership rather than the moved feature.
 `DeleteService` now requires an `IFeedbackMessageService` constructor argument to report cancelled deletions.
@@ -148,7 +149,7 @@ The template now references `ScalarValues::String` through its stable identifier
 - https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature chain segment after the first from the feature before it, in models loaded from a project: the textual editor wrote `event sendSensedSpeed.Flows::Message::sourceEvent`, which does not resolve, instead of `event sendSensedSpeed.sourceEvent`.
 A segment named by a path from the feature before it, such as `nested::val` in `a.nested::val`, keeps its path, and a segment is never written with a name that the feature before it binds to another feature.
 - https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature inherited through a feature chain by its simple name, such as `redefines massActual` under `verify vehicleSpecification.vehicleMassRequirement`: the export qualified it with the chain's own path, which does not resolve there.
-- https://github.com/eclipse-syson/syson/issues/2758[#2758] Dependency short declared name is not serialized
+- https://github.com/eclipse-syson/syson/issues/2758[#2758] [export] Dependency short declared name is not serialized
 - https://github.com/eclipse-syson/syson/issues/2744[#2744] [impact analysis] Report single-valued reference retargeting as a modification showing both the previous and replacement targets, instead of a deletion.
 - https://github.com/eclipse-syson/syson/issues/2743[#2743] [services] Preserve parameter positions and redefinitions during deletion.
 Apply parameter deletion rules to explicit, implicit and mixed redefinition chains.
@@ -158,6 +159,7 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2799[#2799] [textual-view] Give _Discard draft_ the same filled style as _Save_, with visible hover, keyboard focus, and disabled states.
 - https://github.com/eclipse-syson/syson/issues/2797[#2797] [textual-view] Show draft status, validation results, and messages above a dedicated row for editor actions. Keep _Save_ and _Discard draft_ visible and disable them when their actions are unavailable.
 - https://github.com/eclipse-syson/syson/issues/2429[#2429] [import][export] Import textual model and export it again changes model
+- https://github.com/eclipse-syson/syson/issues/2762[#2762] [configurations-table] Keep attributes on fully local paths visible in configuration tables when `Default` is removed from their values, while excluding inherited attributes with fixed effective values.
 
 === Improvements
 
