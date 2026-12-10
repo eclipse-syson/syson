@@ -24,7 +24,7 @@
 
 	<groupId>org.eclipse.syson</groupId>
 	<artifactId>syson</artifactId>
-	<version>2026.11.3</version>
+	<version>2026.11.4</version>
 
 	<name>syson</name>
 	<description>SysON</description>
@@ -35,7 +35,7 @@
 		<antlr.version>4.13.2</antlr.version>
 		<sirius.emfjson.version>2.5.6-SNAPSHOT</sirius.emfjson.version>
 		<sirius.web.version>2026.11.4</sirius.web.version>
-		<syson.version>2026.11.3</syson.version>
+		<syson.version>2026.11.4</syson.version>
 		<sysmlv2.pilot.implementation.obeo.version>0.64.0</sysmlv2.pilot.implementation.obeo.version>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.basedir}/releng/backend/releng/syson-test-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
