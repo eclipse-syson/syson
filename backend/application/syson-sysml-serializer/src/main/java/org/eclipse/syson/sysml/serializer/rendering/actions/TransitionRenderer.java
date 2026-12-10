@@ -331,6 +331,7 @@ public final class TransitionRenderer {
     private void writeTransitionTriggerGuardAndEffect(final TransitionParts parts) {
         final TextOutput output = this.context.output();
         if (!parts.trigger().isBlank()) {
+            CommentRenderer.writeFollowingNotes(output, this.adapters.leadingComments(parts.triggerElement().getOwningRelationship()));
             this.referenceWriter.writeReferenceText(output, parts.trigger(), parts.triggerElement());
             this.declarations.serializeTrailingComments(parts.triggerElement());
         }
@@ -440,10 +441,13 @@ public final class TransitionRenderer {
     }
 
     /**
-     * Infers a default {@code else} branch from structure when no marker exists: a target-only transition with just its
-     * succession, placed right after a guarded transition.
+     * Infers a default {@code else} branch from a target-only transition right after a guard.
+     * State bodies use {@code then} for these transitions.
      */
     private boolean isImplicitDefaultTargetSuccession(final Element transitionUsage, final TransitionParts parts) {
+        if (this.isStateBodyTransition(transitionUsage)) {
+            return false;
+        }
         // shortcut: infer target-only default branches, remove when the model identifies a decision node's default branch.
         return parts.isTargetOnly()
                 && this.transitionFeatureElements(transitionUsage).findAny().isEmpty()

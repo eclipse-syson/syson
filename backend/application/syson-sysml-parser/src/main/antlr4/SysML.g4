@@ -2078,8 +2078,7 @@ targetTransitionUsage:
 		)?
 		 (guardExpressionMember {add(element_OwnedRelationship());})? (effectBehaviorMember {add(element_OwnedRelationship());})?
 		 | (emptyParameterMember {add(element_OwnedRelationship());}) (triggerActionMember {add(element_OwnedRelationship());}) (guardExpressionMember {add(element_OwnedRelationship());})? (effectBehaviorMember {add(element_OwnedRelationship());})?
-		 // this alternative can't be reached because of the first alternative
-		 // | (guardExpressionMember {add(element_OwnedRelationship());}) (effectBehaviorMember {add(element_OwnedRelationship());})?
+		 | (guardExpressionMember {add(element_OwnedRelationship());}) (effectBehaviorMember {add(element_OwnedRelationship());})?
 	)? 'then' (transitionSuccessionMember {add(element_OwnedRelationship());}) actionBody
 	) {end(_localctx);}
 ;

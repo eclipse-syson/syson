@@ -103,6 +103,31 @@ public class SysMLSyntaxPreservationTest {
                 serialized.replaceAll(WHITESPACE_REGEX, ""));
     }
 
+    /** A note on the trigger membership is emitted before {@code accept} in either transition form. */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "transition t first A " })
+    void preservesCommentBeforeTransitionTrigger(final String transitionPrefix) throws IOException {
+        final String source = "state def S { state A; " + transitionPrefix
+                + "// Wait before changing state.\naccept after 1 then B; state B; }";
+        final String serialized = new SysMLSerializer().serialize(parseRootNamespace(source));
+
+        assertEquals(source.replaceAll(WHITESPACE_REGEX, ""), serialized.replaceAll(WHITESPACE_REGEX, ""));
+        assertEquals(Diagnostic.OK, parseRootNamespace(serialized).diagnostic().getSeverity());
+    }
+
+    /** A state body keeps consecutive guarded and unguarded transitions as separate {@code then} clauses. */
+    @ParameterizedTest
+    @EnumSource(SerializationMode.class)
+    void preservesUnguardedStateTransitionAfterGuard(final SerializationMode mode) throws IOException {
+        final String source = Files.readString(Path.of("src/test/resources/testcases/states/guarded-state-transitions.sysml"));
+        final var parsed = parseRootNamespace(source);
+
+        final String serialized = new SysMLSerializer().serialize(parsed, SerializationOptions.defaults().withMode(mode));
+
+        assertEquals(source.replaceAll(WHITESPACE_REGEX, ""), serialized.replaceAll(WHITESPACE_REGEX, ""));
+        assertEquals(Diagnostic.OK, parseRootNamespace(serialized).diagnostic().getSeverity());
+    }
+
     /**
      * A reference usage with both typing and redefinition must retain both clauses.
      */
