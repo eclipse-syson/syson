@@ -130,13 +130,14 @@ test.describe('configurations table', () => {
     await expect(dialog.getByRole('heading', { name: 'Edit Expression' })).toBeVisible();
   });
 
-  test('WHEN opening and clearing a value in the configuration form THEN the real table widget refreshes its local value', async ({
+  test('GIVEN a configured attribute, WHEN clearing its local value in the configurations table, THEN the inherited value remains after reloading', async ({
     page,
   }) => {
+    // GIVEN a local default of 2 redefining an inherited default of 1.
     const explorer = new PlaywrightExplorer(page);
     await explorer.insertTextualSysMLv2(
       'Namespace',
-      `package FormConfiguration {
+      `package TableConfiguration {
         part def System {
           attribute count default = 1;
         }
@@ -145,10 +146,10 @@ test.describe('configurations table', () => {
         }
       }`
     );
-    await explorer.expand('FormConfiguration');
-    await explorer.createRepresentation('configured', 'Configurations Form', 'Configuration form');
+    await explorer.expand('TableConfiguration');
+    await explorer.createRepresentation('configured', 'Configurations Table View', 'Configuration table');
 
-    const table = page.locator('[data-representation-kind="form"]').getByRole('table');
+    const table = page.getByRole('table');
     const row = table.getByRole('row').filter({ has: page.getByRole('img', { name: 'count', exact: true }) });
     const value = row.getByTestId('ctv-edit-expression');
     await expect(value).toHaveText('2 (default)');
@@ -159,9 +160,12 @@ test.describe('configurations table', () => {
     const input = dialog.getByTestId('edit-sysml-expression-modal-textarea').locator('textarea:visible');
     await expect(dialog.getByRole('heading', { name: 'Edit Expression' })).toBeVisible();
     await expect(input).toHaveValue('2');
+
+    // WHEN clearing the local expression.
     await input.fill('');
     await dialog.getByTestId('edit-expression-submit').click();
     await expect(dialog).toBeHidden();
+    // THEN the local cell refreshes while the inherited default remains available, including after reloading.
     await expect(value).toHaveText('');
     await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible();
 
