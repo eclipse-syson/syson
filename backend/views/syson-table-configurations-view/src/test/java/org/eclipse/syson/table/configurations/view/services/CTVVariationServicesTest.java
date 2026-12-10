@@ -29,6 +29,8 @@ import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.ParameterMembership;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
+import org.eclipse.syson.sysml.Redefinition;
+import org.eclipse.syson.sysml.ReferenceUsage;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.Type;
@@ -71,6 +73,94 @@ public class CTVVariationServicesTest {
     private PartUsage context;
 
     private ContextualFeatureChain chain;
+
+    /**
+     * Reads an inherited variant selection, redefines the variation without a selection and selects another variant locally.
+     * Value follows the inherited selection until the variation becomes local, then only its own selection.
+     */
+    @Test
+    @DisplayName("GIVEN an inherited variant selection, WHEN redefining and selecting locally, THEN Value follows the feature's ownership")
+    public void displaysInheritedOrOwnedVariantSelection() {
+        // GIVEN the fixture's variation with an inherited selection of its first variant
+        // part def ConfiguredMachine :> Machine { :>> choice :> Machine::choice::one; }
+        // part context : ConfiguredMachine;
+        Feature inherited = this.createInheritedVariation();
+        this.addSubsetting(inherited, this.firstVariant);
+        ContextualFeatureChain inheritedChain = new ContextualFeatureChain(this.context, List.of(inherited));
+
+        // WHEN querying the inherited chain
+        // THEN Value shows the first variant without creating a local feature
+        assertThat(this.queryServices.getVariationValue(inheritedChain)).isSameAs(this.firstVariant);
+        assertThat(this.queryServices.getFeatureChainValueLabel(inheritedChain)).isEqualTo(FIRST_VARIANT);
+        assertThat(this.context.getOwnedFeature()).isEmpty();
+
+        // WHEN redefining the variation without a selection
+        // THEN Value is empty
+        List<Feature> localFeatures = new MetamodelMutationElementService().redefineFeatureChain(this.context, List.of(inherited)).chain();
+        ContextualFeatureChain localChain = new ContextualFeatureChain(this.context, localFeatures);
+        assertThat(this.queryServices.getVariationValue(localChain)).isNull();
+
+        // WHEN selecting the second variant locally
+        // THEN Value shows it and the inherited selection is preserved
+        this.mutationServices.setVariationValue(localChain, this.secondVariant);
+        assertThat(this.queryServices.getVariationValue(localChain)).isSameAs(this.secondVariant);
+        assertThat(this.queryServices.getInheritedFeatureChainValue(localChain)).isEqualTo(FIRST_VARIANT);
+    }
+
+    @Test
+    @DisplayName("GIVEN independent inherited variant selections, WHEN reading distinct then identical variants, THEN only a unique variant is selected")
+    public void leavesAmbiguousInheritedVariantsUnselected() {
+        // GIVEN this SysML model:
+        // part def Machine {
+        //     variation part choice {
+        //         variant part one;
+        //         variant part two;
+        //     }
+        // }
+        // part def ConfiguredMachine :> Machine {
+        //     ref left :>> choice :> Machine::choice::one;
+        //     ref right :>> choice :> Machine::choice::two;
+        //     ref merged :>> left, right;
+        // }
+        // part context : ConfiguredMachine;
+        Feature left = this.createInheritedVariation();
+        left.setDeclaredName("left");
+        this.addSubsetting(left, this.firstVariant);
+        ReferenceUsage right = SysmlFactory.eINSTANCE.createReferenceUsage();
+        right.setDeclaredName("right");
+        this.addFeature(left.getOwningType(), right);
+        Redefinition rightRedefinition = SysmlFactory.eINSTANCE.createRedefinition();
+        right.getOwnedRelationship().add(rightRedefinition);
+        rightRedefinition.setRedefiningFeature(right);
+        rightRedefinition.setRedefinedFeature(this.variation);
+        Subsetting rightSelection = this.addSubsetting(right, this.secondVariant);
+        ReferenceUsage merged = SysmlFactory.eINSTANCE.createReferenceUsage();
+        merged.setDeclaredName("merged");
+        this.addFeature(left.getOwningType(), merged);
+        for (Feature source : List.of(left, right)) {
+            Redefinition redefinition = SysmlFactory.eINSTANCE.createRedefinition();
+            merged.getOwnedRelationship().add(redefinition);
+            redefinition.setRedefiningFeature(merged);
+            redefinition.setRedefinedFeature(source);
+        }
+        ContextualFeatureChain inheritedChain = new ContextualFeatureChain(this.context, List.of(merged));
+
+        // WHEN reading the selections inherited from the two independent sources
+        Usage selected = this.queryServices.getVariationValue(inheritedChain);
+
+        // THEN no arbitrary variant is selected and the inherited column preserves both variants
+        assertThat(selected).isNull();
+        assertThat(this.queryServices.getInheritedFeatureChainValue(inheritedChain)).isEqualTo("one, two");
+        assertThat(this.context.getOwnedFeature()).isEmpty();
+
+        // WHEN both sources select the first variant
+        rightSelection.setSubsettedFeature(this.firstVariant);
+
+        // THEN their shared variant is selected without creating a local feature
+        assertThat(this.queryServices.getVariationValue(inheritedChain)).isSameAs(this.firstVariant);
+        assertThat(this.queryServices.getInheritedFeatureChainValue(inheritedChain)).isEqualTo("one");
+        assertThat(this.context.getOwnedFeature()).isEmpty();
+    }
 
     @BeforeEach
     public void setUp() {

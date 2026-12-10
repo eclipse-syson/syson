@@ -22,7 +22,8 @@ Create the table from the _Explorer_ view.
 . Enter a name and choose `Configurations Table View` as the representation type.
 . Click `Create` to open the table.
 
-The *Value* column shows the local value, and *Inherited Value* shows the inherited default.
+The *Value* column shows the inherited value until the feature is redefined locally, then its local value.
+*Inherited Value* shows the inherited default.
 In the pump station example, `pump.pressure` has a local value of `4.0` and an inherited default of `3.0`.
 The *Inherited Value* column is read-only.
 
@@ -32,6 +33,8 @@ When you submit a valid expression, the editor automatically creates the local r
 The inherited value of `1500` remains visible in *Inherited Value*.
 
 For enumeration attributes and variations, the *Value* column provides drop-down lists.
+If several distinct values are inherited, the list has no selected value; *Inherited Value* shows all inherited values so you can choose a local value explicitly.
+Enumeration defaults written as numbers or other expressions appear in the expression editor when they do not reference a selectable literal.
 In the example, `pump.controlMode` shows a local selection of `automatic` and the inherited value `manual`.
 The `pump.^drive` selector offers the `electric` and `hydraulic` variants.
 

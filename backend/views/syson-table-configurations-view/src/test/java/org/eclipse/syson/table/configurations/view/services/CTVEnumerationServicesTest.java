@@ -22,11 +22,15 @@ import org.eclipse.syson.sysml.EnumerationDefinition;
 import org.eclipse.syson.sysml.EnumerationUsage;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureMembership;
+import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureValue;
 import org.eclipse.syson.sysml.LiteralRational;
+import org.eclipse.syson.sysml.Membership;
+import org.eclipse.syson.sysml.Redefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.Type;
+import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +68,94 @@ public class CTVEnumerationServicesTest {
     private PartUsage context;
 
     private ContextualFeatureChain inheritedChain;
+
+    /**
+     * Reads the fixture's inherited red default, redefines color without a value and selects green locally.
+     * Value shows red, becomes empty for the local feature without an expression, then shows green.
+     */
+    @Test
+    @DisplayName("GIVEN an inherited enumeration default, WHEN redefining and assigning it locally, THEN Value follows the feature's ownership")
+    public void displaysInheritedOrOwnedEnumerationValue() {
+        // GIVEN the fixture's color attribute with an inherited red default
+        this.addDefaultReference(this.red);
+
+        // WHEN querying the inherited chain
+        // THEN Value displays red without creating a local feature
+        assertThat(this.queryServices.getEnumerationValue(this.inheritedChain)).isSameAs(this.red);
+        assertThat(this.context.getOwnedFeature()).isEmpty();
+
+        // WHEN redefining color without an expression
+        // THEN Value is empty
+        List<Feature> localFeatures = new MetamodelMutationElementService().redefineFeatureChain(this.context, List.of(this.attribute)).chain();
+        ContextualFeatureChain localChain = new ContextualFeatureChain(this.context, localFeatures);
+        assertThat(this.queryServices.getEnumerationValue(localChain)).isNull();
+
+        // WHEN selecting green locally
+        // THEN Value displays green and the inherited default stays red
+        this.mutationServices.setEnumerationValue(localChain, this.green);
+        assertThat(this.queryServices.getEnumerationValue(localChain)).isSameAs(this.green);
+        assertThat(this.queryServices.getInheritedFeatureChainValue(localChain)).isEqualTo("red");
+    }
+
+    @Test
+    @DisplayName("GIVEN independent inherited enumeration defaults, WHEN reading distinct then identical literals, THEN only a unique literal is selected")
+    public void leavesAmbiguousInheritedEnumerationDefaultsUnselected() {
+        // GIVEN this SysML model:
+        // enum def Color {
+        //     enum red;
+        //     enum green;
+        // }
+        // part def Definition {
+        //     attribute color : Color default = Color::red;
+        //     attribute otherColor : Color default = Color::green;
+        //     attribute merged :>> color, otherColor;
+        // }
+        // part context : Definition;
+        Type definition = this.attribute.getOwningType();
+        definition.setDeclaredName("Definition");
+        this.context.setDeclaredName("context");
+        this.addDefaultReference(this.red);
+        AttributeUsage otherColor = SysmlFactory.eINSTANCE.createAttributeUsage();
+        otherColor.setDeclaredName("otherColor");
+        new MetamodelMutationElementService().addChildInParent(definition, otherColor);
+        this.addTyping(otherColor, this.attribute.getType().getFirst());
+        FeatureReferenceExpression expression = SysmlFactory.eINSTANCE.createFeatureReferenceExpression();
+        Membership reference = SysmlFactory.eINSTANCE.createMembership();
+        reference.setMemberElement(this.green);
+        expression.getOwnedRelationship().add(reference);
+        FeatureValue value = SysmlFactory.eINSTANCE.createFeatureValue();
+        value.setIsDefault(true);
+        value.getOwnedRelatedElement().add(expression);
+        otherColor.getOwnedRelationship().add(value);
+        AttributeUsage merged = SysmlFactory.eINSTANCE.createAttributeUsage();
+        merged.setDeclaredName("merged");
+        new MetamodelMutationElementService().addChildInParent(definition, merged);
+        for (Feature source : List.of(this.attribute, otherColor)) {
+            Redefinition redefinition = SysmlFactory.eINSTANCE.createRedefinition();
+            merged.getOwnedRelationship().add(redefinition);
+            redefinition.setRedefiningFeature(merged);
+            redefinition.setRedefinedFeature(source);
+        }
+        ContextualFeatureChain chain = new ContextualFeatureChain(this.context, List.of(merged));
+
+        // WHEN reading the inherited defaults from two independent sources
+        EnumerationUsage selected = this.queryServices.getEnumerationValue(chain);
+
+        // THEN the selector stays available but empty, and the inherited column preserves both values
+        assertThat(selected).isNull();
+        assertThat(this.queryServices.isEnumerationSelectableFeatureChain(chain)).isTrue();
+        assertThat(this.queryServices.isExpressionEditableFeatureChain(chain)).isFalse();
+        assertThat(this.queryServices.getInheritedFeatureChainValue(chain)).isEqualTo("green, red");
+        assertThat(this.context.getOwnedFeature()).isEmpty();
+
+        // WHEN both sources reference red, the two expressions still refer to the same literal
+        reference.setMemberElement(this.red);
+
+        // THEN red is selected without creating a local feature
+        assertThat(this.queryServices.getEnumerationValue(chain)).isSameAs(this.red);
+        assertThat(this.queryServices.isEnumerationSelectableFeatureChain(chain)).isTrue();
+        assertThat(this.context.getOwnedFeature()).isEmpty();
+    }
 
     @BeforeEach
     public void setUp() {
@@ -310,10 +402,17 @@ public class CTVEnumerationServicesTest {
     @Test
     @DisplayName("GIVEN anonymous numeric enumeration literals, WHEN reading candidates and selecting one, THEN their value expressions provide distinct labels")
     public void displaysAnonymousEnumerationValueExpressions() {
-        // GIVEN enum def SizeChoice { = 60.0; = 70.0; }
-        // part def Definition { attribute color : SizeChoice default = 60.0; }
+        // GIVEN this SysML model:
+        // enum def SizeChoice {
+        //     = 60.0;
+        //     = 70.0;
+        // }
+        // part def Definition {
+        //     attribute color : SizeChoice default = 60.0;
+        // }
         // part context : Definition;
-        // Definition and context identify the otherwise unnamed Java fixture elements.
+        this.attribute.getOwningType().setDeclaredName("Definition");
+        this.context.setDeclaredName("context");
         EnumerationDefinition enumeration = (EnumerationDefinition) this.attribute.getType().getFirst();
         enumeration.setDeclaredName("SizeChoice");
         enumeration.getOwnedRelationship().clear();
@@ -334,13 +433,18 @@ public class CTVEnumerationServicesTest {
         assertThat(candidates).containsExactly(first, second);
         assertThat(labels).containsExactly("60.0", "70.0");
         assertThat(this.queryServices.getInheritedFeatureChainValue(this.inheritedChain)).isEqualTo(labels.getFirst());
+        // The numeric default is an expression, not a reference to the first anonymous literal.
+        assertThat(this.queryServices.isEnumerationSelectableFeatureChain(this.inheritedChain)).isFalse();
+        assertThat(this.queryServices.isExpressionEditableFeatureChain(this.inheritedChain)).isTrue();
+        assertThat(this.queryServices.getFeatureChainValueLabel(this.inheritedChain)).isEqualTo("60.0");
 
         // WHEN choosing the second anonymous literal
         Feature configured = this.mutationServices.setEnumerationValue(this.inheritedChain, second);
-        var localChain = new ContextualFeatureChain(this.context, List.of(configured));
+        ContextualFeatureChain localChain = new ContextualFeatureChain(this.context, List.of(configured));
 
         // THEN its identity is preserved and its value is also used in the displayed local label
         assertThat(this.queryServices.getLocalEnumerationValue(localChain)).isSameAs(second);
+        assertThat(this.queryServices.isEnumerationSelectableFeatureChain(localChain)).isTrue();
         assertThat(this.queryServices.getLocalFeatureChainValueLabel(localChain)).isEqualTo("70.0 (default)");
         assertThat(this.queryServices.getInheritedFeatureChainValue(localChain)).isEqualTo("60.0");
     }

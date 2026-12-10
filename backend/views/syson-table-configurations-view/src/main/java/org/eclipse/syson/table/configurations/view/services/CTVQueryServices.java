@@ -94,6 +94,35 @@ public class CTVQueryServices {
     }
 
     /**
+     * Returns the inherited enumeration default for an inherited chain, otherwise its locally owned value.
+     * Several distinct inherited literals leave the selector empty.
+     *
+     * @param chain
+     *            the contextual feature chain whose enumeration value is displayed
+     * @return the selected literal, or {@code null} when no unique inherited literal or local literal is available
+     */
+    public EnumerationUsage getEnumerationValue(ContextualFeatureChain chain) {
+        if (!this.isInherited(chain)) {
+            return this.getLocalEnumerationValue(chain);
+        }
+        List<EnumerationUsage> inheritedValues = this.metamodelQueryElementService.getMostSpecificInheritedDefaultValues(chain.context(), chain.features()).stream()
+                .map(FeatureValue::getValue)
+                .filter(FeatureReferenceExpression.class::isInstance)
+                .map(FeatureReferenceExpression.class::cast)
+                .map(FeatureReferenceExpression::getReferent)
+                .filter(EnumerationUsage.class::isInstance)
+                .map(EnumerationUsage.class::cast)
+                .distinct()
+                .limit(2)
+                .toList();
+        EnumerationUsage value = null;
+        if (inheritedValues.size() == 1) {
+            value = inheritedValues.getFirst();
+        }
+        return value;
+    }
+
+    /**
      * Computes the enumeration label shared by Select options and inherited values.
      * Anonymous literals use their value expression, or {@code <unnamed>} when no expression is available.
      */
@@ -126,6 +155,16 @@ public class CTVQueryServices {
             context = feature;
         }
         return name.toString();
+    }
+
+    /**
+     * Formats the Value column using the inherited value for an inherited chain and only the owned value for a local chain.
+     */
+    public String getFeatureChainValueLabel(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return this.getInheritedFeatureChainValue(chain);
+        }
+        return this.getLocalFeatureChainValueLabel(chain);
     }
 
     /**
@@ -165,7 +204,7 @@ public class CTVQueryServices {
     }
 
     /**
-     * Formats the local value of the last feature for the Value column. Returns an empty string when the chain
+     * Formats only the locally owned value of the last feature. Returns an empty string when the chain
      * requires a local redefinition in its accessing context. Otherwise, variations display their locally selected
      * variant names, sorted and joined with commas; other features display their locally owned expression.
      * Enumeration literals use unqualified names. Non-blank expression labels are annotated with {@code (default)}
@@ -260,6 +299,27 @@ public class CTVQueryServices {
     }
 
     /**
+     * Returns the inherited selection for an inherited chain, otherwise only its locally owned selection.
+     * Several distinct inherited variants leave the selector empty.
+     *
+     * @param chain
+     *            the contextual feature chain whose variant selection is displayed
+     * @return the selected variant, or {@code null} when no unique inherited variant or local selection is available
+     */
+    public Usage getVariationValue(ContextualFeatureChain chain) {
+        Usage value = null;
+        if (this.isInherited(chain)) {
+            List<Usage> inheritedVariants = this.getEffectiveSelectedVariants(chain.features().getLast(), true);
+            if (inheritedVariants.size() == 1) {
+                value = inheritedVariants.getFirst();
+            }
+        } else {
+            value = this.getLocalVariationValue(chain);
+        }
+        return value;
+    }
+
+    /**
      * Checks whether the last feature of a contextual chain has an expression defined locally.
      * Inherited expressions are ignored, including when a local redefinition exists without an expression of its own.
      *
@@ -300,14 +360,27 @@ public class CTVQueryServices {
     }
 
     /**
-     * Uses the enumeration selector when no local expression exists or its value is a selectable literal.
-     * Other local expressions remain available through the expression editor.
+     * Uses the enumeration selector when no displayed expression exists or its value is a selectable literal.
+     * Other local or inherited expressions remain available through the expression editor.
+     * Several distinct inherited literals keep an empty selector available for an explicit local choice.
+     *
+     * @param chain
+     *            the contextual feature chain whose displayed value determines the editor
+     * @return whether the enumeration value can be displayed with the selector
      */
     public boolean isEnumerationSelectableFeatureChain(ContextualFeatureChain chain) {
         if (!this.isEnumerationFeatureChain(chain)) {
             return false;
         }
-        return !this.hasLocalExpression(chain) || this.getEnumerationCandidates(chain).contains(this.getLocalEnumerationValue(chain));
+        boolean selectable;
+        if (this.isInherited(chain)) {
+            List<EnumerationUsage> candidates = this.getEnumerationCandidates(chain);
+            selectable = this.metamodelQueryElementService.getMostSpecificInheritedDefaultValues(chain.context(), chain.features()).stream()
+                    .allMatch(value -> value.getValue() instanceof FeatureReferenceExpression reference && candidates.contains(reference.getReferent()));
+        } else {
+            selectable = !this.hasLocalExpression(chain) || this.getEnumerationCandidates(chain).contains(this.getLocalEnumerationValue(chain));
+        }
+        return selectable;
     }
 
     /**
