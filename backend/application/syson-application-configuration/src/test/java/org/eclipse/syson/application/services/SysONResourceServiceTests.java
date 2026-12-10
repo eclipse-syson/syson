@@ -134,6 +134,16 @@ public class SysONResourceServiceTests {
                     .build(null));
         }
 
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public List<Library> findAllBySemanticData(List<AggregateReference<SemanticData, UUID>> semanticData) {
+            return semanticData.stream()
+                    .flatMap(reference -> this.findBySemanticData(reference).stream())
+                    .toList();
+        }
+
         @Override
         public Page<Library> findAllByNamespaceAndName(String namespace, String name, Pageable pageable) {
             return null;
