@@ -14,8 +14,11 @@ package org.eclipse.syson.table.configurations.view.services;
 
 import java.util.List;
 
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.services.ContextualFeatureChain;
+import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.EnumerationUsage;
+import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureValue;
@@ -23,8 +26,10 @@ import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.Usage;
+import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
 import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinitionResult;
+import org.eclipse.syson.sysml.metamodel.util.ElementUtil;
 
 /**
  * Mutation services for the Configurations Table View.
@@ -34,21 +39,31 @@ import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinit
 public class CTVMutationServices {
 
     /**
-     * Assigns an enumeration value locally, creating a default value when none exists and preserving existing value flags.
-     * Returns null on invalid selection or failed redefinition, so the widget operation reports a failure.
+     * Assigns an enumeration value locally, creating a default when needed and preserving existing value flags.
+     * Named members are referenced. For an anonymous member, the assigned expression is a copy of its scalar value
+     * because the member has no name that can be used in a textual reference.
+     *
+     * @param chain
+     *            the feature chain to redefine or update
+     * @param newValue
+     *            the selectable enumeration member to assign
+     * @return the updated feature, or {@code null} on an invalid selection or unsuccessful redefinition
      */
     public Feature setEnumerationValue(ContextualFeatureChain chain, Object newValue) {
-        var queryServices = new CTVQueryServices();
+        CTVQueryServices queryServices = new CTVQueryServices();
         if (!(newValue instanceof EnumerationUsage enumerationValue) || !queryServices.isEnumerationFeatureChain(chain)
                 || !queryServices.getEnumerationCandidates(chain).contains(enumerationValue)) {
             return null;
         }
 
-        FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(chain.context(), chain.features());
+        Expression expression = this.createEnumerationExpression(queryServices, enumerationValue);
         Feature feature = null;
-        if (result.isSuccess()) {
-            feature = result.chain().getLast();
-            this.replaceEnumerationExpression(feature, enumerationValue);
+        if (expression != null) {
+            FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(chain.context(), chain.features());
+            if (result.isSuccess()) {
+                feature = result.chain().getLast();
+                this.replaceEnumerationExpression(feature, expression);
+            }
         }
         return feature;
     }
@@ -73,7 +88,25 @@ public class CTVMutationServices {
         return feature;
     }
 
-    private void replaceEnumerationExpression(Feature feature, EnumerationUsage enumerationValue) {
+    private Expression createEnumerationExpression(CTVQueryServices queryServices, EnumerationUsage enumerationValue) {
+        if (queryServices.hasEnumerationReferenceName(enumerationValue)) {
+            FeatureReferenceExpression reference = SysmlFactory.eINSTANCE.createFeatureReferenceExpression();
+            Membership membership = SysmlFactory.eINSTANCE.createMembership();
+            membership.setMemberElement(enumerationValue);
+            reference.getOwnedRelationship().add(membership);
+            return reference;
+        }
+        return queryServices.getCopyableEnumerationLiteral(enumerationValue)
+                .map(literal -> {
+                    Expression copy = EcoreUtil.copy(literal);
+                    EMFUtils.allContainedObjectOfType(copy, Element.class)
+                            .forEach(element -> element.setElementId(ElementUtil.generateUUID(element).toString()));
+                    return copy;
+                })
+                .orElse(null);
+    }
+
+    private void replaceEnumerationExpression(Feature feature, Expression expression) {
         FeatureValue featureValue = feature.getOwnedRelationship().stream()
                 .filter(FeatureValue.class::isInstance)
                 .map(FeatureValue.class::cast)
@@ -84,10 +117,6 @@ public class CTVMutationServices {
                     feature.getOwnedRelationship().add(value);
                     return value;
                 });
-        FeatureReferenceExpression expression = SysmlFactory.eINSTANCE.createFeatureReferenceExpression();
-        Membership membership = SysmlFactory.eINSTANCE.createMembership();
-        membership.setMemberElement(enumerationValue);
-        expression.getOwnedRelationship().add(membership);
         featureValue.getOwnedRelatedElement().clear();
         featureValue.getOwnedRelatedElement().add(expression);
     }

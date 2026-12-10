@@ -105,7 +105,7 @@ test.describe('configurations table', () => {
     const inheritedValueColumnIndex = await inheritedValueColumn.getAttribute('data-index');
     expect(inheritedValueColumnIndex).toBeTruthy();
     const inheritedValue = row.locator(`td[data-index="${inheritedValueColumnIndex}"]`);
-    await expect(value).toHaveText('');
+    await expect(value).toHaveText('3');
     await expect(inheritedValue).toHaveText('3');
 
     await value.click();
@@ -205,7 +205,7 @@ test.describe('configurations table', () => {
       .getByRole('cell', { name: 'red', exact: true })
       .filter({ hasNot: page.getByRole('combobox') });
     await expect(select).toBeVisible();
-    await expect(select).toHaveText('');
+    await expect(select).toHaveText('red');
     await expect(row.getByTestId('ctv-edit-expression')).toHaveCount(0);
     await expect(inheritedValue).toBeVisible();
 
@@ -222,6 +222,38 @@ test.describe('configurations table', () => {
     await expect(select).toHaveText('red');
     await expect(inheritedValue).toBeVisible();
     await expect(row).toHaveCount(1);
+  });
+
+  test('WHEN choosing an anonymous enumeration literal THEN Value shows the local choice', async ({ page }) => {
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.insertTextualSysMLv2(
+      'Namespace',
+      `package AnonymousEnumerationConfiguration {
+        enum def SizeChoice :> ScalarValues::Real {
+          = 60.0;
+          = 70.0;
+        }
+        part def SizedPart {
+          attribute size : SizeChoice default = 60.0;
+        }
+        part sized : SizedPart;
+      }`
+    );
+    await explorer.expand('AnonymousEnumerationConfiguration');
+    await explorer.createRepresentation('sized', 'Configurations Table View', 'Size configuration');
+
+    const row = page
+      .getByRole('table')
+      .getByRole('row')
+      .filter({ has: page.getByRole('img', { name: /^\^?size$/ }) });
+    const select = row.getByRole('combobox');
+    await expect(select).toHaveText('60.0');
+    await select.click();
+    await expect(page.getByRole('option')).toHaveText(['60.0', '70.0']);
+    await page.getByRole('option', { name: '70.0', exact: true }).click();
+
+    await expect(select).toHaveText('70.0');
+    await expect(row.getByRole('cell', { name: '60.0', exact: true })).toBeVisible();
   });
 
   for (const alreadyConfigured of [false, true]) {
@@ -311,7 +343,7 @@ test.describe('configurations table', () => {
         return labels.map((label) => label.replace(/\^/g, '').trim());
       })
       .toEqual(['a3', 'p1.a1', 'p1.x', 'p1.a2']);
-    await expect(table.getByTestId('ctv-edit-expression')).toHaveText(['', '', '', '']);
+    await expect(table.getByTestId('ctv-edit-expression')).toHaveText(['3', '', '', '']);
 
     const row = rows.filter({ has: page.getByRole('img', { name: /^\^?p1\.\^?x$/ }) });
     await row.getByTestId('ctv-edit-expression').click();

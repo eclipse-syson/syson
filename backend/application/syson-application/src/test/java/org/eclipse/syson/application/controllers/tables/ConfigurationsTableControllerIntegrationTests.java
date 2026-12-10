@@ -17,6 +17,8 @@ import static org.eclipse.sirius.components.tables.tests.TableEventPayloadConsum
 
 import com.jayway.jsonpath.JsonPath;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.emf.common.util.EList;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationInput;
 import org.eclipse.sirius.components.collaborative.tables.TableEventInput;
 import org.eclipse.sirius.components.core.api.IIdentityService;
@@ -40,16 +44,20 @@ import org.eclipse.sirius.components.tables.SelectCell;
 import org.eclipse.sirius.components.tables.SelectCellOption;
 import org.eclipse.sirius.components.tables.tests.graphql.EditSelectCellMutationRunner;
 import org.eclipse.sirius.components.tables.tests.graphql.TableEventSubscriptionRunner;
+import org.eclipse.sirius.web.application.document.services.LoadingReport;
+import org.eclipse.sirius.web.application.document.services.api.ExternalResourceLoadingResult;
 import org.eclipse.sirius.web.tests.services.api.IGivenCreatedTableSubscription;
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.controller.editingcontext.checkers.SemanticCheckerService;
 import org.eclipse.syson.application.controllers.expressions.graphql.CreateExpressionMutationRunner;
 import org.eclipse.syson.application.data.ModelConfigurationTestProjectData;
+import org.eclipse.syson.application.imports.MutationInsertTextualSysMLv2DataRunner;
 import org.eclipse.syson.services.ContextualFeatureChain;
 import org.eclipse.syson.services.SemanticRunnableFactory;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.EnumerationDefinition;
 import org.eclipse.syson.sysml.EnumerationUsage;
 import org.eclipse.syson.sysml.Expression;
 import org.eclipse.syson.sysml.Feature;
@@ -58,16 +66,20 @@ import org.eclipse.syson.sysml.OwningMembership;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureValue;
+import org.eclipse.syson.sysml.LiteralRational;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.PortUsage;
 import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.dto.CreateExpressionInput;
 import org.eclipse.syson.sysml.dto.CreateExpressionSuccessPayload;
+import org.eclipse.syson.sysml.dto.InsertTextualSysMLv2Input;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelMutationElementService;
 import org.eclipse.syson.sysml.metamodel.services.MetamodelQueryElementService;
 import org.eclipse.syson.sysml.metamodel.services.data.SysMLTestModel;
 import org.eclipse.syson.sysml.metamodel.services.redefine.FeatureChainRedefinitionResult;
+import org.eclipse.syson.sysml.metamodel.services.textual.SysONTextSerializer;
+import org.eclipse.syson.sysml.upload.SysMLExternalResourceLoaderService;
 import org.eclipse.syson.table.configurations.view.customcells.CTVExpressionCell;
 import org.eclipse.syson.table.configurations.view.services.CTVQueryServices;
 import org.eclipse.syson.tests.api.GivenSysONServer;
@@ -126,6 +138,12 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
 
     @Autowired
     private IIdentityService identityService;
+
+    @Autowired
+    private MutationInsertTextualSysMLv2DataRunner insertTextRunner;
+
+    @Autowired
+    private SysMLExternalResourceLoaderService sysmlLoader;
 
     @BeforeEach
     public void setUp() {
@@ -220,7 +238,7 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                 "^attr1_1", "^partPD2.^attr2_1", "partPD3.^attr3_1", "partPD3.variantPart", "partPD3.variantPart.^commonAttr", "partPD3.variantPart.attrVar1",
                                 "partPD3.^a1.^p1.p1a1", "partPD3.^a1.^p2.p2a1", "partPD3.^a1.^p3.p3a1", "partPD3.^a2.^p11.p12a1");
         assertThat(table.getLines().subList(0, 3)).extracting(line -> ((CTVExpressionCell) line.getCells().getFirst()).value())
-                .containsExactly("", "", "");
+                .containsExactly("2", INHERITED_VALUE, "\"value31\"");
         assertThat(table.getLines().get(3).getCells().getFirst()).isInstanceOf(SelectCell.class);
         assertThat(((CTVExpressionCell) table.getLines().get(5).getCells().getFirst()).value()).isEqualTo("10");
         assertThat(table.getLines().subList(0, 3)).extracting(line -> ((IconLabelCell) line.getCells().get(1)).getValue())
@@ -236,7 +254,7 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
      */
     private void assertInheritedAttributeRow(Table table) {
         assertThat(table.getLines()).filteredOn(Line::getHeaderLabel, "^partPD2.^attr2_1").singleElement().satisfies(line -> {
-            assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEmpty();
+            assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEqualTo(INHERITED_VALUE);
             assertThat(((CTVExpressionCell) line.getCells().getFirst()).hasLocalExpression()).isFalse();
             assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEqualTo(INHERITED_VALUE);
         });
@@ -359,7 +377,8 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                     assertThat(cell.get().getOptions()).extracting(SelectCellOption::getLabel).containsExactly("enum1", "enum2");
                     assertThat(cell.get().getOptions()).extracting(SelectCellOption::getId).doesNotHaveDuplicates();
                     if (ModelConfigurationTestProjectData.PART_1_ID.equals(partId)) {
-                        assertThat(cell.get().getValue()).isEmpty();
+                        // THEN part1 displays the inherited enum1 default before any local configuration.
+                        assertThat(cell.get().getValue()).isEqualTo(cell.get().getOptions().getFirst().getId());
                     } else {
                         assertThat(cell.get().getValue()).isEqualTo(cell.get().getOptions().get(1).getId());
                     }
@@ -405,6 +424,81 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                     assertThat(inheritedLiteral).isInstanceOf(EnumerationUsage.class);
                     assertThat(inheritedLiteral.getName()).isEqualTo("enum1");
                     assertThat(inheritedLiteral.getOwningNamespace()).isIn(inheritedAttribute.getType());
+                }))
+                .thenCancel()
+                .verify(Duration.ofSeconds(20));
+    }
+
+    @Test
+    @GivenSysONServer({ ModelConfigurationTestProjectData.SCRIPT_PATH })
+    @DisplayName("GIVEN an inherited numeric enumeration default, WHEN choosing a literal in the table, THEN its value stays selected after export and reimport")
+    public void selectsAnonymousEnumerationLiteralFromTable() {
+        // GIVEN this model inserted in the fixture's Example package
+        String editingContextId = ModelConfigurationTestProjectData.EDITING_CONTEXT_ID;
+        String packageId = ModelConfigurationTestProjectData.PACKAGE_ID;
+        InsertTextualSysMLv2Input modelInput = new InsertTextualSysMLv2Input(UUID.randomUUID(), editingContextId, packageId, """
+                package Sizes {
+                    private import ScalarValues::*;
+                    enum def SizeChoice :> Real {
+                        = 60.0;
+                        = 70.0;
+                    }
+                    part def SizedPart {
+                        attribute size : SizeChoice default = 60.0;
+                    }
+                    part sized : SizedPart;
+                }
+                """);
+        GraphQLResult insertion = this.insertTextRunner.run(modelInput);
+        assertThat(JsonPath.<String>read(insertion.data(), "$.data.insertTextualSysMLv2.__typename")).isEqualTo("SuccessPayload");
+        AtomicReference<String> sizedId = new AtomicReference<>();
+        this.semanticRunnableFactory.createQueryRunnable(editingContextId, (editingContext, input) -> {
+            Element example = (Element) this.objectSearchService.getObject(editingContext, packageId).orElseThrow();
+            PartUsage sized = new SysMLTestModel(example.eResource()).get(PartUsage.class, "Package1::Example::Sizes::sized");
+            sizedId.set(this.identityService.getId(sized));
+            return new ExecuteEditingContextFunctionSuccessPayload(input.id(), true);
+        }).run();
+        GraphQLResult descriptions = this.representationDescriptionsQueryRunner.run(Map.of("editingContextId", editingContextId, "objectId", sizedId.get()));
+        List<String> tableDescriptionIds = JsonPath.read(descriptions.data(),
+                "$.data.viewer.editingContext.representationDescriptions.edges[?(@.node.label == 'Configurations Table View')].node.id");
+        assertThat(tableDescriptionIds).hasSize(1);
+        CreateRepresentationInput tableInput = new CreateRepresentationInput(UUID.randomUUID(), editingContextId, tableDescriptionIds.getFirst(), sizedId.get(),
+                "Anonymous enumeration configuration");
+        Flux<Object> events = this.givenCreatedTableSubscription.createAndSubscribe(tableInput).flux();
+        AtomicReference<EditSelectCellInput> selection = new AtomicReference<>();
+        SemanticCheckerService checker = new SemanticCheckerService(this.semanticRunnableFactory, this.objectSearchService, editingContextId, sizedId.get());
+
+        StepVerifier.create(events)
+                .consumeNextWith(assertRefreshedTableThat(table -> {
+                    Line row = table.getLines().getFirst();
+                    SelectCell value = (SelectCell) row.getCells().getFirst();
+                    assertThat(value.getOptions()).extracting(SelectCellOption::getLabel).containsExactly("60.0", "70.0");
+                    assertThat(value.getValue()).isEqualTo(value.getOptions().getFirst().getId());
+                    selection.set(new EditSelectCellInput(UUID.randomUUID(), editingContextId, table.getId(), table.getId(), value.getId(),
+                            value.getOptions().get(1).getId()));
+                }))
+                // WHEN selecting 70.0 through the table cell mutation
+                .then(() -> {
+                    GraphQLResult result = this.editSelectCellMutationRunner.run(selection.get());
+                    assertThat(JsonPath.<String>read(result.data(), "$.data.editSelectCell.__typename")).isEqualTo("SuccessPayload");
+                })
+                // THEN the row displays the local choice and preserves the inherited numeric default
+                .consumeNextWith(assertRefreshedTableThat(table -> {
+                    Line row = table.getLines().getFirst();
+                    SelectCell value = (SelectCell) row.getCells().getFirst();
+                    assertThat(value.getValue()).isEqualTo(selection.get().newValue());
+                    assertThat(((IconLabelCell) row.getCells().get(1)).getValue()).isEqualTo("60.0");
+                }))
+                .then(checker.checkElement(PartUsage.class, sizedId::get, sized -> {
+                    EnumerationDefinition sizeChoice = new SysMLTestModel(sized.eResource())
+                            .get(EnumerationDefinition.class, "Package1::Example::Sizes::SizeChoice");
+                    Feature size = sized.getOwnedFeature().getFirst();
+                    MetamodelQueryElementService query = new MetamodelQueryElementService();
+                    Expression expression = query.getValueExpression(size).orElseThrow();
+                    // The local attribute owns a fresh numeric expression, leaving the member's expression in place.
+                    assertThat(expression).isInstanceOfSatisfying(LiteralRational.class, literal -> assertThat(literal.getValue()).isEqualTo(70.0));
+                    assertThat(query.getValueExpression(sizeChoice.getEnumeratedValue().get(1)).orElseThrow()).isNotSameAs(expression);
+                    this.assertSelectionAfterExportAndReimport(sized);
                 }))
                 .thenCancel()
                 .verify(Duration.ofSeconds(20));
@@ -460,7 +554,7 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                             "partPD3.^a1.^p1.p1a1", "partPD3.^a1.^p2.p2a1", "partPD3.^a1.^p3.p3a1", "partPD3.^a2.^p11.p12a1");
                     assertThat(table.getLines()).allSatisfy(line -> assertThat(line.getCells()).hasSize(2));
                     assertThat(table.getLines()).filteredOn(Line::getHeaderLabel, "^partPD2.^attr2_1").singleElement().satisfies(line -> {
-                        assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEmpty();
+                        assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEqualTo(INHERITED_VALUE);
                         assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEqualTo("\"value21\"");
                     });
                     Line selectedVariation = table.getLines().get(3);
@@ -627,6 +721,31 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                 }))
                 .thenCancel()
                 .verify(Duration.ofSeconds(20));
+    }
+
+    private void assertSelectionAfterExportAndReimport(PartUsage sized) {
+        // WHEN exporting the Sizes package to SysML text and loading it under the root namespace
+        String exported = new SysONTextSerializer().serialize(sized.getOwningNamespace());
+        assertThat(exported).contains("default = 70.0");
+        ResourceSet resourceSet = sized.eResource().getResourceSet();
+        ByteArrayInputStream contents = new ByteArrayInputStream(exported.getBytes(StandardCharsets.UTF_8));
+        ExternalResourceLoadingResult reloaded = this.sysmlLoader
+                .getResource(contents, URI.createURI("memory:/configuration-roundtrip.sysml"), resourceSet, false)
+                .orElseThrow();
+        try {
+            // THEN the reloaded table query still resolves the second member and displays the inherited default
+            assertThat(((LoadingReport) reloaded.loadingReport()).content()).isEmpty();
+            SysMLTestModel model = new SysMLTestModel(reloaded.resource());
+            PartUsage reloadedSized = model.get(PartUsage.class, "Sizes::sized");
+            EnumerationDefinition sizeChoice = model.get(EnumerationDefinition.class, "Sizes::SizeChoice");
+            ContextualFeatureChain chain = new ContextualFeatureChain(reloadedSized, List.of(reloadedSized.getOwnedFeature().getFirst()));
+            CTVQueryServices query = new CTVQueryServices();
+            assertThat(query.isEnumerationSelectableFeatureChain(chain)).isTrue();
+            assertThat(query.getEnumerationValue(chain)).isSameAs(sizeChoice.getEnumeratedValue().get(1));
+            assertThat(query.getInheritedFeatureChainValue(chain)).isEqualTo("60.0");
+        } finally {
+            resourceSet.getResources().remove(reloaded.resource());
+        }
     }
 
     private Flux<Object> subscribeToPart3ConfigurationTable(String filter) {

@@ -1387,31 +1387,42 @@ public class CTVQueryServicesTest {
 
     /**
      * Reads an inherited enumeration default referencing an ordinary attribute from an unconfigured occurrence.
-     * Without a local expression, the value cell keeps the selector and the inherited column exposes the reference.
+     * The value cell uses the expression editor to display the inherited reference.
      */
     @Test
-    @DisplayName("GIVEN an inherited enumeration expression, WHEN selecting an unconfigured occurrence's value cell, THEN the enumeration selector remains available")
-    public void keepsEnumerationSelectorForInheritedExpressions() {
-        // GIVEN enum def Modes; part def Base { attribute other : Modes; attribute mode : Modes default = other; }
+    @DisplayName("GIVEN an inherited enumeration expression, WHEN selecting an unconfigured occurrence's value cell, THEN the expression editor displays the inherited value")
+    public void usesExpressionEditorForInheritedExpressions() {
+        // GIVEN this SysML model:
+        // enum def Modes;
+        // part def Base {
+        //     attribute other : Modes;
+        //     attribute mode : Modes default = other;
+        // }
         // part context : Base;
         EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        modes.setDeclaredName("Modes");
         PartDefinition base = SysmlFactory.eINSTANCE.createPartDefinition();
+        base.setDeclaredName("Base");
         AttributeUsage other = this.addAttribute(base, "other");
         this.addTyping(other, modes);
         AttributeUsage mode = this.addAttribute(base, MODE);
         this.addTyping(mode, modes);
         this.addValue(mode, this.referenceTo(other), true);
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        context.setDeclaredName("context");
         this.addTyping(context, base);
         ContextualFeatureChain chain = new ContextualFeatureChain(context, List.of(mode));
 
         // WHEN evaluating the real value-cell preconditions for the unconfigured occurrence
         CellDescription cell = this.getValueCell(chain);
 
-        // THEN the empty local selector and the inherited expression are both available
-        assertThat(cell.getName()).isEqualTo("CTV-CellDescription-EnumerationValue");
+        // THEN the expression cell displays the inherited reference without creating a local value
+        assertThat(cell.getName()).isEqualTo(CTVTableDescriptionProvider.NEW_VALUE_CELL_DESCRIPTION_NAME);
         assertThat(this.service.getLocalEnumerationValue(chain)).isNull();
         assertThat(this.service.getInheritedFeatureChainValue(chain)).isEqualTo("other");
+        assertThat(this.service.getFeatureChainValueLabel(chain)).isEqualTo("other");
+        assertThat(this.service.hasLocalExpression(chain)).isFalse();
+        assertThat(context.getOwnedFeature()).isEmpty();
     }
 
     private CellDescription getValueCell(ContextualFeatureChain chain) {
@@ -1976,21 +1987,24 @@ public class CTVQueryServicesTest {
         typing.setTypedFeature(context);
         var inheritedPath = new ContextualFeatureChain(context, List.of(attribute));
 
-        // An inherited declaration contributes only to the inherited-value column.
+        // WHEN reading the inherited chain, THEN both columns display the inherited default.
         assertThat(this.service.getInheritedFeatureChainValue(inheritedPath)).isEqualTo("100");
         assertThat(this.service.getLocalFeatureChainValueLabel(inheritedPath)).isEmpty();
+        assertThat(this.service.getFeatureChainValueLabel(inheritedPath)).isEqualTo("100");
 
-        // Redefining the attribute alone must not copy its inherited expression into the local-value column.
+        // WHEN redefining the attribute without an expression, THEN Value becomes empty.
         FeatureChainRedefinitionResult result = new MetamodelMutationElementService().redefineFeatureChain(context, List.of(attribute));
         assertThat(result.isSuccess()).isTrue();
         var localPath = new ContextualFeatureChain(context, result.chain());
         assertThat(this.service.getInheritedFeatureChainValue(localPath)).isEqualTo("100");
         assertThat(this.service.getLocalFeatureChainValueLabel(localPath)).isEmpty();
+        assertThat(this.service.getFeatureChainValueLabel(localPath)).isEmpty();
 
         // A fixed local override changes the local value without hiding the path or replacing the inherited default.
         this.addValue(result.chain().getLast(), 200, false);
         assertThat(this.service.getInheritedFeatureChainValue(localPath)).isEqualTo("100");
         assertThat(this.service.getLocalFeatureChainValueLabel(localPath)).isEqualTo("200");
+        assertThat(this.service.getFeatureChainValueLabel(localPath)).isEqualTo("200");
         assertThat(this.getAllRows(context)).contains(localPath);
     }
 
