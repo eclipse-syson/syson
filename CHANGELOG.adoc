@@ -146,6 +146,7 @@ The template now references `ScalarValues::String` through its stable identifier
 A segment named by a path from the feature before it, such as `nested::val` in `a.nested::val`, keeps its path, and a segment is never written with a name that the feature before it binds to another feature.
 - https://github.com/eclipse-syson/syson/issues/2749[#2749] [export] Name a feature inherited through a feature chain by its simple name, such as `redefines massActual` under `verify vehicleSpecification.vehicleMassRequirement`: the export qualified it with the chain's own path, which does not resolve there.
 - https://github.com/eclipse-syson/syson/issues/2758[#2758] Dependency short declared name is not serialized
+- https://github.com/eclipse-syson/syson/issues/2762[#2762] Keep attributes on fully local paths visible in configuration tables when `Default` is removed from their values, while excluding inherited attributes with fixed effective values.
 
 === Improvements
 

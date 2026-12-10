@@ -9,34 +9,53 @@
 
 == New features
 
-* The _Configurations Table View_ lists configurable attributes and variations relative to a SysML `Usage` or `Definition`.
-Each row shows a dot-separated path from the selected element to the configurable feature.
-For example, `pump.^speed` identifies the `speed` attribute of the nested `pump` part.
-The `^` indicates that `speed` is inherited from the part definition used as the type of `pump`.
-The position in the table of an attribute is preserved even if it is redefined locally.
-+
---
-Create the table from the _Explorer_ view.
+* The new _Configurations Table View_ lets you configure attributes and variations within a selected SysML `Usage` or `Definition`.
 
-. Open the context menu of the `Usage` or `Definition` you want to inspect and select `New representation`.
-. Enter a name and choose `Configurations Table View` as the representation type.
-. Click `Create` to open the table.
+The table includes:
 
-The *Value* column shows the local value, and *Inherited Value* shows the inherited default.
-In the pump station example, `pump.pressure` has a local value of `4.0` and an inherited default of `3.0`.
-The *Inherited Value* column is read-only.
+* *Inherited configurable features*: attributes without a value or with a value declared as `default`, and variations offering a choice of variants or enumeration values.
+* *Local attributes and variations*: features whose entire containment path belongs to the context.
 
-To set a local value with a SysML expression, click the attribute's cell in the *Value* column.
-For example, enter `1500 + 300` for `pump.^speed` and click *Update*.
-When you submit a valid expression, the editor automatically creates the local redefinitions required along the feature path.
-The inherited value of `1500` remains visible in *Inherited Value*.
+For example, the following SysML model describes a pump station:
 
-For enumeration attributes and variations, the *Value* column provides drop-down lists.
-In the example, `pump.controlMode` shows a local selection of `automatic` and the inherited value `manual`.
-The `pump.^drive` selector offers the `electric` and `hydraulic` variants.
+[source,sysml]
+----
+package PumpStationExample {
+    private import ScalarValues::*;
 
-image::configurations-table-selectors.png[Pump station table showing automatic control and the electric and hydraulic drive options]
---
+    enum def ControlMode {
+        enum manual;
+        enum automatic;
+    }
+
+    part def Pump {
+        attribute flowRate : Real;
+        attribute speed : Real default = 1500;
+        attribute pressure : Real default = 3.0;
+        attribute controlMode : ControlMode default = ControlMode::manual;
+        attribute ratedPower : Real = 10.0;
+
+        variation part drive {
+            variant part electric;
+            variant part hydraulic;
+        }
+    }
+
+    part pumpStation {
+        attribute stationNumber : Integer = 1;
+        part pump : Pump {
+            attribute :>> pressure = 4.0;
+            attribute :>> controlMode = ControlMode::automatic;
+            attribute maintenanceInterval : Real = 500;
+        }
+    }
+}
+----
+Here is the configuration table from `pumpStation`:
+
+image::configurations-table-selectors.png[Pump station configuration table with the control mode drop-down showing manual and automatic]
+
+See xref:user-manual:features/configurations-table-view.adoc[Configurations Table View] for configuration rules, a SysML example and editing instructions.
 
 * In the _Explorer_ view:
 
@@ -130,6 +149,11 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 * In export:
 
 ** The _Batmobile_ example exported as SysML text keeps its view filter and can be imported again without errors.
+
+* In tables:
+
+** In the _Configurations Table View_, local attributes remain visible when `Default` is removed from their values.
+Inherited attributes with fixed values remain excluded.
 
 == Improvements
 

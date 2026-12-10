@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
+import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -54,34 +55,26 @@ public class CTVQueryServices {
 
     private final MetamodelQueryElementService metamodelQueryElementService = new MetamodelQueryElementService();
 
+    private final BiPredicate<Type, List<Feature>> fullyLocalFeatureChainTester = new RequiresRedefinitionFeatureChainPredicate().negate();
+
     /**
-     * Collects configurable attributes and variations, including their shorthand redefinitions. Local attribute
-     * redefinitions that assign their own fixed value remain visible on fully local paths even when
-     * {@link #isConfigurableFeature(Feature)} returns {@code false}. Ordinary fixed declarations, inherited fixed
-     * values and ordinary parts are excluded without pruning their descendants.
-     * Simple and enumeration-typed attributes follow the same rule: removing the default flag hides a declaration,
-     * but keeps a fully local redefinition that owns its value.
+     * Collects configurable attributes and variations, including their shorthand redefinitions. Attributes on fully
+     * local paths remain visible regardless of their effective value. Inherited attributes with fixed effective values
+     * and ordinary parts are excluded without pruning their descendants. Simple and enumeration-typed attributes
+     * follow the same rule.
      *
      * @param type
      *            the context from which feature chains are accessed
      * @return the feature chains in declaration order, keeping the positions of redefined features
      */
     public List<ContextualFeatureChain> getConfigurableFeatureChains(Type type) {
-        RequiresRedefinitionFeatureChainPredicate requiresRedefinition = new RequiresRedefinitionFeatureChainPredicate();
-        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate().and(this::isActiveVariantFeature),
-                (context, chain) -> {
-                    Feature feature = chain.getLast();
-                    if (this.isConfigurableFeature(feature)) {
-                        return true;
-                    }
-                    // Owning a declaration locally is not sufficient to retain a fixed value; a local override is required.
-                    return this.isAttribute(feature)
-                            && !feature.getOwnedRedefinition().isEmpty()
-                            && this.metamodelQueryElementService.getValueExpression(feature).isPresent()
-                            && !requiresRedefinition.test(context, chain);
-                }, new CTVFeatureMembershipOrder()::order).compute()
-                .map(features -> new ContextualFeatureChain(type, features))
-                .toList();
+        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate().and(this::isActiveVariantFeature), (context, chain) -> {
+            Feature feature = chain.getLast();
+            if (this.isConfigurableFeatureByInheritance(feature)) {
+                return true;
+            }
+            return (this.isAttribute(feature) || this.isVariation(feature)) && this.fullyLocalFeatureChainTester.test(context, chain);
+        }, new CTVFeatureMembershipOrder()::order).compute().map(features -> new ContextualFeatureChain(type, features)).toList();
     }
 
     public List<EnumerationUsage> getEnumerationCandidates(ContextualFeatureChain chain) {
@@ -203,8 +196,8 @@ public class CTVQueryServices {
      * Pages through the configurable feature chains in declaration order, keeping the positions of redefined
      * features, after filtering their labels. A cursor can follow a local redefinition. If the resolved cursor
      * row is absent from the filtered results, returns the first page.
-     * Local attribute redefinitions with their own fixed values remain visible on fully local paths.
-     * Ordinary fixed declarations are excluded. Excluding a row does not prune its descendants.
+     * Attributes with fixed effective values remain visible only on fully local paths.
+     * Excluding a row does not prune its descendants.
      *
      * @param type
      *            the context from which feature chains are accessed
@@ -274,13 +267,14 @@ public class CTVQueryServices {
     /**
      * Determines whether a feature is an attribute without a value or with only default values from its most specific
      * value sources, or a variation of any usage kind. Redefined features supply the effective kind and values for
-     * shorthand redefinitions. Unlike row selection, this predicate excludes fixed local attribute overrides.
+     * shorthand redefinitions. The feature's own value is included because it is inherited when accessed from another
+     * context. Unlike row selection, this predicate excludes fixed local attribute overrides.
      *
      * @param feature
      *            the feature whose configurability is evaluated
      * @return whether the feature is configurable
      */
-    public boolean isConfigurableFeature(Feature feature) {
+    public boolean isConfigurableFeatureByInheritance(Feature feature) {
         // A declaration such as ':>> parameter;' creates a ReferenceUsage even when parameter is an attribute or a variation.
         // Check the redefined features as well to recognize these configurable parameters.
         return this.isAttribute(feature) && this.getEffectiveFeatureValues(feature).stream()

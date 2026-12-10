@@ -118,11 +118,11 @@ public class CTVQueryServicesTest {
 
     /**
      * Collects the configuration rows for a part that renames an inherited fixed attribute without assigning a value.
-     * The renamed attribute is excluded because its effective value is still fixed.
+     * The renamed attribute remains visible because it is declared locally, despite its inherited fixed value.
      */
     @Test
-    @DisplayName("GIVEN a valueless redefinition of a fixed attribute, WHEN collecting rows, THEN the redefinition is excluded")
-    public void excludesValuelessRedefinitionOfFixedAttribute() {
+    @DisplayName("GIVEN a valueless local redefinition of a fixed attribute, WHEN collecting rows, THEN the local redefinition remains visible")
+    public void includesLocalValuelessRedefinitionOfFixedAttribute() {
         // GIVEN a fixed attribute and a local redefinition that only renames it
         // part def Base { attribute fixed = 1; }
         // part context : Base { attribute renamed :>> fixed; }
@@ -142,8 +142,9 @@ public class CTVQueryServicesTest {
         // WHEN collecting the configuration rows for the part
         List<ContextualFeatureChain> rows = this.service.getConfigurableFeatureChains(context);
 
-        // THEN the configuration table has no row for the fixed attribute
-        assertThat(rows).isEmpty();
+        // THEN the local redefinition remains visible even though its inherited value prevents inherited configuration
+        assertThat(this.service.isConfigurableFeatureByInheritance(renamed)).isFalse();
+        assertThat(rows).containsExactly(new ContextualFeatureChain(context, List.of(renamed)));
     }
 
     @Test
@@ -172,8 +173,8 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Collects direct and nested declarations on a usage or definition. Fixed attributes and an unrelated reference
-     * are excluded, while default-valued and unassigned attributes remain configurable.
+     * Collects direct and nested declarations on a usage or definition. Fixed, default-valued and unassigned attributes
+     * remain configurable, while an unrelated reference is excluded.
      *
      * <pre>
      * part def Context {
@@ -194,8 +195,8 @@ public class CTVQueryServicesTest {
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN direct and nested fixed declarations, WHEN collecting rows, THEN only default-valued and unassigned attributes are included")
-    public void excludesFullyLocalFixedDeclarations(Type context) {
+    @DisplayName("GIVEN direct and nested fixed declarations, WHEN collecting rows, THEN fixed, default-valued and unassigned attributes are included")
+    public void includesFullyLocalFixedDeclarations(Type context) {
         // GIVEN fixed and configurable attributes declared directly and inside a nested part
         AttributeUsage fixed = SysmlFactory.eINSTANCE.createAttributeUsage();
         this.addFeature(context, fixed);
@@ -215,8 +216,10 @@ public class CTVQueryServicesTest {
         // WHEN collecting the configurable rows
         List<ContextualFeatureChain> chains = this.service.getConfigurableFeatureChains(context);
 
-        // THEN only unassigned and default-valued attributes are available for configuration
+        // THEN local attributes remain configurable regardless of their own value mode
         assertThat(chains).containsExactly(
+                new ContextualFeatureChain(context, List.of(fixed)),
+                new ContextualFeatureChain(context, List.of(nestedPart, nestedFixed)),
                 new ContextualFeatureChain(context, List.of(nestedPart, nestedConfigurable)),
                 new ContextualFeatureChain(context, List.of(defaultAttribute)));
 
@@ -224,31 +227,37 @@ public class CTVQueryServicesTest {
         defaultValue.setIsDefault(false);
         ((LiteralInteger) defaultValue.getValue()).setValue(2);
 
-        // THEN the now-fixed declaration is excluded while its expression remains readable
-        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(chains.getFirst());
+        // THEN the now-fixed declaration keeps its position and its expression remains readable
+        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactlyElementsOf(chains);
         assertThat(this.service.getLocalFeatureChainValueLabel(chains.getLast())).isEqualTo("2");
     }
 
     /**
-     * Replaces the default value of an attribute inside a local part with a fixed value. Its row is then excluded
-     * from both its declaring context and an occurrence inheriting the path.
+     * Replaces the default value of an attribute inside a local part with a fixed value. Its row remains visible
+     * in its declaring context but is excluded from an occurrence inheriting the path.
      *
      * @param context
      *            the usage or definition owning the local part
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN a fully local nested attribute, WHEN replacing its default with a fixed value, THEN its row is excluded locally and through inheritance")
-    public void excludesNestedAttributeAfterAssigningFixedValue(Type context) {
-        // GIVEN part def Context { part component { attribute count default = 1; } }
+    @DisplayName("GIVEN a fully local nested attribute, WHEN replacing its default with a fixed value, THEN its row remains visible only locally")
+    public void keepsNestedAttributeAfterAssigningFixedValue(Type context) {
+        // GIVEN part def Context {
+        //     part component {
+        //         attribute count default = 1;
+        //     }
+        // }
         // part inherited : Context;
         // The usage case owns the same declarations inside part context instead of a definition.
+        context.setDeclaredName("Context");
         PartUsage component = SysmlFactory.eINSTANCE.createPartUsage();
         component.setDeclaredName("component");
         this.addFeature(context, component);
         AttributeUsage count = this.addAttribute(component, "count");
         FeatureValue value = this.addValue(count, 1, true);
         PartUsage inherited = SysmlFactory.eINSTANCE.createPartUsage();
+        inherited.setDeclaredName("inherited");
         this.addTyping(inherited, context);
         ContextualFeatureChain chain = new ContextualFeatureChain(context, List.of(component, count));
 
@@ -265,8 +274,8 @@ public class CTVQueryServicesTest {
         value.setIsDefault(false);
         ((LiteralInteger) value.getValue()).setValue(2);
 
-        // THEN both configuration tables exclude the fixed declaration without modifying its expression
-        assertThat(this.service.getConfigurableFeatureChains(context)).isEmpty();
+        // THEN the row remains local with value 2, but the inheriting occurrence cannot configure the fixed value
+        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(chain);
         assertThat(this.service.getLocalFeatureChainValueLabel(chain)).isEqualTo("2");
         assertThat(this.service.hasLocalExpression(chain)).isTrue();
         assertThat(this.service.getConfigurableFeatureChains(inherited)).isEmpty();
@@ -283,14 +292,14 @@ public class CTVQueryServicesTest {
 
     /**
      * Reads a directly owned enumeration attribute before and after replacing its default with a fixed value.
-     * Only the default-valued attribute is initially displayed; both fixed declarations are excluded afterward.
+     * Both declarations remain visible in their original positions regardless of their own value modes.
      *
      * @param context the usage or definition owning the direct attribute
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN a direct enumeration attribute, WHEN replacing its default with a fixed value, THEN fixed enumeration declarations are excluded")
-    public void excludesDirectEnumerationAttributeAfterAssigningFixedValue(Type context) {
+    @DisplayName("GIVEN a direct enumeration attribute, WHEN replacing its default with a fixed value, THEN both fixed enumeration declarations remain visible")
+    public void keepsDirectEnumerationAttributeAfterAssigningFixedValue(Type context) {
         // GIVEN enum def Modes { enum manual; enum automatic; }
         // part def Context { attribute mode : Modes default = Modes::manual;
         //     part nested { attribute fixed : Modes = Modes::manual; } }
@@ -310,8 +319,9 @@ public class CTVQueryServicesTest {
         // WHEN collecting rows with the default value
         List<ContextualFeatureChain> initialRows = this.service.getConfigurableFeatureChains(context);
 
-        // THEN only the default-valued enumeration attribute is displayed
-        assertThat(initialRows).containsExactly(new ContextualFeatureChain(context, List.of(mode)));
+        // THEN the default-valued and fixed enumeration attributes are both displayed
+        assertThat(initialRows).containsExactly(new ContextualFeatureChain(context, List.of(mode)),
+                new ContextualFeatureChain(context, List.of(nested, nestedFixed)));
         assertThat(this.service.getLocalFeatureChainValueLabel(initialRows.getFirst())).isEqualTo("manual (default)");
 
         // WHEN assigning a fixed enumeration value to the same attribute
@@ -320,15 +330,14 @@ public class CTVQueryServicesTest {
         value.getOwnedRelatedElement().add(this.referenceTo(automatic));
         List<ContextualFeatureChain> updatedRows = this.service.getConfigurableFeatureChains(context);
 
-        // THEN both fixed enumeration declarations are excluded without changing the assigned value
-        assertThat(updatedRows).isEmpty();
+        // THEN both fixed enumeration declarations keep their positions and the assigned value is preserved
+        assertThat(updatedRows).containsExactlyElementsOf(initialRows);
         assertThat(this.service.getLocalFeatureChainValueLabel(initialRows.getFirst())).isEqualTo("automatic");
     }
 
     /**
-     * Verifies that terminal filtering excludes ordinary parts and inherited attributes with fixed values without
-     * pruning their descendants. Only the default-valued attribute and the nested attribute without a value are expected,
-     * using the original inherited feature identities and the accessing context.
+     * Verifies that terminal filtering excludes inherited fixed attributes and ordinary parts without pruning
+     * their configurable descendants.
      *
      * <pre>
      * part def Definition {
@@ -342,20 +351,29 @@ public class CTVQueryServicesTest {
      * </pre>
      */
     @Test
-    @DisplayName("GIVEN inherited features, WHEN collecting configurable chains, THEN parts and fixed attributes are excluded without pruning descendants")
+    @DisplayName("GIVEN inherited attribute declarations, WHEN collecting configurable chains, THEN fixed values are excluded without pruning configurable descendants")
     public void filtersPartsAndFixedInheritedAttributesWithoutPruningTheirChildren() {
-        // Provide an overridable default (2) and a fixed inherited value (4) in the same definition.
+        // GIVEN enum def Modes {
+        //     enum manual;
+        // }
+        // part def Definition {
+        //     attribute defaultAttribute default = 2;
+        //     attribute fixedAttribute = 4;
+        //     attribute fixedEnumeration : Modes = Modes::manual;
+        //     part nestedPart {
+        //         attribute nestedAttribute;
+        //     }
+        // }
+        // part context : Definition;
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
-        AttributeUsage defaultAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
-        this.addFeature(definition, defaultAttribute);
+        definition.setDeclaredName("Definition");
+        AttributeUsage defaultAttribute = this.addAttribute(definition, "defaultAttribute");
         this.addValue(defaultAttribute, 2, true);
-        AttributeUsage fixedAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
-        this.addFeature(definition, fixedAttribute);
+        AttributeUsage fixedAttribute = this.addAttribute(definition, "fixedAttribute");
         this.addValue(fixedAttribute, 4, false);
 
-        // Additional inherited fixed value: enum def Modes { enum manual; }
-        // part def Definition { attribute fixedEnumeration : Modes = Modes::manual; }
         EnumerationDefinition modes = SysmlFactory.eINSTANCE.createEnumerationDefinition();
+        modes.setDeclaredName("Modes");
         EnumerationUsage manual = this.addEnumerationValue(modes, MANUAL);
         AttributeUsage fixedEnumeration = this.addAttribute(definition, "fixedEnumeration");
         this.addTyping(fixedEnumeration, modes);
@@ -363,20 +381,23 @@ public class CTVQueryServicesTest {
 
         // The ordinary part is not configurable itself, but its attribute without a value must remain reachable.
         PartUsage nestedPart = SysmlFactory.eINSTANCE.createPartUsage();
+        nestedPart.setDeclaredName("nestedPart");
         this.addFeature(definition, nestedPart);
-        AttributeUsage nestedAttribute = SysmlFactory.eINSTANCE.createAttributeUsage();
-        this.addFeature(nestedPart, nestedAttribute);
+        AttributeUsage nestedAttribute = this.addAttribute(nestedPart, "nestedAttribute");
 
         // Access inherited features through a usage rather than querying their owning definition directly.
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        context.setDeclaredName("context");
         this.addTyping(context, definition);
 
-        // Regression checkpoint: rejecting nestedPart must not prune nestedPart.nestedAttribute.
-        // Both paths retain the inherited objects; fixedAttribute and the standalone nestedPart path are excluded.
-        assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
+        // WHEN collecting rows from the inheriting context
+        List<ContextualFeatureChain> rows = this.service.getConfigurableFeatureChains(context);
+
+        // THEN fixed scalar and enumeration values are excluded, while the nested unassigned attribute remains reachable
+        assertThat(rows).containsExactly(
                 new ContextualFeatureChain(context, List.of(defaultAttribute)),
                 new ContextualFeatureChain(context, List.of(nestedPart, nestedAttribute)));
-        assertThat(this.service.isConfigurableFeature(nestedPart)).isFalse();
+        assertThat(this.service.isConfigurableFeatureByInheritance(nestedPart)).isFalse();
     }
 
     @Test
@@ -392,7 +413,7 @@ public class CTVQueryServicesTest {
         this.addTyping(context, definition);
 
         // WHEN evaluating the variation and collecting rows from both contexts
-        boolean configurable = this.service.isConfigurableFeature(variation);
+        boolean configurable = this.service.isConfigurableFeatureByInheritance(variation);
         List<ContextualFeatureChain> localChains = this.service.getConfigurableFeatureChains(definition);
         List<ContextualFeatureChain> inheritedChains = this.service.getConfigurableFeatureChains(context);
 
@@ -426,12 +447,19 @@ public class CTVQueryServicesTest {
     @ValueSource(booleans = { false, true })
     @DisplayName("GIVEN an attribute redefinition, WHEN removing Default from its local value, THEN explicit and shorthand overrides remain visible")
     public void keepsLocalAttributeOverridesVisible(boolean shorthand) {
-        // GIVEN an explicit or shorthand local redefinition of an attribute whose inherited default is 1
+        // GIVEN part def Definition {
+        //     attribute attribute default = 1;
+        // }
+        // part context : Definition {
+        //     attribute :>> attribute;
+        // }
+        // When shorthand is true, the last declaration is ':>> attribute;' (a ReferenceUsage).
         PartDefinition definition = SysmlFactory.eINSTANCE.createPartDefinition();
-        AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
-        this.addFeature(definition, attribute);
+        definition.setDeclaredName("Definition");
+        AttributeUsage attribute = this.addAttribute(definition, "attribute");
         this.addValue(attribute, 1, true);
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
+        context.setDeclaredName("context");
         this.addTyping(context, definition);
         Feature localAttribute;
         if (shorthand) {
@@ -445,7 +473,7 @@ public class CTVQueryServicesTest {
 
         // WHEN collecting rows before assigning a local value
         // THEN the local redefinition is configurable with the inherited default
-        assertThat(this.service.isConfigurableFeature(localAttribute)).isTrue();
+        assertThat(this.service.isConfigurableFeatureByInheritance(localAttribute)).isTrue();
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(expectedChain);
 
         // WHEN assigning a local default value
@@ -458,13 +486,14 @@ public class CTVQueryServicesTest {
         localValue.setIsDefault(false);
 
         // THEN the local redefinition stays visible even though its effective value is fixed
-        assertThat(this.service.isConfigurableFeature(localAttribute)).isFalse();
+        assertThat(this.service.isConfigurableFeatureByInheritance(localAttribute)).isFalse();
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(expectedChain);
 
-        // WHEN another context inherits the fixed configuration
+        // WHEN another context inherits the fixed configuration: part inheritingContext : context;
         PartUsage inheritingContext = SysmlFactory.eINSTANCE.createPartUsage();
+        inheritingContext.setDeclaredName("inheritingContext");
         this.addTyping(inheritingContext, context);
-        // THEN its inherited fixed row is excluded
+        // THEN the fixed replacement hides the inherited row despite the original attribute's default value of 1
         assertThat(this.service.getConfigurableFeatureChains(inheritingContext)).isEmpty();
     }
 
@@ -554,8 +583,8 @@ public class CTVQueryServicesTest {
         this.addFeature(context, localVariation);
         this.addRedefinition(localVariation, intermediateVariation);
 
-        assertThat(this.service.isConfigurableFeature(localAttribute)).isTrue();
-        assertThat(this.service.isConfigurableFeature(localVariation)).isTrue();
+        assertThat(this.service.isConfigurableFeatureByInheritance(localAttribute)).isTrue();
+        assertThat(this.service.isConfigurableFeatureByInheritance(localVariation)).isTrue();
         assertThat(this.service.getConfigurableFeatureChains(context)).containsExactly(
                 new ContextualFeatureChain(context, List.of(localAttribute)),
                 new ContextualFeatureChain(context, List.of(localVariation)));
@@ -1427,15 +1456,15 @@ public class CTVQueryServicesTest {
 
     /**
      * Collects default-valued inputs alongside direct and nested area formulas on a usage or definition.
-     * Only the inputs are configurable, and both multiplication expressions remain intact.
+     * Both the inputs and the fixed formulas remain configurable, and both multiplication expressions remain intact.
      *
      * @param context
      *            the usage or definition owning the formula and inputs
      */
     @ParameterizedTest
     @MethodSource("directAttributeContexts")
-    @DisplayName("GIVEN direct and nested fixed area formulas, WHEN collecting rows, THEN only their default-valued inputs are configurable")
-    public void excludesFixedFormulasWithoutChangingTheirExpressions(Type context) {
+    @DisplayName("GIVEN direct and nested fixed area formulas, WHEN collecting rows, THEN inputs and formulas remain configurable without changing expressions")
+    public void includesFixedFormulasWithoutChangingTheirExpressions(Type context) {
         // GIVEN part def Context {
         //     attribute width default = 2; attribute height default = 3;
         //     attribute area = width * height;
@@ -1458,8 +1487,9 @@ public class CTVQueryServicesTest {
         // WHEN collecting configurable rows from the declaring context
         List<ContextualFeatureChain> rows = this.service.getConfigurableFeatureChains(context);
 
-        // THEN neither formula is offered as an input and their existing expressions remain unchanged
-        assertThat(rows).containsExactly(new ContextualFeatureChain(context, List.of(width)), new ContextualFeatureChain(context, List.of(height)));
+        // THEN the inputs and formulas keep their declaration order and their existing expressions remain unchanged
+        assertThat(rows).containsExactly(new ContextualFeatureChain(context, List.of(width)), new ContextualFeatureChain(context, List.of(height)),
+                new ContextualFeatureChain(context, List.of(area)), new ContextualFeatureChain(context, List.of(nested, nestedArea)));
         assertThat(directValue.getValue()).isSameAs(directProduct);
         assertThat(nestedValue.getValue()).isSameAs(nestedProduct);
         assertThat(directProduct.getArgument()).hasSize(2);
@@ -1929,7 +1959,7 @@ public class CTVQueryServicesTest {
         this.addTyping(context, derived);
 
         // WHEN evaluating configurability and collecting rows with the left branch first
-        boolean leftFirstConfigurable = this.service.isConfigurableFeature(speed);
+        boolean leftFirstConfigurable = this.service.isConfigurableFeatureByInheritance(speed);
         List<ContextualFeatureChain> leftFirstRows = this.getAllRows(context);
 
         // THEN the fixed value prevents configuration even if a default is encountered first
@@ -1938,7 +1968,7 @@ public class CTVQueryServicesTest {
 
         // WHEN reversing the relationships before evaluating configurability and collecting rows again
         speed.getOwnedRelationship().move(0, speed.getOwnedRelationship().getLast());
-        boolean rightFirstConfigurable = this.service.isConfigurableFeature(speed);
+        boolean rightFirstConfigurable = this.service.isConfigurableFeatureByInheritance(speed);
         List<ContextualFeatureChain> rightFirstRows = this.getAllRows(context);
 
         // THEN the attribute remains non-configurable and absent from the inherited rows
@@ -2038,7 +2068,7 @@ public class CTVQueryServicesTest {
     }
 
     /**
-     * Reads a directly owned attribute with a fixed value and no inherited default and checks that its row is excluded.
+     * Reads a directly owned attribute with a fixed value and no inherited default and checks that its row remains visible.
      *
      * <pre>
      * part context {
@@ -2047,8 +2077,8 @@ public class CTVQueryServicesTest {
      * </pre>
      */
     @Test
-    @DisplayName("GIVEN a direct attribute with a fixed value, WHEN reading its values and collecting rows, THEN its value is readable but its row is excluded")
-    public void excludesLocallyAssignedAttributesWithoutARedefinition() {
+    @DisplayName("GIVEN a direct attribute with a fixed value, WHEN reading its values and collecting rows, THEN its value and row remain available")
+    public void includesLocallyAssignedAttributesWithoutARedefinition() {
         // GIVEN a fixed-valued direct attribute without typing or redefinition
         PartUsage context = SysmlFactory.eINSTANCE.createPartUsage();
         AttributeUsage attribute = SysmlFactory.eINSTANCE.createAttributeUsage();
@@ -2059,10 +2089,10 @@ public class CTVQueryServicesTest {
         // WHEN reading the local value and collecting the table rows
         List<ContextualFeatureChain> rows = this.getAllRows(context);
 
-        // THEN the fixed value remains readable without being offered as a configurable input
+        // THEN the fixed value remains readable and the declaration stays configurable
         assertThat(this.service.getInheritedFeatureChainValue(path)).isEmpty();
         assertThat(this.service.getLocalFeatureChainValueLabel(path)).isEqualTo("200");
-        assertThat(rows).isEmpty();
+        assertThat(rows).containsExactly(path);
     }
 
 }
