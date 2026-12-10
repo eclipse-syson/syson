@@ -5,32 +5,6 @@ The platform enables the contribution of new specific views and the specific met
 With {sw}, users can seamlessly extend {product}'s capability to meet their specific requirements, such as creating dedicated libraries or contributing specific metadata by adding new representations.
 Extensibility is a key strength of {product}, offering organizations the potential to enhance their System Engineering `SE` processes within the tool, ensuring consistency in modeling practices throughout their SE practitioners.
 
-== Embed a configuration table in a form
-
-`CTVTableDescriptionProvider#createTableWidget()` creates a new Table Widget description with the same columns
-and expression editor as the standalone configuration table.
-Add the widget to a form group whose semantic target is a SysML `Usage` or `Definition`:
-
-[source,java]
-----
-GroupDescription group = new FormBuilders().newGroupDescription()
-        .name("Configuration values")
-        .labelExpression("Configuration values")
-        .semanticCandidatesExpression("aql:self")
-        .children(new CTVTableDescriptionProvider().createTableWidget())
-        .build();
-----
-
-The widget uses `aql:self.getConfigurableFeatureChains()->toPaginatedData()` to collect all configuration rows.
-The standalone table uses a separate expression with filtering and pagination variables supplied by its table event processor.
-Use the widget factory when embedding the table in a form, since forms do not supply those variables.
-Each call creates fresh descriptions that can be contained in a different form without moving another widget's columns or cells.
-
-`CTVJavaServiceProvider` registers the configuration services for views containing the configuration expression-cell description.
-Downstream forms can keep their own names and reuse the factory without registering those services again.
-The `Configurations Form` representation is a working example; its definition is in `CTVFormDescriptionProvider`.
-Create it from a SysML usage or definition to try editing a value and clearing a local expression while retaining the inherited default.
-
 == Customize validation messages
 
 Contribute validation rules through an `IValidationRulesProvider`.
