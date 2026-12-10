@@ -33,20 +33,28 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.sirius.web.application.document.services.LoadingReport;
+import org.eclipse.sirius.web.application.document.services.api.ExternalResourceLoadingResult;
 import org.eclipse.syson.application.configuration.SysONDefaultLibrariesConfiguration;
 import org.eclipse.syson.application.configuration.SysONLoadDefaultLibrariesOnApplicationStartConfiguration;
 import org.eclipse.syson.application.sysmlv2.SysONDefaultResourceProvider;
 import org.eclipse.syson.diagram.common.view.services.ShowDiagramsIconsService;
 import org.eclipse.syson.diagram.common.view.services.ViewLabelService;
 import org.eclipse.syson.diagram.services.DiagramQueryLabelService;
+import org.eclipse.syson.sysml.AssignmentActionUsage;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Dependency;
 import org.eclipse.syson.sysml.ElementFilterMembership;
 import org.eclipse.syson.sysml.FeatureTyping;
 import org.eclipse.syson.sysml.FeatureValue;
+import org.eclipse.syson.sysml.IfActionUsage;
+import org.eclipse.syson.sysml.LiteralBoolean;
+import org.eclipse.syson.sysml.LiteralInteger;
 import org.eclipse.syson.sysml.Membership;
 import org.eclipse.syson.sysml.MembershipImport;
 import org.eclipse.syson.sysml.PartDefinition;
+import org.eclipse.syson.sysml.SendActionUsage;
+import org.eclipse.syson.sysml.StateUsage;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.TransitionUsage;
 import org.eclipse.syson.sysml.export.SysMLv2DocumentExporter;
@@ -218,6 +226,74 @@ class ImportedReferenceExportTests {
         assertThat(this.typing(this.upload(libraries, text)).getType()).isSameAs(type);
     }
 
+    /** Checks linked state and action behavior across the document upload and download. */
+    @Test
+    void preservesStateTransitionsAndActionBodyAcrossDocumentRoundTrip() {
+        String source = """
+                package ControllerModel {
+                    part def Controller {
+                        port outbox;
+                        action update {
+                            attribute count;
+                            first start;
+                            if true {
+                                assign count := 2;
+                            }
+                            then send 1 via outbox;
+                        }
+                        state machine {
+                            entry; then idle;
+                            state idle;
+                            if true then running;
+                            then stopped;
+                            state running;
+                            state stopped;
+                        }
+                    }
+                }
+                """;
+        var resources = new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet();
+        var imported = this.uploadWithoutDiagnostics(resources, source, "import");
+        this.assertControllerBehavior(imported);
+
+        String text = this.download(imported);
+        assertThat(text).containsPattern("\\bfirst\\s+start\\s*;")
+                .containsPattern("\\bentry\\s*;\\s*then\\s+idle\\s*;")
+                .containsPattern("\\bthen\\s+stopped\\s*;")
+                .containsPattern("\\bthen\\s+send\\s+1\\s+via\\s+outbox\\s*;");
+
+        resources.getResources().remove(imported);
+        var reimported = this.uploadWithoutDiagnostics(resources, text, "reimport");
+        this.assertControllerBehavior(reimported);
+    }
+
+    private void assertControllerBehavior(Resource resource) {
+        var idle = EMFUtils.allContainedObjectOfType(resource, StateUsage.class)
+                .filter(state -> "idle".equals(state.getDeclaredName())).findFirst().orElseThrow();
+        var running = EMFUtils.allContainedObjectOfType(resource, StateUsage.class)
+                .filter(state -> "running".equals(state.getDeclaredName())).findFirst().orElseThrow();
+        assertThat(EMFUtils.allContainedObjectOfType(resource, TransitionUsage.class).filter(transition -> !transition.getGuardExpression().isEmpty()))
+                .singleElement().satisfies(transition -> {
+                    assertThat(transition.getSource()).isSameAs(idle);
+                    assertThat(transition.getTarget()).isSameAs(running);
+                    assertThat(transition.getTriggerAction()).isEmpty();
+                    assertThat(transition.getGuardExpression()).singleElement().isInstanceOfSatisfying(LiteralBoolean.class,
+                            guard -> assertThat(guard.isValue()).isTrue());
+                });
+
+        var count = EMFUtils.allContainedObjectOfType(resource, AttributeUsage.class)
+                .filter(attribute -> "count".equals(attribute.getDeclaredName())).findFirst().orElseThrow();
+        assertThat(EMFUtils.allContainedObjectOfType(resource, IfActionUsage.class)).singleElement().satisfies(conditional -> {
+            assertThat(EMFUtils.allContainedObjectOfType(conditional, AssignmentActionUsage.class))
+                    .singleElement().satisfies(assignment -> {
+                        assertThat(assignment.getReferent()).isSameAs(count);
+                        assertThat(assignment.getValueExpression()).isInstanceOfSatisfying(LiteralInteger.class,
+                                value -> assertThat(value.getValue()).isEqualTo(2));
+                    });
+        });
+        assertThat(EMFUtils.allContainedObjectOfType(resource, SendActionUsage.class)).singleElement();
+    }
+
     /** The label shows the unit symbol and the editor receives a reference it can reparse. */
     @Test
     void rendersUnitForDisplayAndEditing() {
@@ -273,9 +349,19 @@ class ImportedReferenceExportTests {
 
     /** Imports text into an existing editing context that may contain referenced documents. */
     private Resource upload(ResourceSet resources, String text) {
+        return this.load(resources, text).resource();
+    }
+
+    private Resource uploadWithoutDiagnostics(ResourceSet resources, String text, String phase) {
+        var result = this.load(resources, text);
+        assertThat(((LoadingReport) result.loadingReport()).content()).as(phase + " diagnostics").isEmpty();
+        return result.resource();
+    }
+
+    private ExternalResourceLoadingResult load(ResourceSet resources, String text) {
         var loader = new SysMLExternalResourceLoaderService(new SysMLParsingService());
         var bytes = new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
-        return loader.getResource(bytes, URI.createURI("memory:/test.sysml"), resources, false).orElseThrow().resource();
+        return loader.getResource(bytes, URI.createURI("memory:/test.sysml"), resources, false).orElseThrow();
     }
 
     /** Runs the downloader with the same media type as the application. */
