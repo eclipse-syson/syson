@@ -21,7 +21,7 @@ import org.eclipse.syson.util.AQLConstants;
 import org.eclipse.syson.util.SysMLMetamodelHelper;
 
 /**
- * Example form embedding the reusable configuration table widget.
+ * Test form embedding the reusable configuration table widget.
  *
  * @author Jerome Gout
  */
