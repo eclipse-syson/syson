@@ -309,6 +309,28 @@ test.describe('explorer', () => {
     await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
   });
 
+  test('Move the caret by word in the textual editor', async ({ page }) => {
+    test.skip(
+      process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true',
+      'Requires an instance with the textual editor enabled'
+    );
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+
+    const lines = page.locator('.monaco-editor .view-lines');
+    await expect(lines).toContainText('package Package1');
+    const isMac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+    const wordModifier = isMac ? 'Alt' : 'Control';
+    await lines.click();
+    await page.keyboard.press(isMac ? 'Meta+ArrowUp' : 'Control+Home');
+    await page.keyboard.press(`${wordModifier}+ArrowRight`);
+    await page.keyboard.press(`${wordModifier}+ArrowRight`);
+    await page.keyboard.press(`${wordModifier}+ArrowLeft`);
+    await page.keyboard.insertText('/*word*/');
+    await expect(lines).toContainText('package /*word*/Package1');
+  });
+
   test('Find and replace SysML text with Monaco shortcuts', async ({ page }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
