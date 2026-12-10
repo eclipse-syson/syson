@@ -34,7 +34,7 @@
 		<java.version>21</java.version>
 		<antlr.version>4.13.2</antlr.version>
 		<sirius.emfjson.version>2.5.6-SNAPSHOT</sirius.emfjson.version>
-		<sirius.web.version>2026.11.3</sirius.web.version>
+		<sirius.web.version>2026.11.4</sirius.web.version>
 		<syson.version>2026.11.3</syson.version>
 		<sysmlv2.pilot.implementation.obeo.version>0.64.0</sysmlv2.pilot.implementation.obeo.version>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.basedir}/releng/backend/releng/syson-test-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
