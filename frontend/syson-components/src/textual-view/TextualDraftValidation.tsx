@@ -97,13 +97,7 @@ export function useTextualDraftValidation({
   return result.outcome;
 }
 
-export function TextualDraftValidation({
-  result,
-  retry,
-}: {
-  result: ReturnType<typeof useTextualDraftValidation>;
-  retry: () => void;
-}) {
+export function TextualDraftValidation({ result }: { result: ReturnType<typeof useTextualDraftValidation> }) {
   if (result === 'pending') {
     return <span role="status">Validation pending</span>;
   }
@@ -111,38 +105,33 @@ export function TextualDraftValidation({
     return <span role="status">Validating draft…</span>;
   }
   if (result === 'unavailable') {
-    return (
-      <>
-        <span role="status">Draft validation is unavailable.</span>
-        <Button size="small" onClick={retry}>
-          Retry validation
-        </Button>
-      </>
-    );
+    return <span role="status">Draft validation is unavailable.</span>;
   }
   if (result.length) {
-    return <DraftProblems diagnostics={result} />;
+    return (
+      <span role="status">
+        {result.length} {result.length === 1 ? 'problem' : 'problems'}
+      </span>
+    );
   }
   return <span role="status">Draft syntax and references are valid.</span>;
 }
 
-function DraftProblems({ diagnostics }: { diagnostics: string[] }) {
+export function TextualDraftDiagnosticsButton({ diagnostics }: { diagnostics: string[] }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
-      <span role="status">
-        <Button
-          size="small"
-          color="error"
-          variant="contained"
-          disableElevation
-          startIcon={<ErrorOutlineIcon />}
-          aria-haspopup="dialog"
-          aria-expanded={!!anchor}
-          onClick={(event) => setAnchor(event.currentTarget)}>
-          {diagnostics.length} {diagnostics.length === 1 ? 'problem' : 'problems'}
-        </Button>
-      </span>
+      <Button
+        size="small"
+        color="error"
+        variant="contained"
+        disableElevation
+        startIcon={<ErrorOutlineIcon />}
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        onClick={(event) => setAnchor(event.currentTarget)}>
+        View diagnostics
+      </Button>
       <Popover
         open={!!anchor}
         anchorEl={anchor}

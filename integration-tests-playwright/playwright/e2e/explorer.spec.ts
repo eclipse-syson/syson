@@ -49,7 +49,7 @@ test.describe('explorer', () => {
     await page.locator('.monaco-editor .view-lines').click();
     await page.keyboard.press('Control+Home');
     await page.keyboard.insertText('// Draft to expire\n');
-    await expect(page.getByText('Drafts expire after 7 days without edits.')).toBeVisible();
+    await expect(page.getByText('(Drafts expire after 7 days without edits.)', { exact: true })).toBeVisible();
 
     const { key, draft } = await page.evaluate(() => {
       const key = Object.keys(localStorage).find((key) => key.startsWith('syson.textualDraft/'))!;
@@ -174,8 +174,11 @@ test.describe('explorer', () => {
     await page.locator('.monaco-editor .view-lines').click();
     await page.keyboard.press('Control+Home');
     await page.keyboard.insertText(' ');
-    await expect(page.getByRole('button', { name: 'Retry validation' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Local draft', { exact: true })).toBeVisible();
+    const actions = page.getByRole('group', { name: 'Textual editor actions' });
+    const status = page.getByRole('group', { name: 'Textual editor status' });
+    await expect(actions.getByRole('button', { name: 'Retry validation' })).toBeVisible({ timeout: 15000 });
+    await expect(status.getByText('Local draft', { exact: true })).toBeVisible();
+    await expect(status.getByText('Draft validation is unavailable.')).toBeVisible();
 
     await page.keyboard.press('Control+s');
     await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0, { timeout: 15000 });
@@ -212,7 +215,7 @@ test.describe('explorer', () => {
 
     await upload('UsesDefinition.sysml', 'package UsesDefinition { part referencingPart : DraftDefinitions::X; }');
     await expect(save).toBeHidden();
-    await page.getByRole('button', { name: /^\d+ problems?$/i }).click({ timeout: 15000 });
+    await page.getByRole('button', { name: 'View diagnostics' }).click({ timeout: 15000 });
     await expect(page.getByRole('dialog', { name: 'Draft diagnostics' })).toContainText('DraftDefinitions::X');
     await expect(lines).toHaveText('package DraftDefinitions {}');
     expect(revisionQueries).toBe(0);
@@ -246,6 +249,7 @@ test.describe('explorer', () => {
       await openEditor();
       await expect(tabIcon).toHaveAttribute('src', iconPath);
       await expect(status.getByRole('status')).toHaveText('Loading textual editor…');
+      await expect(status.getByText('Editor state: Loading textual editor…', { exact: true })).toBeVisible();
       await expect(page.locator('.monaco-editor')).toHaveCount(0);
       await document.getByTestId('SysMLv2.sysml-more').click();
       await page.getByTestId('Palette').getByRole('button', { name: 'close', exact: true }).click();
@@ -254,6 +258,7 @@ test.describe('explorer', () => {
     }
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
     await expect(status.getByRole('status')).toHaveText('Saved');
+    await expect(status.getByText('Editor state: Saved', { exact: true })).toBeVisible();
     const editorUrl = page.url();
     await page.reload();
     await expect(tabIcon).toHaveJSProperty('naturalWidth', 16);
@@ -486,10 +491,16 @@ test.describe('explorer', () => {
     const editor = page.locator('.monaco-editor');
     await expect(lines).toContainText('package Package1');
     const originalBounds = await editor.boundingBox();
-    const statusBar = await page.getByRole('group', { name: 'Textual editor status' }).boundingBox();
-    assert(statusBar && originalBounds);
-    expect(statusBar.y + statusBar.height).toBeLessThanOrEqual(originalBounds.y);
-    const problems = page.getByRole('button', { name: /^\d+ problems?$/i });
+    const status = page.getByRole('group', { name: 'Textual editor status' });
+    const actions = page.getByRole('group', { name: 'Textual editor actions' });
+    const save = actions.getByRole('button', { name: 'Save', exact: true });
+    const discard = actions.getByRole('button', { name: 'Discard draft' });
+    const separator = actions.getByText('or', { exact: true });
+    await expect(separator).toHaveCount(0);
+    const firstLineBounds = await lines.locator('.view-line').first().boundingBox();
+    assert(originalBounds && firstLineBounds);
+    expect(firstLineBounds.y).toBeGreaterThan(originalBounds.y);
+    const problems = actions.getByRole('button', { name: 'View diagnostics' });
     const checkProblem = async (message: RegExp) => {
       await problems.click({ timeout: 15000 });
       await expect(page.getByRole('dialog', { name: 'Draft diagnostics' })).toContainText(message);
@@ -500,7 +511,7 @@ test.describe('explorer', () => {
       await lines.click();
       await page.keyboard.press('Control+a');
       await page.keyboard.insertText(text);
-      await expect(page.getByText('Validation pending', { exact: true })).toBeVisible();
+      await expect(status.getByText('Validation pending', { exact: true })).toBeVisible();
     };
     await replaceText('package P {');
     await page.keyboard.press('Control+s');
@@ -508,16 +519,44 @@ test.describe('explorer', () => {
     const syntaxMarker = editor.locator('.squiggly-error');
     await expect(syntaxMarker.first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Save queued', { exact: true })).toHaveCount(0);
-    const save = page.getByRole('button', { name: 'Save', exact: true });
     await expect(save).toHaveCount(0);
+    await expect(discard).toBeVisible();
+    await expect(separator).toHaveCount(0);
     await page.keyboard.press('Control+s');
+    await expect(status.getByText(/^\d+ problems?$/)).toBeVisible();
     await checkProblem(/syntax|line|missing|expect/i);
     await replaceText('package P { part x : MissingType; }');
     await checkProblem(/MissingType/);
     await expect(save).toHaveCount(0);
     await expect(syntaxMarker).toHaveCount(0);
     await replaceText('package P { part def T; part x : T; }');
-    await expect(page.getByText('Draft syntax and references are valid.')).toBeVisible({ timeout: 15000 });
+    const validationStatus = status.getByText('Draft syntax and references are valid.', { exact: true });
+    await expect(validationStatus).toBeVisible({ timeout: 15000 });
+    await expect(status.getByText('Editor state: Local draft', { exact: true })).toBeVisible();
+    const expiryNotice = status.getByText('(Drafts expire after 7 days without edits.)', { exact: true });
+    await expect(expiryNotice).toBeVisible();
+    const validationBounds = await validationStatus.boundingBox();
+    const expiryBounds = await expiryNotice.boundingBox();
+    assert(validationBounds && expiryBounds);
+    expect(validationBounds.x + validationBounds.width).toBeLessThan(expiryBounds.x);
+    await expect(status.getByRole('button')).toHaveCount(0);
+    await expect(save).toBeVisible();
+    await expect(discard).toBeVisible();
+    await expect(separator).toBeVisible();
+    await expect(actions.getByRole('button', { name: 'Reveal selection in the textual editor' })).toBeVisible();
+    const discardBounds = await discard.boundingBox();
+    const separatorBounds = await separator.boundingBox();
+    const saveBounds = await save.boundingBox();
+    assert(discardBounds && separatorBounds && saveBounds);
+    expect(saveBounds.x + saveBounds.width).toBeLessThan(separatorBounds.x);
+    expect(separatorBounds.x + separatorBounds.width).toBeLessThan(discardBounds.x);
+    expect(discardBounds.y).toBe(saveBounds.y);
+    const statusBounds = await status.boundingBox();
+    const actionBounds = await actions.boundingBox();
+    assert(statusBounds && actionBounds);
+    expect(saveBounds.x - actionBounds.x).toBeLessThan(24);
+    expect(statusBounds.y + statusBounds.height).toBeLessThanOrEqual(actionBounds.y);
+    expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(originalBounds.y);
     expect(await editor.boundingBox()).toEqual(originalBounds);
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]')).toBeVisible();
   });
