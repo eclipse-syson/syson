@@ -8,11 +8,9 @@ Read xref:features/textual-editor.adoc#how-it-works[how the textual editor works
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-To open a model as text, follow these steps:
+Expand the document in the {explorer} and click its textual representation.
+You can also select `Open in Textual Editor` from the document's {explorer-menu}.
 
-. Click the {explorer-menu} next to the model in the {explorer}.
-. Click `Open in Textual Editor`.
-+
 image::hands-on-textual-editor-open-menu.png[Open in Textual Editor]
 
 The textual editor opens in a new tab named after the model.

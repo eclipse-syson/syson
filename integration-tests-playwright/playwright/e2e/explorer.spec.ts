@@ -28,7 +28,7 @@ test.describe('explorer', () => {
     await page.goto(`/projects/${projectId}/edit`);
 
     const playwrightExplorer = new PlaywrightExplorer(page);
-    await playwrightExplorer.expand('SysMLv2.sysml');
+    await playwrightExplorer.expandDocument('SysMLv2.sysml');
     await playwrightExplorer.expand('Package1');
   });
 
@@ -41,7 +41,7 @@ test.describe('explorer', () => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
     const openEditor = async () => {
-      await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+      await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
       await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
     };
     await openEditor();
@@ -123,7 +123,7 @@ test.describe('explorer', () => {
       }
     });
     const explorer = new PlaywrightExplorer(page);
-    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
     await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
     const lines = page.locator('.monaco-editor .view-lines');
     await lines.click();
@@ -169,7 +169,7 @@ test.describe('explorer', () => {
     });
 
     const explorer = new PlaywrightExplorer(page);
-    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
     await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
     await page.locator('.monaco-editor .view-lines').click();
     await page.keyboard.press('Control+Home');
@@ -225,7 +225,7 @@ test.describe('explorer', () => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
     const iconPath = /TextualEditor\.svg$/;
-    const document = explorer.explorerLocator.locator('[data-treeitemkind="siriusWeb://document"]');
+    const document = explorer.document('SysMLv2.sysml');
     const tabIcon = page.getByTestId('representation-tab-SysMLv2.sysml').locator('img');
     const openEditor = async () => {
       await document.getByTestId('SysMLv2.sysml-more').click();
@@ -296,7 +296,7 @@ test.describe('explorer', () => {
     await expect(page).toHaveURL(url => url.pathname === new URL(editorUrl).pathname);
 
     const revealSelection = page.getByRole('button', { name: 'Reveal selection in the textual editor' });
-    await explorer.select('SysMLv2.sysml');
+    await explorer.document('SysMLv2.sysml').click();
     await expect(revealSelection).toBeDisabled();
     await explorer.select('view1 [GeneralView]');
     await expect(editor.locator('.active-line-number')).toHaveText('1');
@@ -311,7 +311,7 @@ test.describe('explorer', () => {
     await expect(editor.locator('.active-line-number')).toHaveText('2');
     await page.getByTestId('explorer-reveal-selection-button').click();
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="view1 [GeneralView]"]')).toHaveAttribute('data-testid', 'selected');
-    await expect(explorer.explorerLocator.locator('[data-treeitemkind*="TextualView"]')).toHaveCount(0);
+    await expect(explorer.explorerLocator.locator('[data-treeitemkind="siriusComponents://representation?type=TextualView"]')).toHaveCount(1);
   });
 
   test('Move the caret by word in the textual editor', async ({ page }) => {
@@ -320,7 +320,7 @@ test.describe('explorer', () => {
       'Requires an instance with the textual editor enabled'
     );
     const explorer = new PlaywrightExplorer(page);
-    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
     await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
 
     const lines = page.locator('.monaco-editor .view-lines');
@@ -339,7 +339,7 @@ test.describe('explorer', () => {
   test('Find and replace SysML text with Monaco shortcuts', async ({ page }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);
-    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
     await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
 
     const editor = page.locator('.monaco-editor');
@@ -455,9 +455,9 @@ test.describe('explorer', () => {
       await expect(status.getByText('Read-only', { exact: true })).toBeVisible();
       await expect(status.getByText('This document is open for editing in another browser tab. Close that editor to edit here.')).toBeVisible();
       const otherExplorer = new PlaywrightExplorer(other);
-      await expect(otherExplorer.explorerLocator.locator('[data-treeitemlabel="SysMLv2.sysml"]')).toBeVisible();
+      await expect(otherExplorer.document('SysMLv2.sysml')).toBeVisible();
       if (!(await otherExplorer.explorerLocator.locator('[data-treeitemlabel="Package1"]').isVisible())) {
-        await otherExplorer.expand('SysMLv2.sysml');
+        await otherExplorer.expandDocument('SysMLv2.sysml');
       }
       await otherExplorer.select('Package1');
       const name = other.getByTestId('input-Declared Name');
@@ -629,7 +629,7 @@ test.describe('explorer', () => {
       }
       await expect(lines).toContainText(packagePrefix + after);
       if (!(await explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`).isVisible())) {
-        await explorer.expand('SysMLv2.sysml');
+        await explorer.expandDocument('SysMLv2.sysml');
       }
       await expect(explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`)).toHaveAttribute('data-treeitemlabel', after);
       await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0);
@@ -802,7 +802,7 @@ test.describe('explorer', () => {
     try {
       await other.goto(page.url());
       const otherExplorer = new PlaywrightExplorer(other);
-      await otherExplorer.expand('SysMLv2.sysml');
+      await otherExplorer.expandDocument('SysMLv2.sysml');
       await otherExplorer.select('RenamedLocally');
       const otherName = other.getByTestId('input-Declared Name');
       await otherName.fill('RenamedRemotely');
@@ -825,7 +825,7 @@ test.describe('explorer', () => {
     const wheels = explorer.explorerLocator.locator('[data-treeitemlabel="wheel"]');
     await expect(wheels).toHaveCount(2);
     const secondWheel = await wheels.nth(1).getAttribute('data-treeitemid');
-    await explorer.explorerLocator.getByTestId('SysMLv2.sysml-more').click();
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
     await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
     const lines = page.locator('.monaco-editor .view-line').filter({ hasText: 'wheel' });
     await expect(lines).toHaveCount(2);

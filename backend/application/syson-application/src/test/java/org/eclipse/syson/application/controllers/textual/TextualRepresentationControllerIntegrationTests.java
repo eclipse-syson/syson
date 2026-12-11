@@ -13,53 +13,110 @@
 package org.eclipse.syson.application.controllers.textual;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.sirius.components.trees.tests.TreeEventPayloadConsumer.assertRefreshedTreeThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.jayway.jsonpath.JsonPath;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
+import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.sirius.components.collaborative.api.ChangeDescription;
 import org.eclipse.sirius.components.collaborative.api.ChangeKind;
+import org.eclipse.sirius.components.collaborative.api.IDanglingRepresentationDeletionService;
+import org.eclipse.sirius.components.collaborative.api.IRepresentationMetadataPersistenceService;
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationInput;
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationSuccessPayload;
+import org.eclipse.sirius.components.collaborative.trees.dto.DeleteTreeItemInput;
+import org.eclipse.sirius.components.collaborative.trees.dto.RenameTreeItemInput;
+import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IEditService;
 import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IEditingContextPersistenceService;
+import org.eclipse.sirius.components.core.api.IEditingContextSearchService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.core.api.SuccessPayload;
 import org.eclipse.sirius.components.diagrams.Diagram;
+import org.eclipse.sirius.components.emf.ResourceMetadataAdapter;
+import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
+import org.eclipse.sirius.components.graphql.api.UploadFile;
 import org.eclipse.sirius.components.graphql.tests.CreateRepresentationMutationRunner;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionInput;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionRunner;
 import org.eclipse.sirius.components.graphql.tests.api.IGraphQLRequestor;
 import org.eclipse.sirius.components.trees.TreeItem;
+import org.eclipse.sirius.components.trees.tests.graphql.DeleteTreeItemMutationRunner;
+import org.eclipse.sirius.components.trees.tests.graphql.RenameTreeItemMutationRunner;
+import org.eclipse.sirius.components.trees.tests.graphql.TreeItemPaletteExecutor;
+import org.eclipse.sirius.web.application.document.dto.CreateDocumentInput;
+import org.eclipse.sirius.web.application.document.dto.UploadDocumentInput;
+import org.eclipse.sirius.web.application.document.dto.UploadDocumentSuccessPayload;
+import org.eclipse.sirius.web.application.project.dto.UploadProjectInput;
+import org.eclipse.sirius.web.application.project.services.UploadProjectSuccessPayload;
+import org.eclipse.sirius.web.application.project.services.api.IProjectUploadApplicationService;
+import org.eclipse.sirius.web.application.undo.dto.RedoInput;
+import org.eclipse.sirius.web.application.undo.dto.UndoInput;
+import org.eclipse.sirius.web.application.views.explorer.ExplorerEventInput;
+import org.eclipse.sirius.web.application.views.explorer.services.ExplorerTreeItemContextMenuEntryProvider;
 import org.eclipse.sirius.web.application.views.viewsexplorer.ViewsExplorerEventInput;
+import org.eclipse.sirius.web.core.domain.results.Failure;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.RepresentationMetadata;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataDeletionService;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataUpdateService;
+import org.eclipse.sirius.web.domain.boundedcontexts.semanticdata.Document;
+import org.eclipse.sirius.web.domain.boundedcontexts.semanticdata.SemanticData;
 import org.eclipse.sirius.web.domain.boundedcontexts.semanticdata.services.api.ISemanticDataSearchService;
+import org.eclipse.sirius.web.projects.semanticdata.domain.services.api.IProjectSemanticDataSearchService;
+import org.eclipse.sirius.web.tests.graphql.CreateDocumentMutationRunner;
+import org.eclipse.sirius.web.tests.graphql.UploadDocumentMutationRunner;
 import org.eclipse.sirius.web.tests.graphql.ViewsExplorerEventSubscriptionRunner;
 import org.eclipse.sirius.web.tests.services.api.IGivenInitialServerState;
+import org.eclipse.sirius.web.tests.services.explorer.ExplorerEventSubscriptionRunner;
 import org.eclipse.sirius.web.tests.services.representation.RepresentationIdBuilder;
+import org.eclipse.sirius.web.tests.undoredo.RedoMutationRunner;
+import org.eclipse.sirius.web.tests.undoredo.UndoMutationRunner;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.application.data.GeneralViewWithTopNodesTestProjectData;
 import org.eclipse.syson.application.data.SimpleProjectElementsTestProjectData;
+import org.eclipse.syson.application.sysmlv2.SysMLv2StereotypeProvider;
+import org.eclipse.syson.application.sysmlv2.api.IDefaultSysMLv2ResourceProvider;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.eclipse.syson.textual.view.description.TextualViewDescription;
+import org.eclipse.syson.textual.view.handlers.TextualViewCreationService;
+import org.eclipse.syson.textual.view.query.TextualDocumentPersistenceService;
+import org.eclipse.syson.textual.view.query.TextualSavePersistenceService;
+import org.eclipse.syson.tree.explorer.view.SysONTreeViewDescriptionProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -92,6 +149,66 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
     private CreateRepresentationMutationRunner createRepresentationMutationRunner;
 
     @Autowired
+    private CreateDocumentMutationRunner createDocumentMutationRunner;
+
+    @Autowired
+    private UploadDocumentMutationRunner uploadDocumentMutationRunner;
+
+    @Autowired
+    private ExplorerEventSubscriptionRunner explorerEventSubscriptionRunner;
+
+    @Autowired
+    private TreeItemPaletteExecutor treeItemPaletteExecutor;
+
+    @Autowired
+    private DeleteTreeItemMutationRunner deleteTreeItemMutationRunner;
+
+    @Autowired
+    private RenameTreeItemMutationRunner renameTreeItemMutationRunner;
+
+    @Autowired
+    private UndoMutationRunner undoMutationRunner;
+
+    @Autowired
+    private RedoMutationRunner redoMutationRunner;
+
+    @Autowired
+    private IEditingContextSearchService editingContextSearchService;
+
+    @Autowired
+    private IDefaultSysMLv2ResourceProvider resourceProvider;
+
+    @Autowired
+    private TextualSavePersistenceService documentPersistenceService;
+
+    @MockitoSpyBean
+    private TextualDocumentPersistenceService documentLifecyclePersistence;
+
+    @Autowired
+    private TextualViewCreationService textualViewCreationService;
+
+    @Autowired
+    private IProjectUploadApplicationService projectUploadService;
+
+    @Autowired
+    private IProjectSemanticDataSearchService projectSemanticDataSearchService;
+
+    @MockitoSpyBean
+    private IRepresentationMetadataPersistenceService metadataPersistenceService;
+
+    @MockitoSpyBean
+    private IRepresentationMetadataDeletionService metadataDeletionService;
+
+    @MockitoSpyBean
+    private IRepresentationMetadataUpdateService metadataUpdateService;
+
+    @MockitoSpyBean
+    private IDanglingRepresentationDeletionService danglingRepresentationDeletionService;
+
+    @Autowired
+    private SysONTreeViewDescriptionProvider explorerDescriptionProvider;
+
+    @Autowired
     private IRepresentationMetadataSearchService representationMetadataSearchService;
 
     @Autowired
@@ -118,6 +235,374 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
     @BeforeEach
     public void setUp() {
         this.givenInitialServerState.initialize();
+    }
+
+    /** Verifies that a new document exposes a single textual view that the Explorer can open without offering duplication. */
+    @Test
+    @DisplayName("A new SysML document shows its textual view in the Explorer before it is opened")
+    public void showsDefaultTextualViewForNewDocument() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        String documentId = this.createSysMLDocument(context, "Garage.sysml");
+
+        var semanticData = this.semanticData(context);
+        String textualViewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId().toString();
+
+        var explorerInput = this.explorerInput(context, documentId);
+        StepVerifier.create(this.explorerEventSubscriptionRunner.run(explorerInput).flux())
+                .consumeNextWith(assertRefreshedTreeThat(tree -> {
+                    assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
+                            .singleElement().satisfies(document -> assertThat(document.getChildren()).extracting(TreeItem::getId).contains(textualViewId));
+                }))
+                .then(() -> this.treeItemPaletteExecutor.execute(context, explorerInput.representationId(), textualViewId)
+                        .hasPaletteEntriesIds(entries -> assertThat(entries).doesNotContain(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_REPRESENTATION)))
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+
+        var opened = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID, documentId, "textual representation"));
+        String openedId = JsonPath.read(opened.data(), "$.data.createRepresentation.representation.id");
+        assertThat(openedId).isEqualTo(textualViewId);
+        assertThat(this.documentViews(semanticData, documentId)).hasSize(1);
+    }
+
+    /** Verifies that uploading SysML text creates a view for the imported document. */
+    @Test
+    @DisplayName("An uploaded SysML document has a textual view before it is opened")
+    public void createsDefaultTextualViewForUploadedDocument() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        String name = "Imported.sysml";
+        var content = new ByteArrayInputStream("package Imported { part def ImportedPart; }".getBytes(StandardCharsets.UTF_8));
+        var upload = this.uploadDocumentMutationRunner.run(new UploadDocumentInput(UUID.randomUUID(), context, new UploadFile(name, content), false));
+        String typename = JsonPath.read(upload.data(), "$.data.uploadDocument.__typename");
+        assertThat(typename).isEqualTo(UploadDocumentSuccessPayload.class.getSimpleName());
+        this.commitFixtures();
+
+        var semanticData = this.semanticDataSearchService.findById(UUID.fromString(context)).orElseThrow();
+        String documentId = semanticData.getDocuments().stream().filter(document -> name.equals(document.getName()))
+                .findFirst().map(Document::getId).orElseThrow().toString();
+        var views = this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(AggregateReference.to(semanticData.getId()), documentId);
+        assertThat(views).extracting(RepresentationMetadata::getDescriptionId).containsExactly(TextualViewDescription.ID);
+    }
+
+    /** Verifies that project archive import persists one view per copied SysML document. */
+    @Test
+    @DisplayName("A project archive initializes the copied documents' textual views")
+    public void initializesTextualViewsFromProjectArchive() throws IOException {
+        this.commitFixtures();
+        UUID garage = UUID.randomUUID();
+        UUID road = UUID.randomUUID();
+        var archive = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(archive)) {
+            zip.putNextEntry(new ZipEntry("Archive/manifest.json"));
+            var manifest = """
+                    {"natures":[],"documentIdsToName":{"%s":"Garage.sysml","%s":"Road.sysml"}}
+                    """.formatted(garage, road);
+            zip.write(manifest.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("Archive/documents/" + garage + ".sysml"));
+            zip.write("package Garage { part def Car; }".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("Archive/documents/" + road + ".sysml"));
+            zip.write("package Road { part def Lane; }".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+
+        var upload = this.projectUploadService.uploadProject(new UploadProjectInput(UUID.randomUUID(), new UploadFile("Archive.zip", new ByteArrayInputStream(archive.toByteArray()))));
+        assertThat(upload).isInstanceOfSatisfying(UploadProjectSuccessPayload.class, success -> {
+            var semanticData = this.projectSemanticDataSearchService.findByProjectId(AggregateReference.to(success.project().id())).orElseThrow().getSemanticData();
+            var views = this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticData(semanticData);
+            assertThat(views).filteredOn(view -> TextualViewDescription.ID.equals(view.getDescriptionId())).extracting(RepresentationMetadata::getLabel)
+                    .containsExactlyInAnyOrder("Garage.sysml", "Road.sysml");
+        });
+    }
+
+    /** Checks deletion rollback, commit before cleanup, and restoration of the same view by undo. */
+    @Test
+    @DisplayName("Deleting a document rolls back on failure and restores its textual view on undo")
+    public void deletesDefaultTextualViewWithDocument() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        String documentId = this.createSysMLDocument(context, "DeleteMe.sysml");
+        var semanticData = this.semanticData(context);
+        UUID viewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId();
+        var explorer = this.explorerInput(context, documentId);
+        UUID failedId = UUID.randomUUID();
+        UUID deletionId = UUID.randomUUID();
+
+        doThrow(new IllegalStateException("Simulated textual view deletion failure")).when(this.metadataDeletionService)
+                .delete(argThat(cause -> failedId.equals(cause.id())), any(), any());
+        doAnswer(invocation -> {
+            assertThat(this.documentViews(semanticData, documentId)).isEmpty();
+            assertThat(this.persistedDocuments(semanticData)).extracting(Document::getId).doesNotContain(UUID.fromString(documentId));
+            return invocation.callRealMethod();
+        }).when(this.danglingRepresentationDeletionService).deleteDanglingRepresentations(argThat(cause -> deletionId.equals(cause.id())), any());
+
+        var documentPresent = assertRefreshedTreeThat(tree -> assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
+                .singleElement().satisfies(document -> assertThat(document.getChildren()).extracting(TreeItem::getId).contains(viewId.toString())));
+        StepVerifier.create(this.explorerEventSubscriptionRunner.run(explorer).flux())
+                .consumeNextWith(documentPresent)
+                .then(() -> this.deleteDocument(explorer, failedId, documentId, ErrorPayload.class))
+                .consumeNextWith(documentPresent)
+                .then(() -> {
+                    assertThat(this.persistedDocuments(semanticData)).extracting(Document::getId).contains(UUID.fromString(documentId));
+                    assertThat(this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId()).isEqualTo(viewId);
+                    this.deleteDocument(explorer, deletionId, documentId, SuccessPayload.class);
+                })
+                .consumeNextWith(assertRefreshedTreeThat(tree -> assertThat(tree.getChildren()).extracting(TreeItem::getId).doesNotContain(documentId)))
+                .then(() -> {
+                    assertThat(this.documentViews(semanticData, documentId)).isEmpty();
+                    this.undoDocumentChange(context, deletionId);
+                })
+                .consumeNextWith(documentPresent)
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+
+        verify(this.editingContextPersistenceService).persist(argThat(cause -> failedId.equals(cause.id())), any());
+        verify(this.editingContextPersistenceService).persist(argThat(cause -> deletionId.equals(cause.id())), any());
+        verify(this.danglingRepresentationDeletionService).deleteDanglingRepresentations(argThat(cause -> deletionId.equals(cause.id())), any());
+        assertThat(this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId()).isEqualTo(viewId);
+    }
+
+    /** Checks that removing the last SysML root is detected even with a generic semantic change cause. */
+    @Test
+    @DisplayName("Removing the last SysML root commits the document and removes its view before cleanup and refresh")
+    public void removesViewWhenDocumentLosesItsSysMLRoot() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        String documentId = this.createSysMLDocument(context, "LastRoot.sysml");
+
+        var semanticData = this.semanticData(context);
+        UUID viewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId();
+        String contentBefore = this.persistedContent(context, documentId);
+        UUID changeId = UUID.randomUUID();
+        doAnswer(invocation -> {
+            assertThat(this.persistedContent(context, documentId)).isNotEqualTo(contentBefore);
+            assertThat(this.representationMetadataSearchService.findMetadataById(semanticData, viewId)).isEmpty();
+            return invocation.callRealMethod();
+        }).when(this.danglingRepresentationDeletionService).deleteDanglingRepresentations(argThat(cause -> changeId.equals(cause.id())), any());
+
+        var explorerInput = this.explorerInput(context, documentId);
+        var changeDescription = new ChangeDescription(ChangeKind.SEMANTIC_CHANGE, context, () -> changeId);
+        var change = new ExecuteEditingContextFunctionInput(changeId, context, (editingContext, input) -> {
+            var resource = (Resource) this.objectSearchService.getObject(editingContext, documentId).orElseThrow();
+            resource.getContents().clear();
+            return new SuccessPayload(input.id());
+        }, changeDescription);
+        StepVerifier.create(this.explorerEventSubscriptionRunner.run(explorerInput).flux())
+                .consumeNextWith(assertRefreshedTreeThat(tree -> assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
+                        .singleElement().satisfies(document -> assertThat(document.getChildren()).extracting(TreeItem::getId).contains(viewId.toString()))))
+                .then(() -> assertThat(this.executeEditingContextFunctionRunner.execute(change).block()).isInstanceOf(SuccessPayload.class))
+                .consumeNextWith(assertRefreshedTreeThat(tree -> assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
+                        .singleElement().satisfies(document -> assertThat(document.getChildren()).extracting(TreeItem::getId).doesNotContain(viewId.toString()))))
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+
+        verify(this.danglingRepresentationDeletionService).deleteDanglingRepresentations(argThat(cause -> changeId.equals(cause.id())), any());
+        verify(this.documentLifecyclePersistence).persistChangedDocuments(argThat(cause -> changeId.equals(cause.id())), any());
+        verify(this.editingContextPersistenceService).persist(argThat(cause -> changeId.equals(cause.id())), any());
+    }
+
+    /** Verifies that undoing and redoing a create mutation removes and recreates the same textual view. */
+    @Test
+    @DisplayName("Undo and redo of a document creation preserve its textual view identity")
+    public void redoesTextualViewWithDocument() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        UUID creationId = UUID.randomUUID();
+        var creation = this.createDocumentMutationRunner.run(new CreateDocumentInput(creationId, context, SysMLv2StereotypeProvider.EMPTY_SYSML_ID, "Redo.sysml"));
+        String documentId = JsonPath.read(creation.data(), "$.data.createDocument.document.id");
+        this.commitFixtures();
+
+        var semanticData = this.semanticData(context);
+        UUID viewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId();
+
+        this.undoDocumentChange(context, creationId);
+        assertThat(this.representationMetadataSearchService.findMetadataById(semanticData, viewId)).isEmpty();
+
+        var redo = this.redoMutationRunner.run(new RedoInput(UUID.randomUUID(), context, creationId));
+        String redoType = JsonPath.read(redo.data(), "$.data.redo.__typename");
+        assertThat(redoType).isEqualTo(SuccessPayload.class.getSimpleName());
+        assertThat(this.documentViews(semanticData, documentId))
+                .extracting(RepresentationMetadata::getRepresentationMetadataId).containsExactly(viewId);
+    }
+
+    /** Injects a metadata failure after document persistence and checks that the transaction rolls both writes back. */
+    @Test
+    @DisplayName("A failed textual metadata write rolls back document creation")
+    public void rollsBackDocumentWhenTextualMetadataFails() {
+        this.commitFixtures();
+        UUID contextId = UUID.fromString(GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID);
+        var context = (IEMFEditingContext) this.editingContextSearchService.findById(contextId.toString()).orElseThrow();
+        UUID documentId = UUID.randomUUID();
+        context.getDomain().getResourceSet().getResources().add(this.resourceProvider.getDefaultSysMLv2Resource(documentId, "Rollback.sysml"));
+
+        UUID mutationId = UUID.randomUUID();
+        doThrow(new IllegalStateException("Simulated metadata failure")).doCallRealMethod()
+                .when(this.metadataPersistenceService).save(argThat(cause -> mutationId.equals(cause.id())), any(), any(), any());
+        assertThatThrownBy(() -> this.documentPersistenceService.persist(() -> mutationId, context))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Simulated metadata failure");
+        assertThat(this.semanticDataSearchService.findById(contextId).orElseThrow().getDocuments())
+                .extracting(Document::getId).doesNotContain(documentId);
+        assertThat(this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(AggregateReference.to(contextId), documentId.toString())).isEmpty();
+
+        this.documentPersistenceService.persist(() -> mutationId, context);
+        assertThat(this.semanticDataSearchService.findById(contextId).orElseThrow().getDocuments()).extracting(Document::getId).contains(documentId);
+        assertThat(this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(AggregateReference.to(contextId), documentId.toString()))
+                .extracting(RepresentationMetadata::getDescriptionId).containsExactly(TextualViewDescription.ID);
+    }
+
+    /** Calls the metadata service concurrently outside the serialized editing-context event processor. */
+    @Test
+    @DisplayName("Concurrent opens reuse one textual view for the same document")
+    public void concurrentOpensReuseOneTextualView() throws Exception {
+        this.commitFixtures();
+        String contextId = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        var context = this.editingContextSearchService.findById(contextId).orElseThrow();
+        var document = (Resource) this.objectSearchService.getObject(context, DOCUMENT_ID).orElseThrow();
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Callable<String> open = () -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    return null;
+                }
+                UUID inputId = UUID.randomUUID();
+                return this.textualViewCreationService.getOrCreate(() -> inputId, context, document).orElseThrow().metadata().id();
+            };
+            var first = executor.submit(open);
+            var second = executor.submit(open);
+            boolean bothReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(second.get(15, TimeUnit.SECONDS));
+        }
+        assertThat(this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(
+                AggregateReference.to(UUID.fromString(contextId)), DOCUMENT_ID)).extracting(RepresentationMetadata::getDescriptionId).containsExactly(TextualViewDescription.ID);
+    }
+
+    /** Checks rename rollback, retry, and undo for both the document and its textual view. */
+    @Test
+    @DisplayName("A document rename and its textual view label are saved and undone together")
+    public void renamesTextualViewWithDocument() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        String originalName = "Garage.sysml";
+        String newName = "Workshop.sysml";
+        String documentId = this.createSysMLDocument(context, originalName);
+        var semanticData = this.semanticData(context);
+        UUID viewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId();
+        var explorer = this.explorerInput(context, documentId);
+        UUID renameId = UUID.randomUUID();
+        UUID failedId = UUID.randomUUID();
+        doReturn(new Failure<Void>("Simulated rejected label update")).when(this.metadataUpdateService)
+                .updateLabel(argThat(cause -> failedId.equals(cause.id())), any(), any(), any());
+
+        var originalDocument = this.assertDocumentAndViewLabel(documentId, viewId, originalName);
+        StepVerifier.create(this.explorerEventSubscriptionRunner.run(explorer).flux())
+                .consumeNextWith(originalDocument)
+                .then(() -> this.renameDocument(explorer, failedId, documentId, newName, ErrorPayload.class))
+                .consumeNextWith(originalDocument)
+                .then(() -> {
+                    assertThat(this.persistedDocuments(semanticData)).filteredOn(document -> UUID.fromString(documentId).equals(document.getId()))
+                            .extracting(Document::getName).containsExactly(originalName);
+                    assertThat(this.onlyTextualView(semanticData, documentId).getLabel()).isEqualTo(originalName);
+                    this.renameDocument(explorer, renameId, documentId, newName, SuccessPayload.class);
+                })
+                .consumeNextWith(this.assertDocumentAndViewLabel(documentId, viewId, newName))
+                .then(() -> {
+                    assertThat(this.onlyTextualView(semanticData, documentId).getLabel()).isEqualTo(newName);
+                    this.undoDocumentChange(context, renameId);
+                })
+                .consumeNextWith(originalDocument)
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+
+        verify(this.editingContextPersistenceService).persist(argThat(cause -> failedId.equals(cause.id())), any());
+        verify(this.editingContextPersistenceService).persist(argThat(cause -> renameId.equals(cause.id())), any());
+        assertThat(this.onlyTextualView(semanticData, documentId).getLabel()).isEqualTo(originalName);
+    }
+
+    /** Covers extensions that rename the resource adapter and emit a generic semantic change. */
+    @Test
+    @DisplayName("An extension's document rename also updates its textual view label")
+    public void renamesTextualViewFromGenericChange() {
+        String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
+        String documentId = this.createSysMLDocument(context, "Original.sysml");
+        String newName = "RenamedByExtension.sysml";
+        UUID id = UUID.randomUUID();
+        var input = new ExecuteEditingContextFunctionInput(id, context, (editingContext, mutation) -> {
+            var resource = (Resource) this.objectSearchService.getObject(editingContext, documentId).orElseThrow();
+            resource.eAdapters().stream().filter(ResourceMetadataAdapter.class::isInstance).map(ResourceMetadataAdapter.class::cast)
+                    .findFirst().orElseThrow().setName(newName);
+            return new SuccessPayload(mutation.id());
+        }, new ChangeDescription(ChangeKind.SEMANTIC_CHANGE, context, () -> id));
+        assertThat(this.executeEditingContextFunctionRunner.execute(input).block()).isInstanceOf(SuccessPayload.class);
+        assertThat(this.onlyTextualView(this.semanticData(context), documentId).getLabel()).isEqualTo(newName);
+    }
+
+    /** Asserts the labels of both the document and its textual representation in a refreshed tree. */
+    private Consumer<Object> assertDocumentAndViewLabel(String documentId, UUID viewId, String name) {
+        return assertRefreshedTreeThat(tree -> assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
+                .singleElement().satisfies(document -> {
+                    assertThat(document.getLabel().toString()).isEqualTo(name);
+                    assertThat(document.getChildren()).filteredOn(view -> viewId.toString().equals(view.getId()))
+                            .singleElement().satisfies(view -> assertThat(view.getLabel().toString()).isEqualTo(name));
+                }));
+    }
+
+    /** Runs a document deletion and checks the mutation result. */
+    private void deleteDocument(ExplorerEventInput explorer, UUID id, String documentId, Class<? extends IPayload> expected) {
+        var result = this.deleteTreeItemMutationRunner.run(new DeleteTreeItemInput(id, explorer.editingContextId(), explorer.representationId(), UUID.fromString(documentId)));
+        assertThat(JsonPath.<String>read(result.data(), "$.data.deleteTreeItem.__typename")).isEqualTo(expected.getSimpleName());
+    }
+
+    /** Runs a document rename and checks the mutation result. */
+    private void renameDocument(ExplorerEventInput explorer, UUID id, String documentId, String name, Class<? extends IPayload> expected) {
+        var result = this.renameTreeItemMutationRunner.run(new RenameTreeItemInput(id, explorer.editingContextId(), explorer.representationId(), UUID.fromString(documentId), name));
+        assertThat(JsonPath.<String>read(result.data(), "$.data.renameTreeItem.__typename")).isEqualTo(expected.getSimpleName());
+    }
+
+    /** Runs an undo and requires that it succeeds. */
+    private void undoDocumentChange(String context, UUID id) {
+        var undo = this.undoMutationRunner.run(new UndoInput(UUID.randomUUID(), context, id));
+        assertThat(JsonPath.<String>read(undo.data(), "$.data.undo.__typename")).isEqualTo(SuccessPayload.class.getSimpleName());
+    }
+
+    /** Reads the committed documents for rollback assertions. */
+    private Set<Document> persistedDocuments(AggregateReference<SemanticData, UUID> semanticData) {
+        return this.semanticDataSearchService.findById(semanticData.getId()).orElseThrow().getDocuments();
+    }
+
+    /** Creates a SysML document and commits the test fixture before the next request. */
+    private String createSysMLDocument(String context, String name) {
+        var creation = this.createDocumentMutationRunner.run(new CreateDocumentInput(UUID.randomUUID(), context, SysMLv2StereotypeProvider.EMPTY_SYSML_ID, name));
+        this.commitFixtures();
+        return JsonPath.read(creation.data(), "$.data.createDocument.document.id");
+    }
+
+    /** Commits the test fixture. */
+    private void commitFixtures() {
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+    }
+
+    /** Creates a subscription input for an Explorer with the given document expanded. */
+    private ExplorerEventInput explorerInput(String context, String documentId) {
+        String id = new RepresentationIdBuilder().buildExplorerRepresentationId(this.explorerDescriptionProvider.getDescriptionId(), List.of(documentId), List.of());
+        return new ExplorerEventInput(UUID.randomUUID(), context, id);
+    }
+
+    /** References the persisted semantic data attached to the editing context. */
+    private AggregateReference<SemanticData, UUID> semanticData(String context) {
+        return AggregateReference.to(UUID.fromString(context));
+    }
+
+    /** Reads the representations attached to the given document. */
+    private List<RepresentationMetadata> documentViews(AggregateReference<SemanticData, UUID> semanticData, String documentId) {
+        return this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(semanticData, documentId);
+    }
+
+    /** Verifies that the document has exactly one representation and returns its textual metadata. */
+    private RepresentationMetadata onlyTextualView(AggregateReference<SemanticData, UUID> semanticData, String documentId) {
+        var views = this.documentViews(semanticData, documentId);
+        assertThat(views).extracting(RepresentationMetadata::getDescriptionId).containsExactly(TextualViewDescription.ID);
+        return views.getFirst();
     }
 
     @Test
@@ -333,8 +818,11 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         return JsonPath.read(result.data(), "$.data.saveTextualDraft.messages[0].body");
     }
 
+    /**
+     * Checks that an ordinary element edit uses stock persistence without scanning document headers.
+     */
     @Test
-    @DisplayName("Removing an element preserves the document view, and reopening it reuses its identifier")
+    @DisplayName("Removing an element skips the document scan and preserves the textual view")
     public void reopenDocumentAfterDeletingPart() {
         var result = this.createRepresentationMutationRunner.run(
                 new CreateRepresentationInput(UUID.randomUUID(), GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID, TextualViewDescription.ID,
@@ -364,6 +852,8 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         var input = new ExecuteEditingContextFunctionInput(inputId, GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID, function, changeDescription);
         var payload = this.executeEditingContextFunctionRunner.execute(input).block();
         assertThat(payload).isInstanceOf(SuccessPayload.class);
+        verify(this.editingContextPersistenceService, timeout(5000)).persist(argThat(cause -> inputId.equals(cause.id())), any());
+        verify(this.documentLifecyclePersistence, never()).persistChangedDocuments(argThat(cause -> inputId.equals(cause.id())), any());
 
         TestTransaction.flagForCommit();
         TestTransaction.end();

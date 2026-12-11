@@ -29,6 +29,7 @@ import org.eclipse.sirius.components.core.api.IEditingContextSearchService;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.sirius.web.application.project.dto.CreateProjectInput;
 import org.eclipse.sirius.web.application.project.dto.CreateProjectSuccessPayload;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.RepresentationMetadata;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.sirius.web.projects.semanticdata.domain.ProjectSemanticData;
 import org.eclipse.sirius.web.projects.semanticdata.domain.services.api.IProjectSemanticDataSearchService;
@@ -43,6 +44,8 @@ import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.Package;
 import org.eclipse.syson.sysml.ViewUsage;
 import org.eclipse.syson.tests.api.GivenSysONServer;
+import org.eclipse.syson.textual.view.description.TextualViewDescription;
+import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -116,6 +119,9 @@ public class TemplatesControllerIntegrationTests extends AbstractIntegrationTest
         assertEquals("Batmobile", rootObject.getDeclaredName());
     }
 
+    /**
+     * Verifies that the SysMLv2 template creates both the General View and the document's textual view.
+     */
     @DisplayName("GIVEN the SysMLv2 project template, WHEN the mutation is performed, THEN the project is created")
     @Test
     @Sql(scripts = { SimpleProjectElementsTestProjectData.SCRIPT_PATH }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD,
@@ -163,7 +169,8 @@ public class TemplatesControllerIntegrationTests extends AbstractIntegrationTest
                 .map(ViewUsage.class::cast);
         assertThat(optionalViewUsage).isNotEmpty();
 
-        assertThat(representationMetadatas).isNotEmpty();
+        assertThat(representationMetadatas).extracting(RepresentationMetadata::getDescriptionId)
+                .containsExactlyInAnyOrder(SysONRepresentationDescriptionIdentifiers.GENERAL_VIEW_DIAGRAM_DESCRIPTION_ID, TextualViewDescription.ID);
     }
 
     @DisplayName("GIVEN the SysMLv2-Library project template, WHEN the mutation is performed, THEN the project is created")

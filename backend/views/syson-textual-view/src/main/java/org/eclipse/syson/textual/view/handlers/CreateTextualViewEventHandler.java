@@ -12,31 +12,22 @@
  *******************************************************************************/
 package org.eclipse.syson.textual.view.handlers;
 
-import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.sirius.components.collaborative.api.ChangeDescription;
 import org.eclipse.sirius.components.collaborative.api.ChangeKind;
 import org.eclipse.sirius.components.collaborative.api.IEditingContextEventHandler;
-import org.eclipse.sirius.components.collaborative.api.IRepresentationMetadataPersistenceService;
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationInput;
 import org.eclipse.sirius.components.collaborative.dto.CreateRepresentationSuccessPayload;
-import org.eclipse.sirius.components.core.RepresentationMetadata;
 import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IEditingContext;
-import org.eclipse.sirius.components.core.api.IIdentityService;
-import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
-import org.eclipse.sirius.components.representations.VariableManager;
-import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.textual.view.description.TextualViewDescription;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 
 import reactor.core.publisher.Sinks.Many;
@@ -52,24 +43,17 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
 
     private final IObjectSearchService objectSearchService;
 
-    private final IRepresentationMetadataPersistenceService metadataPersistenceService;
-
-    private final IRepresentationMetadataSearchService metadataSearchService;
-
-    private final IIdentityService identityService;
-
-    private final ILabelService labelService;
+    private final TextualViewCreationService creationService;
 
     private final boolean enabled;
 
-    public CreateTextualViewEventHandler(IObjectSearchService objectSearchService, IRepresentationMetadataPersistenceService metadataPersistenceService,
-            IRepresentationMetadataSearchService metadataSearchService, IIdentityService identityService, ILabelService labelService,
+    /**
+     * Creates the handler for opening or creating a document's textual view.
+     */
+    public CreateTextualViewEventHandler(IObjectSearchService objectSearchService, TextualViewCreationService creationService,
             @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean enabled) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
-        this.metadataPersistenceService = Objects.requireNonNull(metadataPersistenceService);
-        this.metadataSearchService = Objects.requireNonNull(metadataSearchService);
-        this.identityService = Objects.requireNonNull(identityService);
-        this.labelService = Objects.requireNonNull(labelService);
+        this.creationService = Objects.requireNonNull(creationService);
         this.enabled = enabled;
     }
 
@@ -78,41 +62,33 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
         return input instanceof CreateRepresentationInput creation && TextualViewDescription.ID.equals(creation.representationDescriptionId()) && enabled;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void handle(One<IPayload> payloadSink, Many<ChangeDescription> changeSink, IEditingContext editingContext, IInput input) {
         if (input instanceof CreateRepresentationInput createRepresentationInput) {
-            var variables = new VariableManager();
             Object target = this.objectSearchService.getObject(editingContext, createRepresentationInput.objectId()).orElse(null);
             if (target instanceof Element element) {
                 target = element.eResource();
             }
-            if (target instanceof Resource) {
-                variables.put(VariableManager.SELF, target);
-            }
-            var description = new TextualViewDescription();
-            if (!description.getCanCreatePredicate().test(variables)) {
+            if (!(target instanceof Resource document) || !TextualViewDescription.isEligible(document)) {
                 payloadSink.tryEmitValue(new ErrorPayload(input.id(), "Select a SysML v2 document to create a textual representation."));
                 changeSink.tryEmitNext(new ChangeDescription(ChangeKind.NOTHING, editingContext.getId(), input));
                 return;
             }
-            String documentId = this.identityService.getId(target);
-            var existing = this.metadataSearchService.findAllRepresentationMetadataBySemanticDataAndTargetObjectId(
-                    AggregateReference.to(UUID.fromString(editingContext.getId())), documentId).stream()
-                    .filter(candidate -> description.getId().equals(candidate.getDescriptionId()))
-                    .findFirst();
-            String id = existing.map(candidate -> candidate.getRepresentationMetadataId().toString()).orElseGet(() -> UUID.randomUUID().toString());
-            var metadata = RepresentationMetadata.newRepresentationMetadata(id)
-                    .kind(TextualViewDescription.KIND)
-                    .label(this.labelService.getStyledLabel(target).toString())
-                    .descriptionId(description.getId())
-                    .iconURLs(List.of())
-                    .build();
-            String changeKind = ChangeKind.NOTHING;
-            if (existing.isEmpty()) {
-                changeKind = ChangeKind.REPRESENTATION_CREATION;
-                this.metadataPersistenceService.save(input, editingContext, metadata, documentId);
+            var textualView = this.creationService.getOrCreate(input, editingContext, document);
+            if (textualView.isEmpty()) {
+                payloadSink.tryEmitValue(new ErrorPayload(input.id(), "The SysML v2 document is unavailable."));
+                changeSink.tryEmitNext(new ChangeDescription(ChangeKind.NOTHING, editingContext.getId(), input));
+                return;
             }
-            payloadSink.tryEmitValue(new CreateRepresentationSuccessPayload(input.id(), metadata));
+            var result = textualView.get();
+            String changeKind = ChangeKind.NOTHING;
+            if (result.created()) {
+                changeKind = ChangeKind.REPRESENTATION_CREATION;
+            }
+            payloadSink.tryEmitValue(new CreateRepresentationSuccessPayload(input.id(), result.metadata()));
             changeSink.tryEmitNext(new ChangeDescription(changeKind, editingContext.getId(), input));
         }
     }

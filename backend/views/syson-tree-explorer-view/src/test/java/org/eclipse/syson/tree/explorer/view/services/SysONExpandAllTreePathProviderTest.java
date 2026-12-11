@@ -33,8 +33,10 @@ import org.eclipse.sirius.components.trees.Tree;
 import org.eclipse.sirius.components.trees.renderer.TreeRenderer;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.RepresentationMetadata;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
+import org.eclipse.syson.tree.explorer.services.ExplorerRepresentationMetadata;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerService;
 import org.eclipse.syson.tree.explorer.view.SysONTreeViewDescriptionProvider;
+import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,7 @@ public class SysONExpandAllTreePathProviderTest {
     private final Tree tree = mock(Tree.class);
 
     private final SysONExpandAllTreePathProvider provider = new SysONExpandAllTreePathProvider(this.explorerService, this.descriptionProvider,
-            this.navigationService, this.urlParser, this.metadataSearchService);
+            this.navigationService, this.urlParser, new SysONExplorerRenderVariablesCustomizer(this.metadataSearchService, true));
 
     /**
      * Configures a valid Explorer query with an active filter.
@@ -79,12 +81,33 @@ public class SysONExpandAllTreePathProviderTest {
     }
 
     /**
+     * Verifies that a disabled editor hides saved textual metadata and leaves the other representations indexed.
+     */
+    @Test
+    @DisplayName("The Explorer hides persisted textual views when the textual editor is disabled")
+    public void hidesDisabledTextualViews() {
+        var textual = mock(RepresentationMetadata.class);
+        when(textual.getDescriptionId()).thenReturn(SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID);
+        var diagram = mock(RepresentationMetadata.class);
+        when(diagram.getTargetObjectId()).thenReturn("package");
+        when(this.metadataSearchService.findAllRepresentationMetadataBySemanticData(any())).thenReturn(List.of(textual, diagram));
+
+        var customizer = new SysONExplorerRenderVariablesCustomizer(this.metadataSearchService, false);
+        var metadata = customizer.getRepresentations(this.editingContext);
+
+        assertThat(metadata).containsExactly(diagram);
+        assertThat(ExplorerRepresentationMetadata.forTarget(metadata, "package")).containsExactly(diagram);
+        assertThat(ExplorerRepresentationMetadata.forTarget(metadata, "document")).isEmpty();
+    }
+
+    /**
      * Checks preorder traversal and reuse of the supplied filter and metadata snapshot.
      */
     @Test
     @DisplayName("When a filtered subtree is traversed, preorder and maximum depth are preserved using the supplied metadata")
     public void traversesFilteredSubtree() {
         var representations = List.of(mock(RepresentationMetadata.class));
+        when(representations.getFirst().getTargetObjectId()).thenReturn("document");
         when(this.metadataSearchService.findAllRepresentationMetadataBySemanticData(any())).thenReturn(representations);
         when(this.navigationService.getAncestors(this.editingContext, this.tree, ROOT)).thenReturn(List.of("document", "parent"));
         when(this.explorerService.getTreeItemObject(ROOT, this.editingContext)).thenReturn(ROOT);
