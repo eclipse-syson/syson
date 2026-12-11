@@ -95,6 +95,8 @@ public class InsertTextualSysMLv2EventHandler implements IEditingContextEventHan
                 } else {
                     messages.add(new Message("Unable to convert the input into valid SysMLv2", MessageLevel.ERROR));
                 }
+            } else {
+                messages.add(new Message("The destination element could not be found", MessageLevel.ERROR));
             }
         }
 
