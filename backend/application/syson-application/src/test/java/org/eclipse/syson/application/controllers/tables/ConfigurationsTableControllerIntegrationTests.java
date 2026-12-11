@@ -220,7 +220,7 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                 "^attr1_1", "^partPD2.^attr2_1", "partPD3.^attr3_1", "partPD3.variantPart", "partPD3.variantPart.^commonAttr", "partPD3.variantPart.attrVar1",
                                 "partPD3.^a1.^p1.p1a1", "partPD3.^a1.^p2.p2a1", "partPD3.^a1.^p3.p3a1", "partPD3.^a2.^p11.p12a1");
         assertThat(table.getLines().subList(0, 3)).extracting(line -> ((CTVExpressionCell) line.getCells().getFirst()).value())
-                .containsExactly("", "", "");
+                .containsExactly("2", INHERITED_VALUE, "\"value31\"");
         assertThat(table.getLines().get(3).getCells().getFirst()).isInstanceOf(SelectCell.class);
         assertThat(((CTVExpressionCell) table.getLines().get(5).getCells().getFirst()).value()).isEqualTo("10");
         assertThat(table.getLines().subList(0, 3)).extracting(line -> ((IconLabelCell) line.getCells().get(1)).getValue())
@@ -236,7 +236,7 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
      */
     private void assertInheritedAttributeRow(Table table) {
         assertThat(table.getLines()).filteredOn(Line::getHeaderLabel, "^partPD2.^attr2_1").singleElement().satisfies(line -> {
-            assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEmpty();
+            assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEqualTo(INHERITED_VALUE);
             assertThat(((CTVExpressionCell) line.getCells().getFirst()).hasLocalExpression()).isFalse();
             assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEqualTo(INHERITED_VALUE);
         });
@@ -460,7 +460,7 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
                             "partPD3.^a1.^p1.p1a1", "partPD3.^a1.^p2.p2a1", "partPD3.^a1.^p3.p3a1", "partPD3.^a2.^p11.p12a1");
                     assertThat(table.getLines()).allSatisfy(line -> assertThat(line.getCells()).hasSize(2));
                     assertThat(table.getLines()).filteredOn(Line::getHeaderLabel, "^partPD2.^attr2_1").singleElement().satisfies(line -> {
-                        assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEmpty();
+                        assertThat(((CTVExpressionCell) line.getCells().getFirst()).value()).isEqualTo(INHERITED_VALUE);
                         assertThat(((IconLabelCell) line.getCells().get(1)).getValue()).isEqualTo("\"value21\"");
                     });
                     Line selectedVariation = table.getLines().get(3);
