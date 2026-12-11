@@ -155,6 +155,7 @@ Apply parameter deletion rules to explicit, implicit and mixed redefinition chai
 Clear local names, values and content of an intermediate override while retaining its parameter slot and redefinition links.
 Emit a warning with the local parameter's qualified name when its configuration is cleared to avoid shifting a later redefined parameter.
 - https://github.com/eclipse-syson/syson/issues/2627[#2627] [tables] Restore expanded rows when reopening a Requirements Table View in the same browser, using the table expansion state saved by Sirius Web.
+- https://github.com/eclipse-syson/syson/issues/2799[#2799] [textual-view] Give _Discard draft_ the same filled style as _Save_, with visible hover, keyboard focus, and disabled states.
 
 === Improvements
 

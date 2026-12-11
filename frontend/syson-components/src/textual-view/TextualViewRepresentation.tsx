@@ -437,10 +437,10 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             )}
             {dirty && (
               <Button
+                variant="contained"
                 disabled={saving}
                 size="small"
-                color="inherit"
-                sx={{ ml: 'auto' }}
+                sx={{ ml: 'auto', '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: '-3px' } }}
                 onClick={() => {
                   if (changeDraft(null)) {
                     // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
