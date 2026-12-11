@@ -154,6 +154,7 @@ A segment named by a path from the feature before it, such as `nested::val` in `
 Apply parameter deletion rules to explicit, implicit and mixed redefinition chains.
 Clear local names, values and content of an intermediate override while retaining its parameter slot and redefinition links.
 Emit a warning with the local parameter's qualified name when its configuration is cleared to avoid shifting a later redefined parameter.
+- https://github.com/eclipse-syson/syson/issues/2627[#2627] [tables] Restore expanded rows when reopening a Requirements Table View in the same browser, using the table expansion state saved by Sirius Web.
 
 === Improvements
 

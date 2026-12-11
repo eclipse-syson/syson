@@ -137,6 +137,10 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 
 ** The _Batmobile_ example exported as SysML text keeps its view filter and can be imported again without errors.
 
+* In the _Requirements Table View_:
+
+** Reopening a requirements table in the same browser restores its expanded rows, so previously visible nested requirements appear without selecting `Expand all` again.
+
 == Improvements
 
 * In diagrams:
