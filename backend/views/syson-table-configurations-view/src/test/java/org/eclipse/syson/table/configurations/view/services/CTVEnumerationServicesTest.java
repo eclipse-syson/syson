@@ -208,40 +208,40 @@ public class CTVEnumerationServicesTest {
     /**
      * Configures the enumeration attribute directly on its declaring definition, then changes the selected literal.
      * Both selections keep its row visible by creating and reusing a default FeatureValue without a redefinition.
-     * Removing the default flag then hides the row while preserving the selected literal.
+     * Removing the default flag keeps the row visible and preserves the selected literal.
      */
     @Test
-    @DisplayName("GIVEN a direct enumeration declaration on a definition, WHEN selecting literals then removing Default, THEN its row disappears only after removing Default")
+    @DisplayName("GIVEN a direct enumeration declaration on a definition, WHEN selecting literals then removing Default, THEN its row and selected literal remain available")
     public void keepsDirectDefinitionAttributeConfigurableAfterSelection() {
         // GIVEN Definition.color from the shared fixture without a local value
         Type definition = this.attribute.getOwningType();
 
-        // WHEN selecting literals then removing Default, THEN only the default-valued declaration stays visible
+        // WHEN selecting literals then removing Default, THEN the declaration stays visible in both value modes
         this.assertDirectAttributeRemainsConfigurable(definition);
     }
 
     /**
      * Moves the shared enumeration attribute to a directly owning usage and selects two successive literals.
-     * The same declaration and default FeatureValue remain available until the default flag is removed.
+     * The same declaration and FeatureValue remain available after the default flag is removed.
      */
     @Test
-    @DisplayName("GIVEN a direct enumeration declaration on a usage, WHEN selecting literals then removing Default, THEN its row disappears only after removing Default")
+    @DisplayName("GIVEN a direct enumeration declaration on a usage, WHEN selecting literals then removing Default, THEN its row and selected literal remain available")
     public void keepsDirectUsageAttributeConfigurableAfterSelection() {
         // GIVEN part context { attribute color : Color; } with the shared Color enumeration
         FeatureMembership membership = SysmlFactory.eINSTANCE.createFeatureMembership();
         this.context.getOwnedRelationship().add(membership);
         membership.getOwnedRelatedElement().add(this.attribute);
 
-        // WHEN selecting literals then removing Default, THEN only the default-valued declaration stays visible
+        // WHEN selecting literals then removing Default, THEN the declaration stays visible in both value modes
         this.assertDirectAttributeRemainsConfigurable(this.context);
     }
 
     /**
      * Replaces a literal in an existing fixed FeatureValue through the mutation service.
-     * Its existing flags and relationship identity are preserved, and the fixed declaration remains excluded from rows.
+     * Its existing flags and relationship identity are preserved, and the fixed declaration remains visible.
      */
     @Test
-    @DisplayName("GIVEN an existing fixed enumeration value, WHEN replacing its literal, THEN its flags and exclusion from configurable rows are preserved")
+    @DisplayName("GIVEN an existing fixed enumeration value, WHEN replacing its literal, THEN its flags and configurable row are preserved")
     public void preservesExistingFixedValueFlags() {
         // GIVEN Definition.color = Color::red with an existing non-default, non-initial FeatureValue
         this.addDefaultReference(this.red);
@@ -253,26 +253,36 @@ public class CTVEnumerationServicesTest {
         // WHEN replacing the literal through the service
         Feature configured = this.mutationServices.setEnumerationValue(chain, this.green);
 
-        // THEN the same FeatureValue remains fixed and its declaration is not offered for configuration
+        // THEN the same FeatureValue remains fixed and its declaration remains available for configuration
         assertThat(configured).isSameAs(this.attribute);
         assertThat(new MetamodelQueryElementService().getFeatureValue(configured)).isSameAs(existingValue);
         assertThat(existingValue.isIsDefault()).isFalse();
         assertThat(existingValue.isIsInitial()).isFalse();
         assertThat(this.queryServices.getLocalEnumerationValue(chain)).isSameAs(this.green);
-        assertThat(this.queryServices.getConfigurableFeatureChains(definition)).isEmpty();
+        assertThat(this.queryServices.getConfigurableFeatureChains(definition)).containsExactly(chain);
     }
 
     /**
      * Configures an inherited enumeration attribute, removes Default from its local redefinition and changes its literal.
-     * Its row stays visible locally with the fixed value, but is excluded from a further inheriting context.
+     * Its fixed row stays visible locally but is excluded from a further inheriting context.
      */
     @Test
-    @DisplayName("GIVEN a locally redefined enumeration attribute, WHEN removing Default and selecting another literal, THEN its fixed row stays visible only locally")
+    @DisplayName("GIVEN a locally redefined enumeration attribute with an inherited default, WHEN removing Default and selecting another literal, THEN its fixed row stays visible only locally")
     public void keepsLocalEnumerationOverrideVisibleAfterRemovingDefault() {
-        // GIVEN Definition.color default = Color::red and context : Definition from the shared fixture
+        // GIVEN enum def Color {
+        //     enum red;
+        //     enum green;
+        // }
+        // part def Definition {
+        //     attribute color : Color default = Color::red;
+        // }
+        // part context : Definition;
+        this.attribute.getOwningType().setDeclaredName("Definition");
+        this.context.setDeclaredName("context");
         this.addDefaultReference(this.red);
+        // Selecting green creates a local ':>> color default = Color::green;' redefinition.
         Feature localAttribute = this.mutationServices.setEnumerationValue(this.inheritedChain, this.green);
-        var localChain = new ContextualFeatureChain(this.context, List.of(localAttribute));
+        ContextualFeatureChain localChain = new ContextualFeatureChain(this.context, List.of(localAttribute));
         FeatureValue localValue = new MetamodelQueryElementService().getFeatureValue(localAttribute);
         assertThat(localValue.isIsDefault()).isTrue();
         assertThat(localAttribute.getOwnedRedefinition()).hasSize(1);
@@ -294,11 +304,12 @@ public class CTVEnumerationServicesTest {
         assertThat(this.queryServices.getConfigurableFeatureChains(this.context)).containsExactly(localChain);
         assertThat(this.queryServices.getLocalEnumerationValue(localChain)).isSameAs(this.red);
 
-        // WHEN another occurrence inherits this fixed configuration: part inherited :> context;
+        // WHEN another occurrence inherits this fixed configuration: part inherited : context;
         PartUsage inherited = SysmlFactory.eINSTANCE.createPartUsage();
+        inherited.setDeclaredName("inherited");
         this.addTyping(inherited, this.context);
 
-        // THEN the fixed row is excluded in that inheriting context and the source default is unchanged
+        // THEN the fixed replacement hides the inherited row and the source default is unchanged
         assertThat(this.queryServices.getConfigurableFeatureChains(inherited)).isEmpty();
         assertThat(new MetamodelQueryElementService().getFeatureValue(this.attribute).isIsDefault()).isTrue();
     }
@@ -422,8 +433,8 @@ public class CTVEnumerationServicesTest {
         // WHEN removing Default from the directly declared attribute
         value.setIsDefault(false);
 
-        // THEN its row disappears without losing the fixed value or creating a local redefinition
-        assertThat(this.queryServices.getConfigurableFeatureChains(owner)).isEmpty();
+        // THEN its row remains available without losing the fixed value or creating a local redefinition
+        assertThat(this.queryServices.getConfigurableFeatureChains(owner)).containsExactly(chain);
         assertThat(this.queryServices.getLocalEnumerationValue(chain)).isSameAs(this.green);
         assertThat(this.attribute.getOwnedRedefinition()).isEmpty();
     }

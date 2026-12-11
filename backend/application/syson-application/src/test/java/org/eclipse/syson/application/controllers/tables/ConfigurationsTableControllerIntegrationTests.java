@@ -209,16 +209,17 @@ public class ConfigurationsTableControllerIntegrationTests extends AbstractInteg
     }
 
     /**
-     * Checks the initial columns, declaration order and inherited values of part1's table.
+     * Checks the initial columns, declaration order and inherited values of part1's first page, excluding its inherited fixed formula.
      *
      * @param table
      *            the table rendered before any configuration
      */
     private void assertInitialTable(Table table) {
         assertThat(table.getColumns()).extracting(Column::getHeaderLabel).containsExactly("Value", "Inherited Value");
+        // The inherited fixed formula attr1_2 is excluded; the local fixed value attrVar1 remains visible.
         assertThat(table.getLines()).extracting(Line::getHeaderLabel).containsExactly(
                 "^attr1_1", "^partPD2.^attr2_1", "partPD3.^attr3_1", "partPD3.variantPart", "partPD3.variantPart.^commonAttr", "partPD3.variantPart.attrVar1",
-                                "partPD3.^a1.^p1.p1a1", "partPD3.^a1.^p2.p2a1", "partPD3.^a1.^p3.p3a1", "partPD3.^a2.^p11.p12a1");
+                "partPD3.^a1.^p1.p1a1", "partPD3.^a1.^p2.p2a1", "partPD3.^a1.^p3.p3a1", "partPD3.^a2.^p11.p12a1");
         assertThat(table.getLines().subList(0, 3)).extracting(line -> ((CTVExpressionCell) line.getCells().getFirst()).value())
                 .containsExactly("", "", "");
         assertThat(table.getLines().get(3).getCells().getFirst()).isInstanceOf(SelectCell.class);

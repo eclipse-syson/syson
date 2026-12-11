@@ -1,0 +1,90 @@
+= Configurations Table View
+
+The _Configurations Table View_ lets you configure attributes and variations within a selected SysML `Usage` or `Definition`, called the _context_.
+
+The table includes:
+
+* *Inherited configurable features*: attributes without a value or with a value declared as `default`, and variations offering a choice of variants or enumeration values.
+An inherited attribute with a fixed, non-default value is excluded.
+* *Local attributes and variations*: features whose entire containment path belongs to the context, including features nested in locally owned parts.
+A part declared locally can still have inherited attributes: these attributes follow the inherited configurability rules until they are redefined locally.
+
+For example, the following SysML model describes a pump station:
+
+[source,sysml]
+----
+package PumpStationExample {
+    private import ScalarValues::*;
+
+    enum def ControlMode {
+        enum manual;
+        enum automatic;
+    }
+
+    part def Pump {
+        attribute flowRate : Real;
+        attribute speed : Real default = 1500;
+        attribute pressure : Real default = 3.0;
+        attribute controlMode : ControlMode default = ControlMode::manual;
+        attribute ratedPower : Real = 10.0;
+
+        variation part drive {
+            variant part electric;
+            variant part hydraulic;
+        }
+    }
+
+    part pumpStation {
+        attribute stationNumber : Integer = 1;
+        part pump : Pump {
+            attribute :>> pressure = 4.0;
+            attribute :>> controlMode = ControlMode::automatic;
+            attribute maintenanceInterval : Real = 500;
+        }
+    }
+}
+----
+
+With `pumpStation` as the context, each row shows a dot-separated path from the context to an attribute or variation.
+The `^` prefix marks an inherited segment of the path.
+For example, `pump.^speed` identifies the `speed` attribute inherited from `Pump` by the locally owned `pump` part.
+The position in the table of an attribute is preserved even if it is redefined locally.
+
+[cols="2,1,4",options="header"]
+|===
+|Feature path |Configurable? |Reason
+
+|`pump.^flowRate` |Yes |Inherited attribute without a value.
+|`pump.^speed` |Yes |Inherited attribute with a `default` value of `1500`.
+|`pump.pressure` |Yes |Local redefinition with a value of `4.0`; its inherited default is `3.0`.
+|`pump.controlMode` |Yes |Local enumeration selection of `automatic`; its inherited default is `manual`.
+|`pump.^drive` |Yes |Inherited variation offering the `electric` and `hydraulic` variants.
+|`pump.^ratedPower` |No |Inherited attribute with a fixed value of `10.0`, without `default`.
+|`stationNumber` |Yes |Attribute owned directly by the context, even with a non-default value.
+|`pump.maintenanceInterval` |Yes |Attribute contained entirely within the context through the locally owned `pump`, even with a non-default value.
+|===
+
+The context determines which features are local or inherited.
+For example, a table created on `Pump` includes `ratedPower`, because that attribute is local to `Pump`.
+But it is absent from the table on `pumpStation`, where it is inherited through `pump` and has no default value.
+
+Create the table from the _Explorer_ view.
+
+. Open the context menu of the `Usage` or `Definition` you want to configure and select `New representation`.
+. Enter a name and choose `Configurations Table View` as the representation type.
+. Click `Create` to open the table.
+
+The *Value* column shows the local value, and *Inherited Value* shows the inherited default.
+In the pump station example, `pump.pressure` has a local value of `4.0` and an inherited default of `3.0`.
+The *Inherited Value* column is read-only.
+
+To set a local value with a SysML expression, click the attribute's cell in the *Value* column.
+For example, enter `1500 + 300` for `pump.^speed` and click *Update*.
+When you submit a valid expression, the editor automatically creates the local redefinitions required along the feature path.
+The inherited value of `1500` remains visible in *Inherited Value*.
+
+For enumeration attributes and variations, the *Value* column provides drop-down lists.
+In the example, `pump.controlMode` shows a local selection of `automatic` and the inherited value `manual`.
+The `pump.^drive` selector offers the `electric` and `hydraulic` variants.
+
+image::configurations-table-selectors.png[Pump station configuration table with the control mode drop-down showing manual and automatic]
