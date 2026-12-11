@@ -368,6 +368,7 @@ export const TextualViewEditor = ({
         automaticLayout: true,
         lineNumbers: 'on',
         minimap: { enabled: false },
+        padding: { top: 8 },
         readOnly,
         scrollBeyondLastLine: false,
       }}

@@ -20,7 +20,7 @@ It shows the same elements as the diagrams and the {details} view: a change made
 image::textual-editor-overview.png[Textual editor]
 
 * *Tab* (1): Each model opens in its own tab, named after the model.
-* *Status bar* (2): Tells whether the text holds your edits, the result of their check, and offers `Save` and `Discard draft`.
+* *Editor header* (2): Shows the draft status and validation result. The action row below contains `Save` and `Discard draft`.
 * *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
 
 To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
@@ -73,9 +73,11 @@ While you edit, it also shows the check of your draft:
 * `Validation pending`: You are typing. The check starts one second after you stop.
 * `Validating draft…`: {product} checks the draft.
 * `Draft syntax and references are valid.`: The check found no problem. The `Save` button appears.
-* A red button: The check found problems. Click it to read them.
+* A problem count: The check found problems. Click `View diagnostics` in the action row to read them.
 * `Save queued`: You pressed `Ctrl+S` during a check. The save starts as soon as the check passes.
 * `Saving…`: {product} saves the draft. The text cannot be edited meanwhile.
+
+The action row below the status bar contains controls such as `Save`, `Discard draft`, and `Reveal selection in the textual editor`.
 
 == Changes made while you edit
 
@@ -165,7 +167,7 @@ This happens when {product} is reached over plain HTTP, on another host than `lo
 |The check of the text you see has not ended yet.
 |Wait a moment, or press `Ctrl+S`: the save starts once the check passes.
 
-|A red button with a number of problems
+|A problem count in the status bar
 |The draft has syntax errors, uses names that do not exist, or conflicts with the current model.
 |xref:hands-on/how-tos/textual-editor.adoc#fix-problems[Fix the problems of the draft].
 

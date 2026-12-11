@@ -76,17 +76,17 @@ When you undo all your edits, the status bar shows `Saved` again.
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-When the check finds problems, a red button in the status bar tells how many.
+When the check finds problems, the status bar shows how many.
 To fix them, follow these steps:
 
-. Click the red button to read the problems.
+. Click `View diagnostics` in the action row to read the problems.
 Syntax errors are also underlined in red in the text (1).
 +
 image::hands-on-textual-editor-draft-syntax.png[Syntax error and unknown name]
 +
 . Fix the text.
 Here, the `;` missing at the end of line 7 is added.
-. Click the red button again to read the remaining problems.
+. Click `View diagnostics` again to read the remaining problems.
 Problems other than syntax errors are not underlined in the text.
 Here, no element named `Pilot` exists.
 +
@@ -162,7 +162,7 @@ image::hands-on-textual-editor-undone.png[Save undone from the Explorer]
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-To drop your edits, click `Discard draft`, at the right of the status bar.
+To drop your edits, click `Discard draft` in the action row.
 The textual editor shows the current text of the model again.
 
 [#resolve-conflict]
@@ -175,7 +175,7 @@ Here, the draft renames the part `engine` to `motor`, while someone renamed it `
 
 To resolve a conflict, follow these steps:
 
-. Click the red button in the status bar to read the conflict.
+. Click `View diagnostics` in the action row to read the conflict.
 It names the element both changes apply to.
 +
 image::hands-on-textual-editor-conflict-diagnostics.png[Conflict description]

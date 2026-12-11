@@ -141,6 +141,10 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 
 ** Reopening a requirements table in the same browser restores its expanded rows, so previously visible nested requirements appear without selecting `Expand all` again.
 
+* In the experimental textual editor:
+
+** Draft status, validation results, and messages appear above a dedicated row where you can find _Save_, _Reveal_, _Discard draft_, and validation controls.
+
 == Improvements
 
 * In diagrams:
