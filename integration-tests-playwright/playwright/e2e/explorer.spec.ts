@@ -13,6 +13,7 @@
 
 import { expect, test, type Route } from '@playwright/test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { PlaywrightExplorer } from '../helpers/PlaywrightExplorer';
 import { PlaywrightProject } from '../helpers/PlaywrightProject';
 
@@ -855,6 +856,39 @@ test.describe('explorer', () => {
     await playwrightExplorer.insertTextualSysMLv2('Package1', 'state def InitialState');
 
     await expect(await playwrightExplorer.explorerLocator.locator(`[data-treeitemlabel="InitialState"]`)).toBeVisible();
+  });
+
+  test('WHEN invalid SysML creates no objects THEN its diagnostics are downloadable', async ({ page }) => {
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.select('Package1');
+    await explorer.explorerLocator.getByTestId('Package1-more').click();
+    await page.getByTestId('palette-tool-section').getByTestId('insert-textual-sysmlv2-menu').click({ force: true });
+
+    const dialog = page.getByTestId('insert-textual-sysmlv2-modal');
+    await dialog.getByTestId('insert-textual-sysmlv2-modal-textarea').locator('textarea:visible').fill('$ù./+?');
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/graphql') &&
+          response.request().postDataJSON()?.operationName === 'insertTextualSysMLv2'
+      ),
+      dialog.getByTestId('insert-textual-sysmlv2-submit').click(),
+    ]);
+    const {
+      data: { insertTextualSysMLv2: payload },
+    } = await response.json();
+    expect(payload.__typename).toBe('ErrorPayload');
+    const messages: { body: string }[] = payload.messages;
+    expect(messages.length).toBeGreaterThan(1);
+
+    await expect(dialog.getByRole('status')).toHaveText('No objects were created');
+    await expect(dialog.getByTestId('insert-textual-sysmlv2-submit')).toBeEnabled();
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Download report' }).click(),
+    ]);
+    expect(await readFile(await download.path(), 'utf8')).toBe(messages.map((message) => message.body).join('\n'));
   });
 
   test('GIVEN two parts linked by a subsetting, WHEN deletion is previewed, cancelled and confirmed, THEN the target is deleted only after confirmation', async ({

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Obeo.
+ * Copyright (c) 2025, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -15,9 +15,8 @@ import GetAppIcon from '@mui/icons-material/GetApp';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { Theme } from '@mui/material/styles';
-import { useState } from 'react';
 import { makeStyles } from 'tss-react/mui';
-import { NewObjectAsTextReportProps, NewObjectAsTextReportState } from './NewObjectAsTextDocumentReport.types';
+import { NewObjectAsTextReportProps } from './NewObjectAsTextDocumentReport.types';
 
 const useNewObjectAsTextReportStyles = makeStyles()((theme: Theme) => ({
   report: {
@@ -32,55 +31,43 @@ const useNewObjectAsTextReportStyles = makeStyles()((theme: Theme) => ({
 }));
 
 export const NewObjectAsTextReport = ({ messages, success }: NewObjectAsTextReportProps) => {
-  const [state, setState] = useState<NewObjectAsTextReportState>({
-    downloaded: false,
-  });
-
   const onDownloadReport = () => {
-    if (success) {
-      const report = messages.map((m) => m.body).join('\n');
-
-      const fileName: string = 'upload-document-report.txt';
-      const blob: Blob = new Blob([report], { type: 'text/plain' });
-      const hyperlink: HTMLAnchorElement = document.createElement('a');
-      hyperlink.setAttribute('download', fileName);
-      hyperlink.setAttribute('href', window.URL.createObjectURL(blob));
-      hyperlink.click();
-
-      setState((prevState) => ({ ...prevState, downloaded: true }));
-    }
+    const report = messages.map((message) => message.body).join('\n');
+    const blob = new Blob([report], { type: 'text/plain;charset=utf-8' });
+    const url = window.URL.createObjectURL(blob);
+    const hyperlink = document.createElement('a');
+    hyperlink.download = 'upload-document-report.txt';
+    hyperlink.href = url;
+    hyperlink.click();
+    window.URL.revokeObjectURL(url);
   };
 
   const { classes } = useNewObjectAsTextReportStyles();
 
-  if (!success) {
-    return null;
+  let summary = 'No objects were created';
+  if (success) {
+    summary =
+      messages.length === 0
+        ? 'The new object has been successfully created'
+        : `The new object has been partially created (${messages.length} limitations)`;
   }
 
   return (
     <div className={classes.report}>
-      {messages.length == 0 ? (
-        <Typography variant="body1">The new object has been successfully created</Typography>
-      ) : null}
-
+      <Typography variant="body1" role="status">
+        {summary}
+      </Typography>
       {messages.length > 0 ? (
-        <>
-          <Typography variant="body1">
-            The new object has been partially created ({messages.length} limitations){' '}
-          </Typography>
-          <Button
-            variant="outlined"
-            size="small"
-            disabled={state.downloaded}
-            color="primary"
-            type="button"
-            form="upload-form-id"
-            startIcon={<GetAppIcon />}
-            data-testid="new-object-as-text-download-report"
-            onClick={() => onDownloadReport()}>
-            Download report
-          </Button>
-        </>
+        <Button
+          variant="outlined"
+          size="small"
+          color="primary"
+          type="button"
+          startIcon={<GetAppIcon />}
+          data-testid="new-object-as-text-download-report"
+          onClick={onDownloadReport}>
+          Download report
+        </Button>
       ) : null}
     </div>
   );

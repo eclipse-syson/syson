@@ -17,6 +17,7 @@ export interface UseInsertTextualSysMLv2Value {
   insertTextualSysMLv2: (editingContextId: string, objectId: string, textualContent: string) => void;
   loading: boolean;
   textualSysMLv2Inserted: boolean;
+  hasResult: boolean;
   messages: GQLMessage[];
 }
 
@@ -26,9 +27,5 @@ export interface GQLInsertTextualSysMLv2MutationData {
 
 export interface GQLInsertTextualSysMLv2Payload {
   __typename: string;
-  messages: GQLMessage[];
-}
-
-export interface GQLErrorPayload extends GQLInsertTextualSysMLv2Payload {
   messages: GQLMessage[];
 }

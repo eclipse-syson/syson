@@ -14,12 +14,7 @@
 import { gql, useMutation } from '@apollo/client';
 import { GQLMessage, useMultiToast } from '@eclipse-sirius/sirius-components-core';
 import { useEffect } from 'react';
-import {
-  GQLErrorPayload,
-  GQLInsertTextualSysMLv2MutationData,
-  GQLInsertTextualSysMLv2Payload,
-  UseInsertTextualSysMLv2Value,
-} from './useInsertTextualSysMLv2.types';
+import { GQLInsertTextualSysMLv2MutationData, UseInsertTextualSysMLv2Value } from './useInsertTextualSysMLv2.types';
 
 const insertTextualSysMLv2Mutation = gql`
   mutation insertTextualSysMLv2($input: InsertTextualSysMLv2Input!) {
@@ -41,11 +36,8 @@ const insertTextualSysMLv2Mutation = gql`
   }
 `;
 
-const isErrorPayload = (payload: GQLInsertTextualSysMLv2Payload): payload is GQLErrorPayload =>
-  payload.__typename === 'ErrorPayload';
-
 export const useInsertTextualSysMLv2 = (): UseInsertTextualSysMLv2Value => {
-  const { addErrorMessage, addMessages } = useMultiToast();
+  const { addErrorMessage } = useMultiToast();
 
   const [performInsertTextualSysMLv2, { loading, data, error }] =
     useMutation<GQLInsertTextualSysMLv2MutationData>(insertTextualSysMLv2Mutation);
@@ -54,14 +46,7 @@ export const useInsertTextualSysMLv2 = (): UseInsertTextualSysMLv2Value => {
     if (error) {
       addErrorMessage('An unexpected error has occurred, please refresh the page');
     }
-    if (data) {
-      const { insertTextualSysMLv2 } = data;
-      if (isErrorPayload(insertTextualSysMLv2)) {
-        const { messages } = insertTextualSysMLv2;
-        addMessages(messages);
-      }
-    }
-  }, [data, error]);
+  }, [error]);
 
   const insertTextualSysMLv2 = (editingContextId: string, objectId: string, textualContent: string) => {
     const input = {
@@ -74,12 +59,14 @@ export const useInsertTextualSysMLv2 = (): UseInsertTextualSysMLv2Value => {
     performInsertTextualSysMLv2({ variables: { input } });
   };
 
-  const textualSysMLv2Inserted: boolean = data?.insertTextualSysMLv2.__typename === 'SuccessPayload';
-  const messages: GQLMessage[] = data?.insertTextualSysMLv2.messages || [];
+  const payload = data?.insertTextualSysMLv2;
+  const textualSysMLv2Inserted = payload?.__typename === 'SuccessPayload';
+  const messages: GQLMessage[] = payload?.messages ?? [];
   return {
     insertTextualSysMLv2,
     loading,
     textualSysMLv2Inserted,
+    hasResult: payload !== undefined,
     messages,
   };
 };

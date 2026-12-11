@@ -63,6 +63,10 @@ Callers must account for the selected parameter surviving the operation.
 Deletion accounts for explicit and implicit outgoing redefinition targets; callers must allow surviving explicit relationships to be retargeted through either kind of intermediate.
 After deletion, redirected explicit relationships, including parameter redefinitions, are removed when another stored relationship already supplies the target or when inference recovers all remaining redirected targets for the affected feature.
 Callers must not depend on these redundant relationships retaining their identity or remaining explicitly stored.
+- https://github.com/eclipse-syson/syson/issues/2811[#2811] [import] `useInsertTextualSysMLv2` exposes server-reported failures through `messages` and no longer shows those messages in toasts.
+Use `hasResult` to decide when to show `NewObjectAsTextReport`, including for failed imports. The `textualSysMLv2Inserted` result remains a boolean.
+`NewObjectAsTextReport` displays a failure when `success` is false and expects a primitive `boolean`.
+The internal `InsertTextualSysMLv2ModalState`, `NewObjectAsTextReportState`, and `GQLErrorPayload` types were removed.
 
 === Dependency update
 
@@ -160,6 +164,7 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2797[#2797] [textual-view] Show draft status, validation results, and messages above a dedicated row for editor actions. Keep _Save_ and _Discard draft_ visible and disable them when their actions are unavailable.
 - https://github.com/eclipse-syson/syson/issues/2429[#2429] [import][export] Import textual model and export it again changes model
 - https://github.com/eclipse-syson/syson/issues/2762[#2762] [configurations-table] Keep attributes on fully local paths visible in configuration tables when `Default` is removed from their values, while excluding inherited attributes with fixed effective values.
+- https://github.com/eclipse-syson/syson/issues/2811[#2811] [import] Create object from text fails doesn't report errors in the report
 
 === Improvements
 
