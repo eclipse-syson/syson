@@ -92,4 +92,10 @@ export {
   type SysMLViewFrameNodePartProps,
 } from './nodes/view_frame/SysMLViewFrameNodePart.types';
 export { useUpdateSysMLViewFrameNodeAppearance } from './nodes/view_frame/useUpdateSysMLViewFrameNodeAppearance';
+export {
+  OpenTextualEditorMenuItem,
+  OpenTextualEditorPaletteTool,
+  ShowInTextualEditor,
+} from './textual-view/OpenTextualEditorMenuItem';
 export { cleanupTextualDrafts } from './textual-view/textualDraftStorage';
+export { TEXTUAL_VIEW_REPRESENTATION_KIND, TextualViewRepresentation } from './textual-view/TextualViewRepresentation';
