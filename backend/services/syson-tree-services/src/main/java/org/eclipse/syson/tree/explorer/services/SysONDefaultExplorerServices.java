@@ -13,6 +13,7 @@
 package org.eclipse.syson.tree.explorer.services;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,6 +34,7 @@ import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.sirius.components.trees.TreeItem;
 import org.eclipse.sirius.web.application.editingcontext.EditingContext;
 import org.eclipse.sirius.web.application.library.services.LibraryMetadataAdapter;
+import org.eclipse.sirius.web.application.views.explorer.services.ExplorerServices;
 import org.eclipse.sirius.web.application.views.explorer.services.api.IExplorerServices;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.RepresentationMetadata;
 import org.eclipse.syson.sysml.Element;
@@ -200,7 +202,8 @@ public class SysONDefaultExplorerServices implements ISysONDefaultExplorerServic
         if (self instanceof ISysONExplorerFragment fragment) {
             hasChildren = fragment.hasChildren(editingContext, existingRepresentations, expandedIds, activeFilterIds);
         } else if (self instanceof Resource resource) {
-            hasChildren = !this.filterService.applyFilters(editingContext, resource.getContents(), activeFilterIds).isEmpty();
+            hasChildren = !this.filterService.applyFilters(editingContext, resource.getContents(), activeFilterIds).isEmpty()
+                    || this.hasRepresentation(resource, existingRepresentations);
         } else if (self instanceof Element element) {
             List<Object> contents = this.filterService.applyFilters(editingContext, this.contentService.getContents(self), activeFilterIds);
             hasChildren = !contents.isEmpty() && contents.stream().anyMatch(e -> !(e instanceof EAnnotation))
@@ -214,15 +217,23 @@ public class SysONDefaultExplorerServices implements ISysONDefaultExplorerServic
     /**
      * Checks the render's representation metadata instead of querying the database for each element.
      *
-     * @param self the semantic element
+     * @param self the document or semantic element
      * @param existingRepresentations the representations in the current editing context
-     * @return whether a representation targets the element
+     * @return whether a representation targets the document or element
      */
-    private boolean hasRepresentation(EObject self, List<RepresentationMetadata> existingRepresentations) {
+    private boolean hasRepresentation(Object self, List<RepresentationMetadata> existingRepresentations) {
         String id = this.identityService.getId(self);
-        return existingRepresentations.stream().anyMatch(representation -> Objects.equals(representation.getTargetObjectId(), id));
+        if (existingRepresentations instanceof ExplorerRepresentationMetadata indexed) {
+            return !indexed.getForTarget(id).isEmpty();
+        }
+        return ExplorerRepresentationMetadata.forTarget(existingRepresentations, id).findAny().isPresent();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @implNote The stock Sirius Web service only uses metadata for the expanded object. Custom services receive the full snapshot.
+     */
     @Override
     public List<Object> getChildren(Object self, IEditingContext editingContext, List<RepresentationMetadata> existingRepresentations, List<String> expandedIds, List<String> activeFilterIds) {
         List<Object> result = new ArrayList<>();
@@ -232,7 +243,16 @@ public class SysONDefaultExplorerServices implements ISysONDefaultExplorerServic
                 result.addAll(fragment.getChildren(editingContext, existingRepresentations, expandedIds, activeFilterIds));
             }
         } else {
-            result.addAll(this.explorerServices.getDefaultChildren(self, editingContext, expandedIds, existingRepresentations));
+            if (self instanceof Resource && editingContext != null && expandedIds.contains(id)) {
+                ExplorerRepresentationMetadata.forTarget(existingRepresentations, id)
+                        .sorted(Comparator.comparing(RepresentationMetadata::getLabel))
+                        .forEachOrdered(result::add);
+            }
+            var metadata = existingRepresentations;
+            if (self instanceof EObject && metadata instanceof ExplorerRepresentationMetadata indexed && this.explorerServices.getClass() == ExplorerServices.class) {
+                metadata = indexed.getForTarget(id);
+            }
+            result.addAll(this.explorerServices.getDefaultChildren(self, editingContext, expandedIds, metadata));
         }
 
         result = this.filterService.applyFilters(editingContext, result, activeFilterIds);

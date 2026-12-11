@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024, 2025 Obeo.
+ * Copyright (c) 2024, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -29,7 +29,7 @@ describe('Diagram Creation Tests', () => {
         new Project().visit(projectId);
         explorer.getExplorerView().contains(sysmlv2.getProjectLabel());
         explorer.expand(sysmlv2.getProjectLabel());
-        explorer.getTreeItemByLabel(sysmlv2.getProjectLabel()).should('have.attr', 'data-expanded', 'true');
+        explorer.document(sysmlv2.getProjectLabel()).should('have.attr', 'data-expanded', 'true');
       })
     );
 

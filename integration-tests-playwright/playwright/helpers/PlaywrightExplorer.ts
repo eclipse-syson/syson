@@ -68,8 +68,11 @@ export class PlaywrightExplorer {
     return await this.explorerLocator.locator(`[data-treeitemlabel="${treeItemLabel}"]`);
   }
 
-  async expand(treeItemLabel: string) {
-    const matchingItem = this.explorerLocator.locator(`[data-treeitemlabel="${treeItemLabel}"]`);
+  document(label: string): Locator {
+    return this.explorerLocator.locator(`[data-treeitemkind="siriusWeb://document"][data-treeitemlabel="${label}"]`);
+  }
+
+  async expand(treeItemLabel: string, matchingItem = this.explorerLocator.locator(`[data-treeitemlabel="${treeItemLabel}"]`)) {
     await matchingItem.waitFor();
     const treeItemId = await matchingItem.getAttribute('data-treeitemid');
     expect(treeItemId).toBeTruthy();
@@ -78,6 +81,10 @@ export class PlaywrightExplorer {
       await item.locator('..').getByTestId(`${treeItemLabel}-toggle`).click();
     }
     await expect(item).toHaveAttribute('data-expanded', 'true');
+  }
+
+  async expandDocument(label: string) {
+    await this.expand(label, this.document(label));
   }
 
   async expandAll(treeItemLabel: string) {

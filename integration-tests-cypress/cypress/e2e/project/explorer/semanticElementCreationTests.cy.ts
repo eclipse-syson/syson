@@ -27,7 +27,7 @@ describe('Semantic Element Creation Tests', () => {
         const explorer = new Explorer();
         explorer.getExplorerView().contains(sysmlv2.getProjectLabel());
         explorer.expand(sysmlv2.getProjectLabel());
-        explorer.getTreeItemByLabel(sysmlv2.getProjectLabel()).should('have.attr', 'data-expanded', 'true');
+        explorer.document(sysmlv2.getProjectLabel()).should('have.attr', 'data-expanded', 'true');
       })
     );
 
@@ -47,7 +47,7 @@ describe('Semantic Element Creation Tests', () => {
         { retries: 3 },
         () => {
           const explorer = new Explorer();
-          explorer.select(sysmlv2.getProjectLabel());
+          explorer.document(sysmlv2.getProjectLabel()).click().should('have.attr', 'data-testid', 'selected');
           explorer.createRootObject(sysmlv2.getProjectLabel(), 'SysMLv2EditService-PartUsage');
           // Check that the created part is a child of the root document
           explorer
@@ -70,7 +70,7 @@ describe('Semantic Element Creation Tests', () => {
           explorer.getFilter('Hide Root Namespaces').should('exist').click();
           cy.getByTestId('tree-filter-menu-checkbox-Hide Root Namespaces').should('not.be.checked');
           cy.getByTestId('tree-filter-menu-checkbox-Hide Root Namespaces').should('exist').type('{esc}');
-          explorer.select(sysmlv2.getProjectLabel());
+          explorer.document(sysmlv2.getProjectLabel()).click().should('have.attr', 'data-testid', 'selected');
           explorer.createRootObject(sysmlv2.getProjectLabel(), 'SysMLv2EditService-PartUsage');
           explorer.expand('Namespace');
           // Check that the created part is a child of the root Namespace

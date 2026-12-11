@@ -28,11 +28,8 @@ import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IURLParser;
 import org.eclipse.sirius.components.trees.Tree;
 import org.eclipse.sirius.components.trees.renderer.TreeRenderer;
-import org.eclipse.sirius.web.application.UUIDParser;
-import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerService;
 import org.eclipse.syson.tree.explorer.view.SysONTreeViewDescriptionProvider;
-import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 
 /**
@@ -54,7 +51,7 @@ public class SysONExpandAllTreePathProvider implements IExpandAllTreePathProvide
 
     private final IURLParser urlParser;
 
-    private final IRepresentationMetadataSearchService representationMetadataSearchService;
+    private final SysONExplorerRenderVariablesCustomizer renderVariablesCustomizer;
 
     /**
      * Creates the path provider using the Explorer's existing services.
@@ -63,15 +60,15 @@ public class SysONExpandAllTreePathProvider implements IExpandAllTreePathProvide
      * @param descriptionProvider the SysON Explorer description provider
      * @param navigationService the tree navigation service
      * @param urlParser the tree URI parser
-     * @param representationMetadataSearchService the representation metadata search service
+     * @param renderVariablesCustomizer the provider of indexed, visible representation metadata
      */
     public SysONExpandAllTreePathProvider(ISysONExplorerService explorerService, SysONTreeViewDescriptionProvider descriptionProvider,
-            ITreeNavigationService navigationService, IURLParser urlParser, IRepresentationMetadataSearchService representationMetadataSearchService) {
+            ITreeNavigationService navigationService, IURLParser urlParser, SysONExplorerRenderVariablesCustomizer renderVariablesCustomizer) {
         this.explorerService = Objects.requireNonNull(explorerService);
         this.descriptionProvider = Objects.requireNonNull(descriptionProvider);
         this.navigationService = Objects.requireNonNull(navigationService);
         this.urlParser = Objects.requireNonNull(urlParser);
-        this.representationMetadataSearchService = Objects.requireNonNull(representationMetadataSearchService);
+        this.renderVariablesCustomizer = Objects.requireNonNull(renderVariablesCustomizer);
     }
 
     /**
@@ -100,9 +97,7 @@ public class SysONExpandAllTreePathProvider implements IExpandAllTreePathProvide
                 .flatMap(values -> values.stream().findFirst())
                 .map(this.urlParser::getParameterEntries)
                 .orElse(List.of());
-        var representations = new UUIDParser().parse(editingContext.getId())
-                .map(id -> this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticData(AggregateReference.to(id)))
-                .orElse(List.of());
+        var representations = this.renderVariablesCustomizer.getRepresentations(editingContext);
         int initialDepth = this.navigationService.getAncestors(editingContext, tree, input.treeItemId()).size();
         int maxDepth = initialDepth;
         var pending = new ArrayDeque<PendingItem>();

@@ -14,7 +14,10 @@
 package org.eclipse.syson.tree.explorer.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -133,6 +136,23 @@ public class SysONDefaultExplorerServicesTest {
         assertThat(this.defaultExplorerService.hasChildren(element, editingContext, List.of(), List.of(), List.of())).isFalse();
         assertThat(this.defaultExplorerService.hasChildren(element, editingContext, List.of(unrelated), List.of(), List.of())).isFalse();
         assertThat(this.defaultExplorerService.hasChildren(element, editingContext, List.of(unrelated, attached), List.of(), List.of())).isTrue();
+    }
+
+    /** Checks that an expanded model element reads only metadata that targets it. */
+    @Test
+    @DisplayName("An expanded model element uses its indexed representations")
+    public void expandsElementWithoutScanningUnrelatedRepresentations() {
+        var element = SysmlFactory.eINSTANCE.createPartUsage();
+        String id = this.defaultExplorerService.getTreeItemId(element);
+        var unrelated = mock(RepresentationMetadata.class);
+        when(unrelated.getTargetObjectId()).thenReturn("another-element");
+        var attached = mock(RepresentationMetadata.class);
+        when(attached.getTargetObjectId()).thenReturn(id);
+        var metadata = new ExplorerRepresentationMetadata(List.of(unrelated, attached));
+        clearInvocations(unrelated);
+
+        assertThat(this.defaultExplorerService.getChildren(element, editingContext, metadata, List.of(id), List.of())).containsExactly(attached);
+        verify(unrelated, never()).getTargetObjectId();
     }
 
     /**

@@ -73,7 +73,7 @@ test.describe('configurations table', () => {
     await page.goto(`/projects/${projectId}/edit`);
 
     const explorer = new PlaywrightExplorer(page);
-    await explorer.expand('SysMLv2.sysml');
+    await explorer.expandDocument('SysMLv2.sysml');
     await explorer.explorerLocator.getByTestId('Package1-more').click();
     await page.getByTestId('Palette').getByTestId('delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();

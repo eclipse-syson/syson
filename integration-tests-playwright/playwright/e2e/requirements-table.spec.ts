@@ -21,7 +21,7 @@ test('reopening a requirements table restores its expanded rows', async ({ page,
   try {
     await page.goto(`/projects/${projectId}/edit`);
     const explorer = new PlaywrightExplorer(page);
-    await explorer.expand('SysMLv2.sysml');
+    await explorer.expandDocument('SysMLv2.sysml');
     await explorer.insertTextualSysMLv2(
       'Package1',
       `requirement parentRequirement {
