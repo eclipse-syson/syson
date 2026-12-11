@@ -14,14 +14,12 @@ package org.eclipse.syson.table.configurations.view;
 
 import org.eclipse.sirius.components.view.builder.providers.IRepresentationDescriptionProvider;
 import org.eclipse.syson.common.view.api.IViewDescriptionProvider;
-import org.springframework.stereotype.Service;
 
 /**
- * Registers the configuration form example in the application.
+ * Provides the configuration form view for tests.
  *
  * @author Jerome Gout
  */
-@Service
 public class CTVFormViewDescriptionProvider implements IViewDescriptionProvider {
 
     /**
