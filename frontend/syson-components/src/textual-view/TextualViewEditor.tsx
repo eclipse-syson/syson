@@ -198,6 +198,7 @@ export const TextualViewEditor = ({
   elementRanges,
   documentId,
   draft,
+  draftActionsRef,
   diagnostics,
   onDraftChange,
   onReady,
@@ -285,8 +286,12 @@ export const TextualViewEditor = ({
       editor.setScrollTop(editor.getTopForLineNumber(caret.lineNumber) - top);
       applyingRefresh.current = false;
     }
-    // The Save and Discard draft buttons disappear with the draft: typing goes on in the text, unless the user went elsewhere.
-    if (draftCleared && (!document.activeElement || document.activeElement === document.body)) {
+    // A draft action can still have focus while its button is being disabled.
+    const activeElement = document.activeElement;
+    if (
+      draftCleared &&
+      (!activeElement || activeElement === document.body || draftActionsRef?.current?.contains(activeElement))
+    ) {
       editor.focus();
     }
     if (shown !== text || displayed.current.elementRanges !== elementRanges) {
@@ -295,7 +300,7 @@ export const TextualViewEditor = ({
       tracked.current = trackDeclarations(editor, model, text, elementRanges);
     }
     displayed.current = { text, revision, snapshotId, elementRanges };
-  }, [editor, text, revision, snapshotId, elementRanges, dirty]);
+  }, [editor, text, revision, snapshotId, elementRanges, dirty, draftActionsRef]);
   const { selection, setSelection } = useSelection();
   useEffect(() => {
     if (!editor) {

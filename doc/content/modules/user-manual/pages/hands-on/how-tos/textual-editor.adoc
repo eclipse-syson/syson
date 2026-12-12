@@ -80,7 +80,7 @@ To fix them, follow these steps:
 . Click `View diagnostics` in the action row to read the problems.
 Syntax errors are also underlined in red in the text (1).
 +
-image::hands-on-textual-editor-draft-syntax.png[Syntax error and unknown name]
+image::hands-on-textual-editor-draft-syntax.png[Syntax error in the draft]
 +
 . Fix the text.
 Here, the `;` missing at the end of line 7 is added.
@@ -93,7 +93,7 @@ image::hands-on-textual-editor-draft-diagnostics.png[Unknown name]
 . Fix the text.
 Here, `Pilot` is replaced by `Driver`.
 
-Once the check finds no problem, the status bar shows `Draft syntax and references are valid.` and the `Save` button appears.
+Once the check finds no problem and the draft is ready to save, the status bar shows `Draft syntax and references are valid.` and the `Save` button becomes enabled.
 
 image::hands-on-textual-editor-draft-valid.png[Valid draft]
 
@@ -180,7 +180,7 @@ image::hands-on-textual-editor-conflict-diagnostics.png[Conflict description]
 +
 . Make your draft agree with the model.
 Here, the part is renamed `powerUnit` in the text.
-. The conflict disappears and the `Save` button appears again.
+. The conflict disappears and the `Save` button becomes enabled again.
 +
 image::hands-on-textual-editor-conflict-resolved.png[Draft agreeing with the model]
 +

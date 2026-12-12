@@ -131,7 +131,7 @@ test.describe('explorer', () => {
     await page.keyboard.press('End');
     await page.keyboard.insertText(' ');
     const save = page.getByRole('button', { name: 'Save', exact: true });
-    await expect(save).toBeVisible({ timeout: 15000 });
+    await expect(save).toBeEnabled({ timeout: 15000 });
 
     await page.evaluate(() => {
       Storage.prototype.setItem = new Proxy(Storage.prototype.setItem, {
@@ -181,8 +181,8 @@ test.describe('explorer', () => {
     await expect(status.getByText('Draft validation is unavailable.')).toBeVisible();
 
     await page.keyboard.press('Control+s');
-    await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0, { timeout: 15000 });
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Discard draft' })).toBeDisabled();
     expect(validations).toBe(2);
   });
 
@@ -211,10 +211,10 @@ test.describe('explorer', () => {
     await page.keyboard.press('Control+a');
     await page.keyboard.insertText('package DraftDefinitions {}');
     const save = page.getByRole('button', { name: 'Save', exact: true });
-    await expect(save).toBeVisible({ timeout: 15000 });
+    await expect(save).toBeEnabled({ timeout: 15000 });
 
     await upload('UsesDefinition.sysml', 'package UsesDefinition { part referencingPart : DraftDefinitions::X; }');
-    await expect(save).toBeHidden();
+    await expect(save).toBeDisabled();
     await page.getByRole('button', { name: 'View diagnostics' }).click({ timeout: 15000 });
     await expect(page.getByRole('dialog', { name: 'Draft diagnostics' })).toContainText('DraftDefinitions::X');
     await expect(lines).toHaveText('package DraftDefinitions {}');
@@ -438,12 +438,12 @@ test.describe('explorer', () => {
     await page.keyboard.press('Control+a');
     await page.keyboard.insertText('X');
     const discard = page.getByRole('button', { name: 'Discard draft' });
-    await expect(discard).toBeVisible();
+    await expect(discard).toBeEnabled();
     await page.keyboard.press('Control+z');
     await expect(lines).toContainText('package Package1');
-    await expect(discard).toHaveCount(0);
+    await expect(discard).toBeDisabled();
     await page.keyboard.press('Control+Shift+z');
-    await expect(discard).toBeVisible();
+    await expect(discard).toBeEnabled();
     await expect(lines).toHaveText('X');
 
     const other = await context.newPage();
@@ -475,7 +475,7 @@ test.describe('explorer', () => {
       await expect(otherLines).toContainText('package ChangedInDetails');
       await other.reload();
       await expect(otherLines).toContainText('package ChangedInDetails');
-      await expect(other.getByRole('button', { name: 'Discard draft' })).toHaveCount(0);
+      await expect(other.getByRole('button', { name: 'Discard draft' })).toBeDisabled();
     } finally {
       await other.close();
     }
@@ -496,7 +496,11 @@ test.describe('explorer', () => {
     const save = actions.getByRole('button', { name: 'Save', exact: true });
     const discard = actions.getByRole('button', { name: 'Discard draft' });
     const separator = actions.getByText('or', { exact: true });
-    await expect(separator).toHaveCount(0);
+    await expect(save).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect(discard).toBeVisible();
+    await expect(discard).toBeDisabled();
+    await expect(separator).toBeVisible();
     const firstLineBounds = await lines.locator('.view-line').first().boundingBox();
     assert(originalBounds && firstLineBounds);
     expect(firstLineBounds.y).toBeGreaterThan(originalBounds.y);
@@ -519,15 +523,16 @@ test.describe('explorer', () => {
     const syntaxMarker = editor.locator('.squiggly-error');
     await expect(syntaxMarker.first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Save queued', { exact: true })).toHaveCount(0);
-    await expect(save).toHaveCount(0);
-    await expect(discard).toBeVisible();
-    await expect(separator).toHaveCount(0);
+    await expect(save).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect(discard).toBeEnabled();
+    await expect(separator).toBeVisible();
     await page.keyboard.press('Control+s');
     await expect(status.getByText(/^\d+ problems?$/)).toBeVisible();
     await checkProblem(/syntax|line|missing|expect/i);
     await replaceText('package P { part x : MissingType; }');
     await checkProblem(/MissingType/);
-    await expect(save).toHaveCount(0);
+    await expect(save).toBeDisabled();
     await expect(syntaxMarker).toHaveCount(0);
     await replaceText('package P { part def T; part x : T; }');
     const validationStatus = status.getByText('Draft syntax and references are valid.', { exact: true });
@@ -540,8 +545,8 @@ test.describe('explorer', () => {
     assert(validationBounds && expiryBounds);
     expect(validationBounds.x + validationBounds.width).toBeLessThan(expiryBounds.x);
     await expect(status.getByRole('button')).toHaveCount(0);
-    await expect(save).toBeVisible();
-    await expect(discard).toBeVisible();
+    await expect(save).toBeEnabled();
+    await expect(discard).toBeEnabled();
     await expect(separator).toBeVisible();
     await expect(actions.getByRole('button', { name: 'Reveal selection in the textual editor' })).toBeVisible();
     const discardBounds = await discard.boundingBox();
@@ -585,7 +590,7 @@ test.describe('explorer', () => {
       }
       if (before === 'Package1') {
         await page.keyboard.insertText(after);
-        await expect(save).toBeVisible({ timeout: 15000 });
+        await expect(save).toBeEnabled({ timeout: 15000 });
         await save.click();
       } else {
         let releaseValidation!: () => void;
@@ -610,7 +615,7 @@ test.describe('explorer', () => {
         try {
           await page.keyboard.insertText(after);
           await expect(page.getByText('Validating draft…', { exact: true })).toBeVisible();
-          await expect(save).toHaveCount(0);
+          await expect(save).toBeDisabled();
           await page.keyboard.press('Control+s');
           await expect(page.getByText('Save queued', { exact: true })).toBeVisible();
           await expect(explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`)).toHaveAttribute('data-treeitemlabel', before);
@@ -632,7 +637,9 @@ test.describe('explorer', () => {
         await explorer.expandDocument('SysMLv2.sysml');
       }
       await expect(explorer.explorerLocator.locator(`[data-treeitemid="${id}"]`)).toHaveAttribute('data-treeitemlabel', after);
-      await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0);
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15000 });
+      await expect(save).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Discard draft' })).toBeDisabled();
     }
     await page.reload();
     await expect(lines).toContainText('package SavedTwice');
@@ -659,7 +666,8 @@ test.describe('explorer', () => {
         return Math.min(...numbers);
       });
     const expectSameView = async (line: string | null, firstLine: number) => {
-      await expect(discard).toHaveCount(0, { timeout: 15000 });
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15000 });
+      await expect(discard).toBeDisabled();
       await expect(caretLine).toHaveText(line!);
       // At the end of the text, Monaco can shorten the scroll range by its horizontal scrollbar until it measures the new lines.
       expect(Math.abs((await firstVisibleLine()) - firstLine)).toBeLessThanOrEqual(1);
@@ -686,7 +694,7 @@ test.describe('explorer', () => {
     await page.keyboard.press('Home');
     await page.keyboard.press('Shift+End');
     await page.keyboard.insertText('part   def    Renamed  ;');
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 15000 });
     await page.keyboard.press('Control+s');
     await expectSameView(editedLine, firstLine);
     await expect(editor.locator('.view-line').filter({ hasText: /^part\sdef\sRenamed;$/ })).toHaveCount(1);
@@ -953,9 +961,10 @@ test('Save a new part from a fresh Batmobile project', async ({ page, request })
     await page.keyboard.press('End');
     await page.keyboard.insertText('\n\tpart spareScanner;');
     const save = page.getByRole('button', { name: 'Save', exact: true });
-    await expect(save).toBeVisible({ timeout: 30000 });
+    await expect(save).toBeEnabled({ timeout: 30000 });
     await save.click();
-    await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0, { timeout: 30000 });
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole('button', { name: 'Discard draft' })).toBeDisabled();
     await page.reload();
     await expect(lines).toContainText('part spareScanner;');
     await explorer.expand('Batmobile.sysml');
