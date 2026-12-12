@@ -160,10 +160,13 @@ export const registerSysMLLanguage = (monaco: Monaco): void => {
   monaco.languages.registerCompletionItemProvider(SYSML_LANGUAGE_ID, {
     provideCompletionItems(model, position) {
       const { lineNumber, column } = position;
-      const { startColumn } = model.getWordUntilPosition(position);
+      const beforeCursor = model.getLineContent(lineNumber).slice(0, column - 1);
+      const prefix = beforeCursor.match(/\b(?:part|requirement) \w*$/)?.[0];
+      const startColumn = prefix ? column - prefix.length : model.getWordUntilPosition(position).startColumn;
+      const matches = prefix ? declarations.filter(({ label }) => label.startsWith(prefix)) : declarations;
       const range = new monaco.Range(lineNumber, startColumn, lineNumber, column);
       return {
-        suggestions: declarations.map((declaration) => ({
+        suggestions: matches.map((declaration) => ({
           ...declaration,
           kind: monaco.languages.CompletionItemKind.Snippet,
           insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
