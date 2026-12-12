@@ -145,6 +145,7 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 * In the experimental textual editor:
 
 ** Draft status, validation results, and messages appear above a dedicated row where you can find _Save_, _Reveal_, _Discard draft_, and validation controls.
+   _Save_ and _Discard draft_ stay visible and are disabled whenever their actions are unavailable.
 
 == Improvements
 

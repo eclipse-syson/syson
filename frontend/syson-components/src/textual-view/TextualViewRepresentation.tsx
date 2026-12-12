@@ -348,6 +348,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     );
 
     const [editorReady, setEditorReady] = useState<boolean>(false);
+    const draftActionsRef = useRef<HTMLDivElement>(null);
     const canReveal = editorReady && !!selectedRange;
     const revealLabel = 'Reveal selection in the textual editor';
     const status = dirty ? 'Local draft' : writable && !unreadable && !snapshotUnavailable ? 'Saved' : 'Read-only';
@@ -455,35 +456,34 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             borderBottom: 1,
             borderColor: 'divider',
           }}>
-          {dirty && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              {canSave && !saveQueued && (
-                <>
-                  <Button variant="contained" size="small" aria-keyshortcuts="Control+S Meta+S" onClick={save}>
-                    Save
-                  </Button>
-                  <Box component="span" sx={{ typography: 'body2', color: 'text.secondary' }}>
-                    or
-                  </Box>
-                </>
-              )}
-              <Button
-                variant="contained"
-                disabled={saving}
-                size="small"
-                sx={{ '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: '-3px' } }}
-                onClick={() => {
-                  if (changeDraft(null)) {
-                    // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
-                    void refetch().catch(() => {
-                      /* The query exposes the error to the editor. */
-                    });
-                  }
-                }}>
-                Discard draft
-              </Button>
+          <Box ref={draftActionsRef} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Button
+              variant="contained"
+              disabled={!canSave || saveQueued}
+              size="small"
+              aria-keyshortcuts="Control+S Meta+S"
+              onClick={save}>
+              Save
+            </Button>
+            <Box component="span" sx={{ typography: 'body2', color: 'text.secondary' }}>
+              or
             </Box>
-          )}
+            <Button
+              variant="contained"
+              disabled={!dirty || saving}
+              size="small"
+              sx={{ '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: '-3px' } }}
+              onClick={() => {
+                if (changeDraft(null)) {
+                  // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
+                  void refetch().catch(() => {
+                    /* The query exposes the error to the editor. */
+                  });
+                }
+              }}>
+              Discard draft
+            </Button>
+          </Box>
           {draft && !draft.saveId && validation === 'unavailable' && (
             <Button size="small" onClick={retryValidation}>
               Retry validation
@@ -529,6 +529,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               <TextualViewEditor
                 key={`${content.documentId}:${writable}`}
                 draft={draft}
+                draftActionsRef={draftActionsRef}
                 diagnostics={draft ? (Array.isArray(validation) ? validation : undefined) : content.syntaxErrors}
                 onDraftChange={(value) => {
                   if (!inFlight.current) {
