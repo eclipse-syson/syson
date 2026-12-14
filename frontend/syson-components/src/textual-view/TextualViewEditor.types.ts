@@ -30,7 +30,7 @@ export interface TextualDraft {
 export interface TextualViewEditorProps {
   draft: TextualDraft | null;
   draftActionsRef?: RefObject<HTMLDivElement | null>;
-  diagnostics?: string[];
+  diagnostics?: string[] | 'unavailable';
   snapshotId: string | null;
   onDraftChange: (draft: TextualDraft | null) => void;
   onReady: () => void;

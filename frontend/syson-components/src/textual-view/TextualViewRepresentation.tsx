@@ -530,7 +530,13 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 key={`${content.documentId}:${writable}`}
                 draft={draft}
                 draftActionsRef={draftActionsRef}
-                diagnostics={draft ? (Array.isArray(validation) ? validation : undefined) : content.syntaxErrors}
+                diagnostics={
+                  draft
+                    ? Array.isArray(validation) || validation === 'unavailable'
+                      ? validation
+                      : undefined
+                    : content.syntaxErrors
+                }
                 onDraftChange={(value) => {
                   if (!inFlight.current) {
                     setSaveError(null);
