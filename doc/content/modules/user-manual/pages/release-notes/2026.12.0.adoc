@@ -171,6 +171,12 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 ** A new serializer produces xref:user-manual:features/import-export-textual.adoc[textual SysML downloads].
 SysON also uses it for expressions, diagram labels, text in direct-edit fields, and feedback messages.
 
+* In impact analysis:
+
+** `Delete with impact analysis` now identifies the element contained in a removed membership, for example `ownedRelationship: OwningMembership (vehicle)`.
+Elements without a declared name or short name use an identifier such as `<PartUsage#2>`, and deleted literal values are shown directly, such as `42`.
+This makes it easier to recognize which elements and values will be removed before confirming deletion.
+
 == Technical details
 
 * See the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog] for technical details and breaking changes in this {product} release.

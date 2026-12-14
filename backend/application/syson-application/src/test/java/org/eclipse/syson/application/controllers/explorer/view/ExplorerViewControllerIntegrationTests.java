@@ -260,7 +260,7 @@ public class ExplorerViewControllerIntegrationTests extends AbstractIntegrationT
             // The report describes the removal of the OwningMembership containing a0.
             assertThat(impactTree.nodes()).as("Removal of a0 from RootPackage").anySatisfy(node -> {
                 assertThat(node.parentId()).isEqualTo(GeneralViewItemAndAttributeProjectData.SemanticIds.ROOTPACKAGE_ID);
-                assertThat(node.label().toString()).startsWith("ownedRelationship:");
+                assertThat(node.label().toString()).isEqualTo("ownedRelationship: OwningMembership (a0)");
                 assertThat(node.iconURLs()).anyMatch(icon -> icon.endsWith("/OwningMembership.svg"));
                 assertThat(node.endIconsURLs().stream().flatMap(List::stream)).anyMatch(icon -> icon.endsWith("FeatureDeletion.svg"));
             });

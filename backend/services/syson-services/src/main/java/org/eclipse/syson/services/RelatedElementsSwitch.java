@@ -12,7 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.services;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -64,7 +64,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseAnnotation(Annotation object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getRelationship_OwnedRelatedElement())) {
             relatedElements.add(object);
         }
@@ -73,7 +73,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseDependency(Dependency object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getDependency_Client())) {
             relatedElements.add(object);
             if (object.eContainer() instanceof Membership membership) {
@@ -90,7 +90,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseMembershipExpose(MembershipExpose object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getMembershipImport_ImportedMembership())) {
             relatedElements.add(object);
         }
@@ -99,7 +99,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseFeatureTyping(FeatureTyping object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getFeatureTyping_Type())) {
             relatedElements.add(object);
         }
@@ -108,7 +108,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseRedefinition(Redefinition object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getRedefinition_RedefinedFeature())) {
             relatedElements.add(object);
         }
@@ -117,7 +117,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseReferenceSubsetting(ReferenceSubsetting object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (object.getReferencedFeature() instanceof ActionUsage && object.eContainer() instanceof Feature feat) {
             if (feat.eContainer() instanceof EndFeatureMembership efm && efm.eContainer() instanceof Succession succ) {
                 if (succ.eContainer() instanceof FeatureMembership fm && fm.eContainer() instanceof TransitionUsage tu) {
@@ -133,7 +133,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseSubclassification(Subclassification object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getSubclassification_Superclassifier())) {
             relatedElements.add(object);
         }
@@ -142,7 +142,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseSubsetting(Subsetting object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getSubsetting_SubsettedFeature())) {
             relatedElements.add(object);
         }
@@ -151,7 +151,7 @@ public class RelatedElementsSwitch extends SysmlSwitch<Set<EObject>> {
 
     @Override
     public Set<EObject> caseSuccession(Succession object) {
-        Set<EObject> relatedElements = new HashSet<>();
+        Set<EObject> relatedElements = new LinkedHashSet<>();
         if (this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getRelationship_Target())
                 || this.eStructuralFeature.equals(SysmlPackage.eINSTANCE.getRelationship_Source())) {
             // Handle the case where the succession source or target has already been deleted
