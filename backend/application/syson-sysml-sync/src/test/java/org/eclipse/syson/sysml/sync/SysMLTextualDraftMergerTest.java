@@ -302,6 +302,21 @@ public class SysMLTextualDraftMergerTest {
                 .anySatisfy(message -> assertThat(message).contains("Motor"));
     }
 
+    @Test
+    public void protectsAReferenceAddedInAnotherDocumentAfterTheSnapshot() {
+        assertThat(this.prepare(this.snapshot, "dependency").mergeNonConflictingChanges().isComplete()).isTrue();
+        Dependency dependency = (Dependency) this.architecture("Architecture::powers");
+
+        var preparation = this.merger.prepare(this.snapshot, this.current, USED_DOCUMENT, this.text("without-battery"));
+        SysMLMergeSession session = preparation.session().orElseThrow();
+
+        SysMLConflict conflict = session.mergeNonConflictingChanges().pendingConflicts().getFirst();
+        assertThat(conflict.description()).contains(BATTERY_DEFINITION);
+        assertThat(conflict.resolutions()).containsExactly(ConflictResolution.KEEP_CURRENT);
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(conflict.id(), ConflictResolution.KEEP_CURRENT))).isComplete()).isTrue();
+        assertThat(dependency.getClient()).containsExactly(SysMLTextualDocuments.find(this.live.get(0), BATTERY_DEFINITION).orElseThrow());
+    }
+
     @DisplayName("GIVEN Bob deleted an element of another document that Alice's new text refers to, WHEN she saves, THEN it is a conflict only keeping the current model settles")
     @Test
     public void reportsReferencesToElementsDeletedMeanwhile() {
