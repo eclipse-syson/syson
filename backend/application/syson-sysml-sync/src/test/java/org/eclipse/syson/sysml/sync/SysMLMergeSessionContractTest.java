@@ -61,11 +61,11 @@ public class SysMLMergeSessionContractTest {
         this.assertModel(current, folder + "merged");
     }
 
-    @DisplayName("A single draft declaration cannot identify which of two deleted definitions was renamed")
+    @DisplayName("Two original definitions compete for the same draft name")
     @Test
-    public void blocksCompetingRenamesAfterConcurrentDeletion() {
+    public void blocksTwoRenameCandidatesForOneDraftDeclaration() {
         String folder = "threeway/competing-renames/";
-        Resource current = this.loadFixture(folder + "current");
+        Resource current = this.loadFixture(folder + "origin");
 
         SysMLMergePreparation preparation = new SysMLThreeWayMerger().prepareTextualDraft(List.of(this.loadFixture(folder + "origin")), List.of(current),
                 List.of(this.loadFixture(folder + "draft")));
