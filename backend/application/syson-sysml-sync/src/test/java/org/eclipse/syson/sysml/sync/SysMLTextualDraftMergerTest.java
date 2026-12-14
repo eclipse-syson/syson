@@ -30,8 +30,10 @@ import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.syson.sysml.Dependency;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.Feature;
 import org.eclipse.syson.sysml.FeatureTyping;
 import org.eclipse.syson.sysml.Relationship;
+import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.services.SysMLParsingResult;
 import org.eclipse.syson.sysml.services.SysMLParsingService;
 import org.junit.jupiter.api.AfterEach;
@@ -280,6 +282,40 @@ public class SysMLTextualDraftMergerTest {
         assertThat(dependency.getSupplier()).containsExactly(SysMLTextualDocuments.find(definitions, "Definitions::Motor").orElseThrow(),
                 SysMLTextualDocuments.find(definitions, "Definitions::Wheel").orElseThrow());
         assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
+    }
+
+    @Test
+    public void restrictsAConcurrentRetypingWhenTheDraftTypeWasDeleted() {
+        var definitions = new SysMLModelEdits(this.live.get(0));
+        definitions.delete(BATTERY_DEFINITION);
+        Type seat = (Type) definitions.element("Definitions::Seat");
+        Feature engine = (Feature) this.architecture(ENGINE);
+        engine.getOwnedTyping().getFirst().setType(seat);
+
+        SysMLMergeSession session = this.prepare(this.snapshot, "retyped");
+
+        this.keepOnlyCurrent(session, BATTERY_DEFINITION);
+        assertThat(this.typeOf(ENGINE)).isSameAs(seat);
+    }
+
+    @Test
+    public void restrictsDeletionOfARenamedDefinitionUsedByAnotherDocument() {
+        new SysMLModelEdits(this.live.get(0)).rename("Definitions::Wheel", "Rim");
+
+        var preparation = this.merger.prepare(this.snapshot, this.current, USED_DOCUMENT, this.text("without-wheel"));
+
+        this.keepOnlyCurrent(preparation.session().orElseThrow(), "Definitions::Rim");
+        assertThat(this.typeOf(WHEELS)).isSameAs(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Rim").orElseThrow());
+    }
+
+    private void keepOnlyCurrent(SysMLMergeSession session, String target) {
+        List<SysMLConflict> conflicts = session.mergeNonConflictingChanges().pendingConflicts();
+        assertThat(conflicts).hasSize(1);
+        SysMLConflict conflict = conflicts.getFirst();
+        assertThat(conflict.currentChanges()).isNotEmpty();
+        assertThat(conflict.description()).contains(target);
+        assertThat(conflict.resolutions()).containsExactly(ConflictResolution.KEEP_CURRENT);
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(conflict.id(), ConflictResolution.KEEP_CURRENT))).isComplete()).isTrue();
     }
 
     @Test
@@ -535,7 +571,7 @@ public class SysMLTextualDraftMergerTest {
      */
     private void typedPart(String owner, String name, String type) {
         new SysMLModelEdits(this.live.get(1)).addPart(this.architecture(owner), name,
-                (org.eclipse.syson.sysml.Type) SysMLTextualDocuments.find(this.live.get(0), type).orElseThrow());
+                (Type) SysMLTextualDocuments.find(this.live.get(0), type).orElseThrow());
     }
 
     private Element typeOf(String part) {
