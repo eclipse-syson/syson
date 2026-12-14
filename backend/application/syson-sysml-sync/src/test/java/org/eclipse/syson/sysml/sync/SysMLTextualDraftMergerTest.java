@@ -271,10 +271,11 @@ public class SysMLTextualDraftMergerTest {
 
     @Test
     public void redirectsDependencyEndsToCurrentDefinitionsAfterRename() {
+        String shown = this.documents.serialize(this.live.get(1));
         Resource definitions = this.live.get(0);
         new SysMLModelEdits(definitions).rename(ENGINE_DEFINITION, "Motor");
 
-        SysMLMergeSession session = this.prepare(this.snapshot, "dependency");
+        SysMLMergeSession session = this.prepareSave(DOCUMENT, shown, "dependency");
 
         assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
         Dependency dependency = (Dependency) this.architecture("Architecture::powers");
@@ -286,13 +287,14 @@ public class SysMLTextualDraftMergerTest {
 
     @Test
     public void restrictsAConcurrentRetypingWhenTheDraftTypeWasDeleted() {
+        String shown = this.documents.serialize(this.live.get(1));
         var definitions = new SysMLModelEdits(this.live.get(0));
         definitions.delete(BATTERY_DEFINITION);
         Type seat = (Type) definitions.element("Definitions::Seat");
         Feature engine = (Feature) this.architecture(ENGINE);
         engine.getOwnedTyping().getFirst().setType(seat);
 
-        SysMLMergeSession session = this.prepare(this.snapshot, "retyped");
+        SysMLMergeSession session = this.prepareSave(DOCUMENT, shown, "retyped");
 
         this.keepOnlyCurrent(session, BATTERY_DEFINITION);
         assertThat(this.typeOf(ENGINE)).isSameAs(seat);
@@ -300,11 +302,12 @@ public class SysMLTextualDraftMergerTest {
 
     @Test
     public void restrictsDeletionOfARenamedDefinitionUsedByAnotherDocument() {
+        String shown = this.documents.serialize(this.live.get(0));
         new SysMLModelEdits(this.live.get(0)).rename("Definitions::Wheel", "Rim");
 
-        var preparation = this.merger.prepare(this.snapshot, this.current, USED_DOCUMENT, this.text("without-wheel"));
+        SysMLMergeSession session = this.prepareSave(USED_DOCUMENT, shown, "without-wheel");
 
-        this.keepOnlyCurrent(preparation.session().orElseThrow(), "Definitions::Rim");
+        this.keepOnlyCurrent(session, "Definitions::Rim");
         assertThat(this.typeOf(WHEELS)).isSameAs(SysMLTextualDocuments.find(this.live.get(0), "Definitions::Rim").orElseThrow());
     }
 
@@ -336,11 +339,12 @@ public class SysMLTextualDraftMergerTest {
 
     @Test
     public void redirectsAReferenceByFragmentWhenTheTargetHasNoIdentifier() {
+        String shown = this.documents.serialize(this.live.get(1));
         Element battery = SysMLTextualDocuments.find(this.live.get(0), BATTERY_DEFINITION).orElseThrow();
         battery.setElementId(null);
         SysMLTextualDocuments.find(this.snapshot.getResource(USED_DOCUMENT, false), BATTERY_DEFINITION).orElseThrow().setElementId(null);
 
-        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+        SysMLMergeSession session = this.prepareSave(DOCUMENT, shown, ALICE);
 
         assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
         assertThat(this.typeOf("Architecture::car::battery")).isSameAs(battery);
@@ -348,13 +352,14 @@ public class SysMLTextualDraftMergerTest {
 
     @Test
     public void refusesToRetargetAReferenceToADifferentKindWithTheSameIdentifier() {
+        String shown = this.documents.serialize(this.live.get(1));
         var edits = new SysMLModelEdits(this.live.get(0));
         String identifier = edits.element(BATTERY_DEFINITION).getElementId();
         edits.delete(BATTERY_DEFINITION);
         edits.addPart("Definitions", "battery", null);
         edits.element("Definitions::battery").setElementId(identifier);
 
-        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+        SysMLMergeSession session = this.prepareSave(DOCUMENT, shown, ALICE);
 
         assertThat(session.mergeNonConflictingChanges().pendingConflicts()).singleElement().satisfies(conflict -> {
             assertThat(conflict.description()).contains(BATTERY_DEFINITION);
@@ -384,11 +389,11 @@ public class SysMLTextualDraftMergerTest {
 
     @Test
     public void protectsAReferenceAddedInAnotherDocumentAfterTheSnapshot() {
-        assertThat(this.prepare(this.snapshot, "dependency").mergeNonConflictingChanges().isComplete()).isTrue();
+        String shown = this.documents.serialize(this.live.get(0));
+        assertThat(this.prepareSave(DOCUMENT, this.documents.serialize(this.live.get(1)), "dependency").mergeNonConflictingChanges().isComplete()).isTrue();
         Dependency dependency = (Dependency) this.architecture("Architecture::powers");
 
-        var preparation = this.merger.prepare(this.snapshot, this.current, USED_DOCUMENT, this.text("without-battery"));
-        SysMLMergeSession session = preparation.session().orElseThrow();
+        SysMLMergeSession session = this.prepareSave(USED_DOCUMENT, shown, "without-battery");
 
         SysMLConflict conflict = session.mergeNonConflictingChanges().pendingConflicts().getFirst();
         assertThat(conflict.description()).contains(BATTERY_DEFINITION);
@@ -558,6 +563,12 @@ public class SysMLTextualDraftMergerTest {
         assertThat(session.pendingConflicts()).isNotEmpty().allSatisfy(conflict -> assertThat(conflict.description()).contains("car::engine"));
         session.mergeNonConflictingChanges();
         assertThat(this.documents.serialize(this.live.get(1))).contains("part motor : Engine;").doesNotContain("[2]");
+    }
+
+    private SysMLMergeSession prepareSave(URI document, String shown, String draft) {
+        SysMLMergePreparation preparation = this.merger.prepare(this.snapshot, this.current, document, shown, this.text(draft));
+        assertThat(preparation.blockingDiagnostics()).isEmpty();
+        return preparation.session().orElseThrow();
     }
 
     private SysMLMergeSession prepare(ResourceSet origin, String text) {
