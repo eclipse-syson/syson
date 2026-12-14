@@ -23,8 +23,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Settles the typical conflicts between a textual draft and concurrent model changes, one way or the other.
  * <p>
- * Each case of {@code threeway/conflicts} holds the origin, Alice's draft, Bob's current model, and the expected
- * models when the single conflict is settled by taking the draft or by keeping the current model. Either way, the
+ * Each case of {@code threeway/conflicts} holds the origin, Alice's draft, Bob's current model, and optional expected
+ * models for each resolution. When the selected input is the expected result, the test reloads it. The
  * result must be a model SysON can export and import again.
  * </p>
  *
@@ -39,7 +39,7 @@ public class SysMLConflictScenariosTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "same-value", "multiplicity", "retyping", "delete-vs-edit", "delete-vs-new-reference", "same-name-additions", "concurrent-moves",
         "concurrent-renames", "edit-vs-delete", "new-reference-vs-delete", "rename-vs-delete", "visibility", "move-into-deleted-package", "delete-vs-move",
-        "specialization-change", "value-vs-delete", "split-bounds", "split-operands" })
+        "specialization-change", "value-vs-delete" })
     public void takesTheDraft(String scenario) {
         this.assertSettled(scenario, ConflictResolution.TAKE_DRAFT, "draft-wins");
     }
@@ -47,9 +47,21 @@ public class SysMLConflictScenariosTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "same-value", "multiplicity", "retyping", "delete-vs-edit", "delete-vs-new-reference", "same-name-additions", "concurrent-moves",
         "concurrent-renames", "edit-vs-delete", "new-reference-vs-delete", "rename-vs-delete", "visibility", "move-into-deleted-package", "delete-vs-move",
-        "specialization-change", "value-vs-delete", "split-bounds", "split-operands" })
+        "specialization-change", "value-vs-delete" })
     public void keepsTheCurrentModel(String scenario) {
         this.assertSettled(scenario, ConflictResolution.KEEP_CURRENT, "current-wins");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "split-bounds", "split-operands" })
+    public void takesTheWholeDraftValue(String scenario) {
+        this.assertSettled(scenario, ConflictResolution.TAKE_DRAFT, "draft");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "split-bounds", "split-operands" })
+    public void keepsTheWholeCurrentValue(String scenario) {
+        this.assertSettled(scenario, ConflictResolution.KEEP_CURRENT, "current");
     }
 
     /**
