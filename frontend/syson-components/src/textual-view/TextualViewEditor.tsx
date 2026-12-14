@@ -17,6 +17,7 @@ import { useSelection } from '@eclipse-sirius/sirius-components-core';
 import Editor, { loader } from '@monaco-editor/react';
 import 'monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css';
 import 'monaco-editor/esm/vs/editor/contrib/find/browser/findController.js';
+import 'monaco-editor/esm/vs/editor/contrib/gotoError/browser/gotoError.js';
 import 'monaco-editor/esm/vs/editor/contrib/wordOperations/browser/wordOperations.js';
 import { DefaultLinesDiffComputer } from 'monaco-editor/esm/vs/editor/common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.js';
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
@@ -191,6 +192,15 @@ const declarationAt = (
   });
 };
 
+interface MarkerNavigationController extends monaco.editor.IEditorContribution {
+  readonly _model?: {
+    readonly selected: { marker: monaco.editor.IMarker } | undefined;
+    find(resource: monaco.Uri, position: monaco.IPosition): { index: number; total: number } | undefined;
+  };
+  readonly _widget?: { readonly position: monaco.IPosition | undefined };
+  close(focusEditor: boolean): void;
+}
+
 export const TextualViewEditor = ({
   text,
   reveal,
@@ -209,29 +219,112 @@ export const TextualViewEditor = ({
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   useEffect(() => {
     const model = editor?.getModel();
-    if (!model) {
+    if (!editor || !model) {
       return;
     }
+    const widget = diagnostics && editor.getDomNode()?.querySelector('.marker-widget');
+    const peek = widget && widget.closest('.peekview-widget');
+    const navigation = widget && editor.getContribution<MarkerNavigationController>('editor.contrib.markerController');
+    const markerList = navigation?._model;
+    const position = navigation?._widget?.position;
+    // Read the displayed diagnostic before Monaco can replace it during a marker refresh.
+    const locationPrefix = /^line (\d+):(\d+): /;
+    const messageLines = widget?.querySelectorAll('.message > div');
+    const openDiagnostic =
+      messageLines &&
+      Array.from(messageLines, (line) => line.textContent)
+        .join('\n')
+        .replace(locationPrefix, '');
     const markers: monaco.editor.IMarkerData[] = [];
-    for (const message of diagnostics ?? []) {
-      const match = /^line (\d+):(\d+): /.exec(message);
+    let matches = 0;
+    let sameDiagnostic = false;
+    for (const message of Array.isArray(diagnostics) ? diagnostics : []) {
+      const match = locationPrefix.exec(message);
       if (match) {
         const line = Number(match[1]);
         // ANTLR counts code points, whereas Monaco columns count UTF-16 code units.
         const prefix = Array.from(model.getLineContent(line)).slice(0, Number(match[2])).join('');
         const column = prefix.length + 1;
-        markers.push({
+        const marker = {
           message,
           severity: monaco.MarkerSeverity.Error,
           startLineNumber: line,
           startColumn: column,
           endLineNumber: line,
           endColumn: model.getWordAtPosition({ lineNumber: line, column })?.endColumn ?? column + 1,
-        });
+        };
+        markers.push(marker);
+        if (position && monaco.Range.containsPosition(marker, position)) {
+          matches++;
+          sameDiagnostic = message.slice(match[0].length).replace(/\r\n?/g, '\n') === openDiagnostic;
+        }
       }
     }
+
+    const keepMessage = matches === 1 && sameDiagnostic;
+    if (widget && !keepMessage) {
+      navigation?.close(peek?.matches(':focus-within') ?? false);
+    }
+
+    // Reuse Monaco's lookup when it refreshes the message, so the ordinal follows the same marker.
+    const find = markerList?.find;
+    const title = peek?.querySelector('.peekview-title .dirname');
+    if (keepMessage && markerList && find && title) {
+      markerList.find = (resource, markerPosition) => {
+        const problem = find.call(markerList, resource, markerPosition);
+        if (problem) {
+          const { index, total } = problem;
+          title.textContent = `${index} of ${total} ${total === 1 ? 'problem' : 'problems'}`;
+        }
+        return problem;
+      };
+    }
     monaco.editor.setModelMarkers(model, 'sysml-draft', markers);
+    return () => {
+      if (markerList && find) {
+        markerList.find = find;
+      }
+    };
   }, [editor, diagnostics]);
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    const navigateToProblem = async (direction: 'next' | 'prev') => {
+      const model = editor.getModel();
+      await editor.getAction(`editor.action.marker.${direction}`)?.run();
+      if (!model || editor.getModel() !== model) {
+        return;
+      }
+
+      // Monaco leaves the caret in place if it is already inside the selected marker.
+      const navigation = editor.getContribution<MarkerNavigationController>('editor.contrib.markerController');
+      const marker = navigation?._model?.selected?.marker;
+      if (marker) {
+        editor.setPosition({ lineNumber: marker.startLineNumber, column: marker.startColumn });
+      }
+    };
+
+    // Keep the standard problem shortcuts within this document. GNOME can intercept Alt+F8.
+    const next = editor.addAction({
+      id: 'syson.draftProblem.next',
+      label: 'Go to Next Draft Problem',
+      keybindings: [monaco.KeyCode.F8],
+      keybindingContext: 'editorFocus',
+      run: () => navigateToProblem('next'),
+    });
+    const previous = editor.addAction({
+      id: 'syson.draftProblem.previous',
+      label: 'Go to Previous Draft Problem',
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F8],
+      keybindingContext: 'editorFocus',
+      run: () => navigateToProblem('prev'),
+    });
+    return () => {
+      next.dispose();
+      previous.dispose();
+    };
+  }, [editor]);
   const applyingRefresh = useRef<boolean>(false);
   const dirty = draft !== null;
   const displayed = useRef<

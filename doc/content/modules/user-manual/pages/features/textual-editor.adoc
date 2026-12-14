@@ -80,6 +80,17 @@ While you edit, it also shows the check of your draft:
 The action row below the status bar contains controls such as `Save`, `Discard draft`, and `Reveal selection in the textual editor`.
 `Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable.
 
+== Navigate draft problems
+
+With focus in the text editor, press `F8` for the next marked problem or `Shift+F8` for the previous one.
+On macOS, if the top-row keys control media or system features, hold `Fn` or `Globe` while pressing `F8` or `Shift+F8`.
+
+The editor brings the problem into view, moves the caret to it, and shows its message.
+If the caret is already on a marked problem and its message is closed, the first press opens the message and moves the caret to the start of that problem.
+Press the shortcut again to move to the next or previous problem.
+Navigation wraps from the last problem to the first and from the first to the last in the current document.
+Once validation clears a problem, its open message closes and navigation skips it.
+
 == Changes made while you edit
 
 Other users can change the model while you edit its text, and so can you, in a diagram or in the {details} view.

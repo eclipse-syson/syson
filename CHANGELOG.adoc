@@ -189,6 +189,7 @@ Document changes and textual view metadata are saved together. Undo and redo res
 - https://github.com/eclipse-syson/syson/issues/2843[#2843] [impact analysis] Enrich deletion labels for owning memberships with their member's declared name, declared short name, or indexed metaclass identifier based on the original containment order.
 Display literal values and always append member identifiers, including when they match the existing membership label. Preserve empty membership labels and avoid resolving inherited names.
 Preserve related-element traversal order to make cascading deletion previews reproducible.
+- https://github.com/eclipse-syson/syson/issues/2766[#2766] [textual-view] Jump to the next or previous problem in a SysML draft
 
 === New features
 
