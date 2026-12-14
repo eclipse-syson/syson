@@ -47,7 +47,7 @@ public class SysMLConcurrentEditingTest {
     @ValueSource(strings = { "requirements-review", "powertrain-wiring", "lamp-states", "bike-values", "action-flow", "fuel-flows", "enum-literals",
         "concurrent-deletions", "move-and-edit", "vehicle-model", "rename-next-to-addition", "replace-element", "crossed-renames", "reorder-members",
         "interface-wiring", "renamed-state", "dependencies", "flags-and-short-names", "metadata", "package-move", "identical-comments", "use-case-actors",
-        "large-refactoring", "rename-and-edit" })
+        "large-refactoring", "rename-and-edit", "rename-dependency-target" })
     public void mergesNonConflictingSessions(String scenario) {
         String folder = "threeway/scenarios/" + scenario + "/";
         this.assertMergedWithoutDecision(this.version(folder, "origin"), this.version(folder, "current"), this.version(folder, "draft"),

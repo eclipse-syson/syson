@@ -43,6 +43,19 @@ public class SysMLMergeSessionContractTest {
 
     private final SysMLTextualDocuments documents = SysMLTextualDocuments.withStandardLibraries();
 
+    @DisplayName("A single draft declaration cannot identify which of two deleted definitions was renamed")
+    @Test
+    public void blocksCompetingRenamesAfterConcurrentDeletion() {
+        String folder = "threeway/competing-renames/";
+        Resource current = this.loadFixture(folder + "current");
+
+        SysMLMergePreparation preparation = new SysMLThreeWayMerger().prepareTextualDraft(List.of(this.loadFixture(folder + "origin")), List.of(current),
+                List.of(this.loadFixture(folder + "draft")));
+
+        assertThat(preparation.isBlocked()).isTrue();
+        assertThat(preparation.blockingDiagnostics()).singleElement().asString().contains("Ambiguous rename", "Workshop::Saw", "Tool");
+    }
+
     @DisplayName("GIVEN a draft change requiring a change in conflict, WHEN merging the non conflicting changes, THEN it is reported as blocked and not merged")
     @Test
     public void blocksChangesRequiringAConflictingChange() {
