@@ -282,6 +282,26 @@ public class SysMLTextualDraftMergerTest {
         assertThat(SysMLTextualDocuments.foreignReferences(this.live.get(1))).isEmpty();
     }
 
+    @Test
+    public void blocksEditsWhenTheDisplayedMultiplicityDisagreesWithTheSnapshot() {
+        String before = this.documents.serialize(this.live.get(1));
+
+        var preparation = this.merger.prepare(this.snapshot, this.current, DOCUMENT, this.text("shown"), this.text("edited"));
+
+        assertThat(preparation.isBlocked()).isTrue();
+        assertThat(preparation.blockingDiagnostics()).singleElement().asString().contains("Cannot apply the textual change", "wheels");
+        assertThat(this.documents.serialize(this.live.get(1))).isEqualTo(before);
+    }
+
+    @Test
+    public void blocksEditsWhenTheDisplayedTypeIsMissingFromTheSnapshot() {
+        var preparation = this.merger.prepare(this.snapshot, this.current, DOCUMENT, this.text("merged-with-bob"), this.text(ALICE));
+
+        assertThat(preparation.isBlocked()).isTrue();
+        assertThat(preparation.blockingDiagnostics()).contains("The original document could not be reparsed safely.")
+                .anySatisfy(message -> assertThat(message).contains("Motor"));
+    }
+
     @DisplayName("GIVEN Bob deleted an element of another document that Alice's new text refers to, WHEN she saves, THEN it is a conflict only keeping the current model settles")
     @Test
     public void reportsReferencesToElementsDeletedMeanwhile() {
