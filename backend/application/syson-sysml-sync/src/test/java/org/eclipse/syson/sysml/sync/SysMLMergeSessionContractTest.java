@@ -43,6 +43,24 @@ public class SysMLMergeSessionContractTest {
 
     private final SysMLTextualDocuments documents = SysMLTextualDocuments.withStandardLibraries();
 
+    @Test
+    public void resolvesRedefinedLibraryDimensionsIndependently() {
+        String folder = "threeway/dimensions/";
+        Resource current = this.loadFixture(folder + "current");
+        SysMLMergeSession session = this.prepareFixture(folder, current);
+
+        List<SysMLConflict> conflicts = session.mergeNonConflictingChanges().pendingConflicts();
+        assertThat(conflicts).hasSize(2);
+        SysMLConflict length = conflicts.stream().filter(conflict -> conflict.draftChanges().stream()
+                .anyMatch(change -> change.description().contains("'32'"))).findFirst().orElseThrow();
+        SysMLMergeReport report = session.resolve(List.of(new SysMLConflictDecision(length.id(), ConflictResolution.TAKE_DRAFT)));
+
+        assertThat(report.pendingConflicts()).hasSize(1);
+        SysMLConflict width = report.pendingConflicts().getFirst();
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(width.id(), ConflictResolution.KEEP_CURRENT))).isComplete()).isTrue();
+        this.assertModel(current, folder + "merged");
+    }
+
     @DisplayName("A single draft declaration cannot identify which of two deleted definitions was renamed")
     @Test
     public void blocksCompetingRenamesAfterConcurrentDeletion() {
