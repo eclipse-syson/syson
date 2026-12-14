@@ -270,7 +270,7 @@ public class SysMLParsingServiceTests {
                 """);
 
         assertThat(result.messages()).singleElement().satisfies(message -> {
-            assertThat(message.body()).contains("line 5:4:", "expecting {';', '{'}");
+            assertThat(message.body()).contains("line 4:10: expecting {';', '{'}");
             assertThat(message.level()).isEqualTo(MessageLevel.ERROR);
         });
         var definition = this.all(result.root(), ActionDefinition.class).getFirst();
