@@ -23,13 +23,21 @@ import java.util.StringJoiner;
 
 import org.antlr.v4.runtime.ANTLRErrorListener;
 import org.antlr.v4.runtime.BaseErrorListener;
+import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.InputMismatchException;
 import org.antlr.v4.runtime.Parser;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.RuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.TokenStream;
+import org.antlr.v4.runtime.atn.ATN;
+import org.antlr.v4.runtime.atn.ATNState;
+import org.antlr.v4.runtime.atn.RuleStopState;
+import org.antlr.v4.runtime.atn.RuleTransition;
+import org.antlr.v4.runtime.atn.Transition;
 import org.antlr.v4.runtime.misc.Interval;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
@@ -115,8 +123,108 @@ public abstract class AbstractSysMLEMFParser extends Parser {
 
         @Override
         public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine, String msg, RecognitionException e) {
-            Diagnostic child = new BasicDiagnostic(Diagnostic.ERROR, null, 0, msg, new Object[] { line, charPositionInLine });
-            this.diagnostics.add(child);
+            if (line > 1 && recognizer instanceof Parser parser && offendingSymbol instanceof Token token
+                    && this.reportMissingSemicolon(parser, token, charPositionInLine, msg, e)) {
+                return;
+            }
+            this.diagnostics.add(new BasicDiagnostic(Diagnostic.ERROR, null, 0, msg, new Object[] { line, charPositionInLine }));
+        }
+
+        private boolean reportMissingSemicolon(Parser parser, Token token, int column, String message, RecognitionException exception) {
+            boolean missing = message.startsWith("missing ';' at ");
+            boolean extraneous = message.startsWith("extraneous input ");
+            if (!missing && !extraneous && !(exception instanceof InputMismatchException)) {
+                return false;
+            }
+
+            CharStream source = token.getInputStream();
+            int lineStart = token.getStartIndex() - column;
+            if (source == null || lineStart <= 0 || (column > 0 && !source.getText(Interval.of(lineStart, token.getStartIndex() - 1)).isBlank())) {
+                return false;
+            }
+            // ANTLR reports inline recovery without an exception, while the parser is still at the offending token.
+            int state = exception == null ? parser.getState() : exception.getOffendingState();
+            RuleContext context = exception == null ? parser.getContext() : exception.getCtx();
+            ATN atn = parser.getATN();
+            var expected = atn.getExpectedTokens(state, context);
+            if (!missing) {
+                int semicolon = parser.getTokenType("';'");
+                if (!expected.contains(semicolon)) {
+                    return false;
+                }
+                // Check the token that made deletion possible too, so an invalid prefix such as "private;" stays flagged.
+                int[] sequence = extraneous ? new int[] { semicolon, token.getType(), parser.getTokenStream().LA(2) } : new int[] { semicolon, token.getType() };
+                if (!this.canMatch(atn, atn.states.get(state), context, sequence, 0)) {
+                    return false;
+                }
+            }
+
+            // Look behind on the default channel to skip both blank lines and hidden notes.
+            Token previous = parser.getTokenStream().LT(-1);
+            if (previous == null) {
+                return false;
+            }
+            int trailingSpaces = 0;
+            if (previous.getTokenIndex() + 1 == token.getTokenIndex()) {
+                // Preserve the end-of-line position, including whitespace before the first line break.
+                String gap = source.getText(Interval.of(previous.getStopIndex() + 1, lineStart - 1));
+                while (trailingSpaces < gap.length() && (gap.charAt(trailingSpaces) == ' ' || gap.charAt(trailingSpaces) == '\t')) {
+                    trailingSpaces++;
+                }
+            }
+            String expectation = "expecting " + expected.toString(parser.getVocabulary());
+            this.diagnostics.add(this.missingSemicolonAfter(previous, trailingSpaces, expectation));
+            return true;
+        }
+
+        private Diagnostic missingSemicolonAfter(Token token, int trailingSpaces, String expectation) {
+            String text = token.getText();
+            int line = token.getLine();
+            int column = token.getCharPositionInLine();
+            for (int i = 0; i < text.length();) {
+                int character = text.codePointAt(i);
+                if (character == '\n') {
+                    line++;
+                    column = 0;
+                } else {
+                    column++;
+                }
+                i += Character.charCount(character);
+            }
+            return new BasicDiagnostic(Diagnostic.ERROR, null, 0, expectation, new Object[] { line, column + trailingSpaces });
+        }
+
+        /** Checks the proposed insertion and following tokens without consuming input or executing grammar actions. */
+        private boolean canMatch(ATN atn, ATNState state, RuleContext context, int[] sequence, int index) {
+            if (index == sequence.length - 1) {
+                return atn.getExpectedTokens(state.stateNumber, context).contains(sequence[index]);
+            }
+            var lookahead = atn.nextTokens(state);
+            if (!lookahead.contains(sequence[index]) && !lookahead.contains(Token.EPSILON)) {
+                return false;
+            }
+            if (state instanceof RuleStopState) {
+                if (context == null || context.invokingState < 0) {
+                    return false;
+                }
+                RuleTransition invocation = (RuleTransition) atn.states.get(context.invokingState).transition(0);
+                return this.canMatch(atn, invocation.followState, context.getParent(), sequence, index);
+            }
+            for (Transition transition : state.getTransitions()) {
+                if (transition instanceof RuleTransition) {
+                    if (this.canMatch(atn, transition.target, new RuleContext(context, state.stateNumber), sequence, index)) {
+                        return true;
+                    }
+                } else if (transition.isEpsilon()) {
+                    if (this.canMatch(atn, transition.target, context, sequence, index)) {
+                        return true;
+                    }
+                } else if (transition.matches(sequence[index], Token.MIN_USER_TOKEN_TYPE, atn.maxTokenType)
+                        && this.canMatch(atn, transition.target, context, sequence, index + 1)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
     }
