@@ -283,6 +283,50 @@ public class SysMLTextualDraftMergerTest {
     }
 
     @Test
+    public void keepsAnEditOnTheOriginalWhenACopyRetainsItsIdentifiers() {
+        Element wheels = this.architecture(WHEELS);
+        Relationship copy = EcoreUtil.copy(wheels.getOwningRelationship());
+        Element spare = copy.getOwnedRelatedElement().getFirst();
+        spare.setDeclaredName("spares");
+        this.architecture(CAR).getOwnedRelationship().add(copy);
+
+        SysMLMergeSession session = this.prepare(this.snapshot, "edited");
+
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        assertThat(this.architecture(WHEELS)).isSameAs(wheels);
+        assertThat(this.architecture("Architecture::car::spares")).isSameAs(spare);
+        assertThat(this.documents.serialize(this.live.get(1))).contains("wheels : Wheel [6]", "spares : Wheel [4]");
+    }
+
+    @Test
+    public void redirectsAReferenceByFragmentWhenTheTargetHasNoIdentifier() {
+        Element battery = SysMLTextualDocuments.find(this.live.get(0), BATTERY_DEFINITION).orElseThrow();
+        battery.setElementId(null);
+        SysMLTextualDocuments.find(this.snapshot.getResource(USED_DOCUMENT, false), BATTERY_DEFINITION).orElseThrow().setElementId(null);
+
+        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+
+        assertThat(session.mergeNonConflictingChanges().isComplete()).isTrue();
+        assertThat(this.typeOf("Architecture::car::battery")).isSameAs(battery);
+    }
+
+    @Test
+    public void refusesToRetargetAReferenceToADifferentKindWithTheSameIdentifier() {
+        var edits = new SysMLModelEdits(this.live.get(0));
+        String identifier = edits.element(BATTERY_DEFINITION).getElementId();
+        edits.delete(BATTERY_DEFINITION);
+        edits.addPart("Definitions", "battery", null);
+        edits.element("Definitions::battery").setElementId(identifier);
+
+        SysMLMergeSession session = this.prepare(this.snapshot, ALICE);
+
+        assertThat(session.mergeNonConflictingChanges().pendingConflicts()).singleElement().satisfies(conflict -> {
+            assertThat(conflict.description()).contains(BATTERY_DEFINITION);
+            assertThat(conflict.resolutions()).containsExactly(ConflictResolution.KEEP_CURRENT);
+        });
+    }
+
+    @Test
     public void blocksEditsWhenTheDisplayedMultiplicityDisagreesWithTheSnapshot() {
         String before = this.documents.serialize(this.live.get(1));
 
