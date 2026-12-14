@@ -12,6 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.diagram.common.view.tools;
 
+import java.util.Optional;
+
 import org.eclipse.sirius.components.collaborative.diagrams.DiagramContext;
 import org.eclipse.sirius.components.core.api.variables.CoreVariables;
 import org.eclipse.sirius.components.diagrams.Node;
@@ -25,6 +27,7 @@ import org.eclipse.sirius.components.view.diagram.SelectionDialogDescription;
 import org.eclipse.sirius.components.view.emf.diagram.ViewDiagramDescriptionConverter;
 import org.eclipse.syson.diagram.services.aql.DiagramMutationAQLService;
 import org.eclipse.syson.util.AQLConstants;
+import org.eclipse.syson.util.AQLUtils;
 import org.eclipse.syson.util.ServiceMethod;
 
 /**
@@ -62,12 +65,24 @@ public abstract class AbstractCompartmentNodeToolProvider implements INodeToolPr
     protected abstract boolean revealOnCreate();
 
     /**
+     * Identifies the destination compartment for tools that place new nodes in a compartment and hide ancestor copies.
+     *
+     * @return the destination compartment label, or empty to keep the default visibility behavior
+     */
+    protected Optional<String> getCompartmentLabelForAncestorHiding() {
+        return Optional.empty();
+    }
+
+    /**
      * Return the node tool icon URL expression to retrieve the icon of the tool visible in the compartment palette.
      *
      * @return the node tool icon URL expression
      */
     protected abstract String getNodeToolIconURLsExpression();
 
+    /**
+     * Builds the tool that creates and exposes a compartment element and applies the configured visibility behavior.
+     */
     @Override
     public NodeTool create(IViewDiagramElementFinder cache) {
         var builder = this.diagramBuilderHelper.newNodeTool();
@@ -89,6 +104,11 @@ public abstract class AbstractCompartmentNodeToolProvider implements INodeToolPr
         var exposeAndRevealNewInstance = this.viewBuilderHelper.newChangeContext()
                 .expression(AQLConstants.AQL + NEW_INSTANCE)
                 .children(addToExposedElements.build(), revealOperation.build());
+
+        this.getCompartmentLabelForAncestorHiding().ifPresent(label -> exposeAndRevealNewInstance.children(this.viewBuilderHelper.newChangeContext()
+                .expression(ServiceMethod.of4(DiagramMutationAQLService::hideAncestorNodes).aqlSelf(Node.SELECTED_NODE,
+                        AQLUtils.aqlString(label), CoreVariables.EDITING_CONTEXT.name(), DiagramContext.DIAGRAM_CONTEXT))
+                .build()));
 
         var letNewInstance = this.viewBuilderHelper.newLet()
                 .variableName(NEW_INSTANCE)

@@ -12,10 +12,13 @@
  *******************************************************************************/
 package org.eclipse.syson.diagram.common.view.tools;
 
+import java.util.Optional;
+
 import org.eclipse.sirius.components.collaborative.diagrams.DiagramContext;
 import org.eclipse.sirius.components.core.api.variables.CoreVariables;
 import org.eclipse.sirius.components.diagrams.Node;
 import org.eclipse.sirius.components.view.emf.diagram.ViewDiagramDescriptionConverter;
+import org.eclipse.syson.diagram.common.view.nodes.StateTransitionCompartmentNodeDescriptionProvider;
 import org.eclipse.syson.diagram.services.aql.DiagramMutationAQLService;
 import org.eclipse.syson.util.ServiceMethod;
 
@@ -57,5 +60,13 @@ public class StateTransitionCompartmentNodeToolProvider extends AbstractCompartm
     @Override
     protected boolean revealOnCreate() {
         return true;
+    }
+
+    /**
+     * Hides ancestor copies when the new state is displayed in the state transition compartment.
+     */
+    @Override
+    protected Optional<String> getCompartmentLabelForAncestorHiding() {
+        return Optional.of(StateTransitionCompartmentNodeDescriptionProvider.STATE_COMPARTMENT_NAME);
     }
 }

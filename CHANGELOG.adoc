@@ -169,6 +169,9 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Restore editor focus after discarding a draft in Firefox.
 - https://github.com/eclipse-syson/syson/issues/2786[#2786] [parser] Point missing semicolon errors to the incomplete SysML declaration
 - https://github.com/eclipse-syson/syson/issues/2786[#2786] [parser] Point missing semicolon errors to the incomplete SysML declaration
+- https://github.com/eclipse-syson/syson/issues/2778[#2778] [diagrams] Hide duplicate tree nodes when creating a nested action in an _action flow_ compartment in _General View_ and _Action Flow View_.
+In _General View_, when an action inside an _action flow_ compartment has its own compartments hidden, _New Action_ displays the new subaction beside it with a composition edge and creates no background node.
+The same applies to states in a _state transition_ compartment.
 
 === Improvements
 

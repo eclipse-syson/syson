@@ -546,6 +546,13 @@ public class DiagramMutationAQLService {
     }
 
     /**
+     * {@link DiagramMutationExposeService#hideAncestorNodes(Element, Node, String, IEditingContext, DiagramContext)}.
+     */
+    public Element hideAncestorNodes(Element element, Node selectedNode, String compartmentLabel, IEditingContext editingContext, DiagramContext diagramContext) {
+        return this.diagramMutationExposeService.hideAncestorNodes(element, selectedNode, compartmentLabel, editingContext, diagramContext);
+    }
+
+    /**
      * {@link DiagramMutationToolService#moveToClosestContainingPackage(Usage)}.
      */
     public Element moveToClosestContainingPackage(Usage usage) {

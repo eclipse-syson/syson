@@ -129,6 +129,10 @@ The warning identifies the cycle's features by document and qualified name, incl
 ** A _Requirement_ or _Concern_ node shows each inherited _Stakeholder_ once and marks it with `^`.
 ** A nesting edge appears only for locally owned stakeholders.
 ** Undoing `Add existing elements` now preserves the nodes that were already on the diagram.
+** In _General View_ and _Action Flow View_, a new action created in an _action flow_ compartment appears only in that compartment, even when the parent action is itself nested.
+** In _General View_, when you use _New Action_ on an action inside an _action flow_ compartment with its own compartments hidden, the new subaction appears beside it with a composition edge and has no node on the diagram background.
+The same placement applies when you create a state from a nested state in a _state transition_ compartment. When you reveal the owner's compartment and create more children inside it, the existing and new children appear inside it without background nodes.
+** In _General View_ and _State Transition View_, a new state created in a nested state's _state transition_ compartment appears only in that compartment.
 
 * In the _Validation_ view:
 

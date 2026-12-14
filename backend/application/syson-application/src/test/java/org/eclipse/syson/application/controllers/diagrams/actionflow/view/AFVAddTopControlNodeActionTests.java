@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.sirius.components.diagrams.tests.DiagramEventPayloadConsumer.assertRefreshedDiagramThat;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -29,6 +30,9 @@ import org.eclipse.sirius.components.collaborative.diagrams.dto.DiagramRefreshed
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
 import org.eclipse.sirius.components.diagrams.Diagram;
+import org.eclipse.sirius.components.diagrams.Node;
+import org.eclipse.sirius.components.diagrams.ViewModifier;
+import org.eclipse.sirius.components.diagrams.tests.navigation.DiagramNavigator;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionInput;
 import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunctionSuccessPayload;
 import org.eclipse.sirius.components.graphql.tests.api.IExecuteEditingContextFunctionRunner;
@@ -50,6 +54,7 @@ import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.ViewUsage;
 import org.eclipse.syson.tests.api.GivenSysONServer;
+import org.eclipse.syson.util.NodeFinder;
 import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.eclipse.syson.util.ViewConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,6 +134,47 @@ public class AFVAddTopControlNodeActionTests extends AbstractIntegrationTests {
     @BeforeEach
     public void beforeEach() {
         this.givenInitialServerState.initialize();
+    }
+
+    /**
+     * Checks that each action created from a nested Action Flow View node appears in its owner's action flow.
+     */
+    @DisplayName("GIVEN an Action Flow View with nested actions, WHEN New Action is invoked on a nested action, THEN the new action is visible only in its owner's action flow compartment")
+    @GivenSysONServer({ ActionFlowViewInsideActionUsageEmptyTestProjectData.SCRIPT_PATH })
+    @Test
+    public void createActionInNestedActionFlow() {
+        var editingContextId = ActionFlowViewInsideActionUsageEmptyTestProjectData.EDITING_CONTEXT_ID;
+        var diagramDescription = this.givenDiagramDescription.getDiagramDescription(editingContextId, SysONRepresentationDescriptionIdentifiers.GENERAL_VIEW_DIAGRAM_DESCRIPTION_ID);
+        var descriptionIdProvider = new DiagramDescriptionIdProvider(diagramDescription, this.diagramIdProvider);
+        var backgroundToolId = descriptionIdProvider.getDiagramCreationToolId("New Action");
+        var nodeToolId = descriptionIdProvider.getNodeToolId(this.descriptionNameGenerator.getNodeName(SysmlPackage.eINSTANCE.getActionUsage()), "New Action");
+        var initialDiagram = new AtomicReference<Diagram>();
+        var owner = new AtomicReference<Node>();
+
+        StepVerifier.create(this.givenSubscriptionToDiagram())
+                .consumeNextWith(assertRefreshedDiagramThat(initialDiagram::set))
+                .then(() -> this.toolTester.invokeTool(editingContextId, initialDiagram, backgroundToolId))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> assertThat(diagram.getNodes()).singleElement().satisfies(owner::set)))
+                .then(() -> this.toolTester.invokeTool(editingContextId, initialDiagram.get().getId(), owner.get().getId(), nodeToolId, List.of()))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> owner.set(this.checkActionInOwnerCompartment(diagram, owner.get()))))
+                .then(() -> this.toolTester.invokeTool(editingContextId, initialDiagram.get().getId(), owner.get().getId(), nodeToolId, List.of()))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> this.checkActionInOwnerCompartment(diagram, owner.get())))
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+    }
+
+    /**
+     * Checks the visibility of the action created inside the given owner and returns the nested node.
+     */
+    private Node checkActionInOwnerCompartment(Diagram diagram, Node owner) {
+        var compartment = new DiagramNavigator(diagram).nodeWithId(owner.getId()).childNodeWithLabel("action flow").getNode();
+        assertThat(compartment.getChildNodes()).hasSize(1);
+        var action = compartment.getChildNodes().get(0);
+        assertThat(action.getState()).isEqualTo(ViewModifier.Normal);
+        var visibleCopies = new NodeFinder(diagram).getAllNodesMatching(node -> node.getTargetObjectId().equals(action.getTargetObjectId())
+                && node.getDescriptionId().equals(action.getDescriptionId()) && node.getState() != ViewModifier.Hidden);
+        assertThat(visibleCopies).containsExactly(action);
+        return action;
     }
 
     @DisplayName("GIVEN an ActionFlow View diagram, WHEN control node creation tool is requested on digram background, THEN a new control node is created")
