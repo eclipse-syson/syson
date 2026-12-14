@@ -21,12 +21,15 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.eclipse.sirius.components.collaborative.diagrams.dto.DiagramEventInput;
 import org.eclipse.sirius.components.collaborative.diagrams.dto.DiagramRefreshedEventPayload;
 import org.eclipse.sirius.components.collaborative.diagrams.dto.HideDiagramElementInput;
 import org.eclipse.sirius.components.core.api.SuccessPayload;
+import org.eclipse.sirius.components.diagrams.Diagram;
+import org.eclipse.sirius.components.diagrams.Node;
 import org.eclipse.sirius.components.diagrams.ViewModifier;
 import org.eclipse.sirius.components.diagrams.tests.graphql.HideDiagramElementMutationRunner;
 import org.eclipse.sirius.components.diagrams.tests.navigation.DiagramNavigator;
@@ -43,6 +46,7 @@ import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.metamodel.helper.LabelConstants;
 import org.eclipse.syson.tests.api.GivenSysONServer;
 import org.eclipse.syson.util.IDescriptionNameGenerator;
+import org.eclipse.syson.util.NodeFinder;
 import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +99,124 @@ public class GVNestedAndTreeVisibilityTests extends AbstractIntegrationTests {
     @BeforeEach
     public void beforeEach() {
         this.givenInitialServerState.initialize();
+    }
+
+    /**
+     * Checks that creating an action in a nested action flow only makes its compartment node visible.
+     */
+    @DisplayName("GIVEN a General View with nested actions, WHEN New Action is invoked in a nested action flow compartment, THEN the new action is visible only in that compartment")
+    @GivenSysONServer({ GVSimpleNestedAndTreeElementsTestProjectData.SCRIPT_PATH })
+    @Test
+    public void createActionInNestedActionFlow() {
+        var editingContextId = GVSimpleNestedAndTreeElementsTestProjectData.EDITING_CONTEXT_ID;
+        var diagramId = GVSimpleNestedAndTreeElementsTestProjectData.GraphicalIds.DIAGRAM_ID;
+        var outerCompartmentId = GVSimpleNestedAndTreeElementsTestProjectData.GraphicalIds.ACTION_A_ACTION_FLOW_COMPARTMENT;
+        var diagramDescription = this.givenDiagramDescription.getDiagramDescription(editingContextId, SysONRepresentationDescriptionIdentifiers.GENERAL_VIEW_DIAGRAM_DESCRIPTION_ID);
+        var descriptionIdProvider = new DiagramDescriptionIdProvider(diagramDescription, this.diagramIdProvider);
+        var compartmentDescription = this.descriptionNameGenerator.getFreeFormCompartmentName(SysmlPackage.eINSTANCE.getActionUsage(), SysmlPackage.eINSTANCE.getUsage_NestedAction());
+        var toolId = descriptionIdProvider.getNodeToolId(compartmentDescription, "New Action");
+        var innerCompartment = new AtomicReference<Node>();
+        var diagramBeforeCreation = new AtomicReference<Diagram>();
+
+        StepVerifier.create(this.givenSubscriptionToDiagram())
+                .consumeNextWith(assertRefreshedDiagramThat(initialDiagram -> assertThat(initialDiagram.getId()).isEqualTo(diagramId)))
+                .then(() -> this.hideDiagramElementMutationRunner.run(new HideDiagramElementInput(UUID.randomUUID(), editingContextId, diagramId, Set.of(outerCompartmentId), false)))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> {
+                    var navigator = new DiagramNavigator(diagram);
+                    var actionB = navigator.nodeWithId(GVSimpleNestedAndTreeElementsTestProjectData.GraphicalIds.ACTION_B_ID).getNode();
+                    innerCompartment.set(navigator.nodeWithId(outerCompartmentId)
+                            .childNodeWithTargetObjectId(actionB.getTargetObjectId()).childNodeWithLabel("action flow").getNode());
+                }))
+                .then(() -> this.hideDiagramElementMutationRunner.run(new HideDiagramElementInput(UUID.randomUUID(), editingContextId, diagramId, Set.of(innerCompartment.get().getId()), false)))
+                .consumeNextWith(assertRefreshedDiagramThat(diagramBeforeCreation::set))
+                .then(() -> this.toolTester.invokeTool(editingContextId, diagramId, innerCompartment.get().getId(), toolId, List.of()))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> {
+                    var compartment = new DiagramNavigator(diagram).nodeWithId(innerCompartment.get().getId()).getNode();
+                    var previousChildren = new DiagramNavigator(diagramBeforeCreation.get()).nodeWithId(compartment.getId()).getNode().getChildNodes();
+                    assertThat(compartment.getChildNodes()).filteredOn(node -> previousChildren.stream().noneMatch(previous -> previous.getId().equals(node.getId())))
+                            .singleElement().satisfies(action -> {
+                                assertThat(action.getState()).isEqualTo(ViewModifier.Normal);
+                                var visibleCopies = new NodeFinder(diagram).getAllNodesMatching(node -> node.getTargetObjectId().equals(action.getTargetObjectId())
+                                        && node.getDescriptionId().equals(action.getDescriptionId()) && node.getState() != ViewModifier.Hidden);
+                                assertThat(visibleCopies).containsExactly(action);
+                            });
+                }))
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+    }
+
+    /**
+     * Checks that neither action has a background node after the owner's compartment is revealed and then edited.
+     */
+    @DisplayName("GIVEN a subaction shown beside its owner, WHEN the owner's action flow is revealed and another action is created in it, THEN both actions are visible inside it and neither has a background node")
+    @GivenSysONServer({ GVSimpleNestedAndTreeElementsTestProjectData.SCRIPT_PATH })
+    @Test
+    public void createActionBesideItsOwnerInAnEnclosingActionFlow() {
+        var editingContextId = GVSimpleNestedAndTreeElementsTestProjectData.EDITING_CONTEXT_ID;
+        var diagramId = GVSimpleNestedAndTreeElementsTestProjectData.GraphicalIds.DIAGRAM_ID;
+        var compartmentId = GVSimpleNestedAndTreeElementsTestProjectData.GraphicalIds.ACTION_A_ACTION_FLOW_COMPARTMENT;
+        var diagramDescription = this.givenDiagramDescription.getDiagramDescription(editingContextId, SysONRepresentationDescriptionIdentifiers.GENERAL_VIEW_DIAGRAM_DESCRIPTION_ID);
+        var descriptionIdProvider = new DiagramDescriptionIdProvider(diagramDescription, this.diagramIdProvider);
+        var toolId = descriptionIdProvider.getNodeToolId(this.descriptionNameGenerator.getNodeName(SysmlPackage.eINSTANCE.getActionUsage()), "New Action");
+        var actionFlowDescription = this.descriptionNameGenerator.getFreeFormCompartmentName(SysmlPackage.eINSTANCE.getActionUsage(), SysmlPackage.eINSTANCE.getUsage_NestedAction());
+        var compartmentToolId = descriptionIdProvider.getNodeToolId(actionFlowDescription, "New Action");
+        var compositionDescriptionId = descriptionIdProvider.getEdgeDescriptionId(this.descriptionNameGenerator.getEdgeName("Usage Nested ActionUsage"));
+        var nestedAction = new AtomicReference<Node>();
+        var actionC = new AtomicReference<Node>();
+        var innerCompartmentId = new AtomicReference<String>();
+
+        StepVerifier.create(this.givenSubscriptionToDiagram())
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> assertThat(diagram.getId()).isEqualTo(diagramId)))
+                .then(() -> this.hideDiagramElementMutationRunner.run(new HideDiagramElementInput(UUID.randomUUID(), editingContextId, diagramId, Set.of(compartmentId), false)))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> {
+                    var navigator = new DiagramNavigator(diagram);
+                    var actionB = navigator.nodeWithId(GVSimpleNestedAndTreeElementsTestProjectData.GraphicalIds.ACTION_B_ID).getNode();
+                    var visibleActionB = navigator.nodeWithId(compartmentId).childNodeWithTargetObjectId(actionB.getTargetObjectId()).getNode();
+                    assertThat(visibleActionB.getState()).isEqualTo(ViewModifier.Normal);
+                    assertThat(visibleActionB.getChildNodes()).allMatch(node -> node.getState() == ViewModifier.Hidden);
+                    nestedAction.set(visibleActionB);
+                    innerCompartmentId.set(navigator.nodeWithId(visibleActionB.getId()).childNodeWithLabel("action flow").getNode().getId());
+                }))
+                .then(() -> this.toolTester.invokeTool(editingContextId, diagramId, nestedAction.get().getId(), toolId, List.of()))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> {
+                    var actionB = nestedAction.get();
+                    var compartment = new DiagramNavigator(diagram).nodeWithId(compartmentId).getNode();
+                    assertThat(compartment.getChildNodes()).filteredOn(node -> node.getDescriptionId().equals(actionB.getDescriptionId()) && !node.getId().equals(actionB.getId()))
+                            .singleElement().satisfies(createdAction -> {
+                                actionC.set(createdAction);
+                                assertThat(createdAction.getState()).isEqualTo(ViewModifier.Normal);
+                                assertThat(diagram.getNodes()).noneMatch(node -> createdAction.getTargetObjectId().equals(node.getTargetObjectId()));
+                                assertThat(new NodeFinder(diagram).getAllNodesMatching(node -> node.getDescriptionId().equals(createdAction.getDescriptionId())
+                                        && node.getTargetObjectId().equals(createdAction.getTargetObjectId()) && node.getState() != ViewModifier.Hidden)).containsExactly(createdAction);
+                                assertThat(diagram.getEdges()).anyMatch(edge -> compositionDescriptionId.equals(edge.getDescriptionId()) && edge.getState() == ViewModifier.Normal
+                                        && actionB.getId().equals(edge.getSourceId()) && createdAction.getId().equals(edge.getTargetId()));
+                            });
+                }))
+                .then(() -> this.hideDiagramElementMutationRunner.run(new HideDiagramElementInput(UUID.randomUUID(), editingContextId, diagramId, Set.of(innerCompartmentId.get()), false)))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> this.checkActionInsideOwnerOnly(diagram, actionC.get(), innerCompartmentId.get())))
+                .then(() -> this.toolTester.invokeTool(editingContextId, diagramId, innerCompartmentId.get(), compartmentToolId, List.of()))
+                .consumeNextWith(assertRefreshedDiagramThat(diagram -> {
+                    this.checkActionInsideOwnerOnly(diagram, actionC.get(), innerCompartmentId.get());
+                    var innerCompartment = new DiagramNavigator(diagram).nodeWithId(innerCompartmentId.get()).getNode();
+                    assertThat(innerCompartment.getChildNodes()).filteredOn(node -> node.getDescriptionId().equals(actionC.get().getDescriptionId()))
+                            .hasSize(2).allSatisfy(node -> {
+                                assertThat(node.getState()).isEqualTo(ViewModifier.Normal);
+                                assertThat(diagram.getNodes()).noneMatch(backgroundNode -> node.getTargetObjectId().equals(backgroundNode.getTargetObjectId()));
+                            });
+                }))
+                .thenCancel()
+                .verify(Duration.ofSeconds(10));
+    }
+
+    /**
+     * Checks that the original peer is now visible inside the owner's compartment and absent from the background.
+     */
+    private void checkActionInsideOwnerOnly(Diagram diagram, Node formerPeer, String innerCompartmentId) {
+        var navigator = new DiagramNavigator(diagram);
+        assertThat(navigator.nodeWithId(formerPeer.getId()).getNode().getState()).isEqualTo(ViewModifier.Hidden);
+        var innerAction = navigator.nodeWithId(innerCompartmentId).childNodeWithTargetObjectId(formerPeer.getTargetObjectId()).getNode();
+        assertThat(innerAction.getState()).isEqualTo(ViewModifier.Normal);
+        assertThat(diagram.getNodes()).noneMatch(node -> formerPeer.getTargetObjectId().equals(node.getTargetObjectId()));
     }
 
     @DisplayName("GIVEN a diagram with actionA and actionB linked by a composition edge, WHEN the action flow compartment is revelead on actionA, THEN actionB is hidden on the diagram background")

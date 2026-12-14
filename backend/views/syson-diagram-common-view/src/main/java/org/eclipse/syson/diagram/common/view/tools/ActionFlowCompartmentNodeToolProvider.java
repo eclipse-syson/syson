@@ -21,8 +21,10 @@ import org.eclipse.sirius.components.view.builder.generated.view.ViewBuilders;
 import org.eclipse.sirius.components.view.builder.providers.INodeToolProvider;
 import org.eclipse.sirius.components.view.diagram.NodeTool;
 import org.eclipse.sirius.components.view.emf.diagram.ViewDiagramDescriptionConverter;
+import org.eclipse.syson.diagram.common.view.nodes.ActionFlowCompartmentNodeDescriptionProvider;
 import org.eclipse.syson.diagram.services.aql.DiagramMutationAQLService;
 import org.eclipse.syson.util.AQLConstants;
+import org.eclipse.syson.util.AQLUtils;
 import org.eclipse.syson.util.ServiceMethod;
 
 /**
@@ -38,6 +40,9 @@ public class ActionFlowCompartmentNodeToolProvider implements INodeToolProvider 
 
     private final ViewBuilders viewBuilderHelper = new ViewBuilders();
 
+    /**
+     * Creates the New Action tool with placement in the selected or enclosing action flow compartment.
+     */
     @Override
     public NodeTool create(IViewDiagramElementFinder cache) {
         var builder = this.diagramBuilderHelper.newNodeTool();
@@ -50,9 +55,13 @@ public class ActionFlowCompartmentNodeToolProvider implements INodeToolProvider 
                 .expression(ServiceMethod.of4(DiagramMutationAQLService::revealCompartment).aql(Node.SELECTED_NODE, AQLConstants.SELF, DiagramContext.DIAGRAM_CONTEXT, CoreVariables.EDITING_CONTEXT.name(),
                         ViewDiagramDescriptionConverter.CONVERTED_NODES_VARIABLE));
 
+        var hideAncestorNodes = this.viewBuilderHelper.newChangeContext()
+                .expression(ServiceMethod.of4(DiagramMutationAQLService::hideAncestorNodes).aqlSelf(Node.SELECTED_NODE,
+                        AQLUtils.aqlString(ActionFlowCompartmentNodeDescriptionProvider.COMPARTMENT_LABEL), CoreVariables.EDITING_CONTEXT.name(), DiagramContext.DIAGRAM_CONTEXT));
+
         var creationServiceCall = this.viewBuilderHelper.newChangeContext()
                 .expression(AQLConstants.AQL + NEW_INSTANCE)
-                .children(addToExposedElements.build(), revealOperation.build())
+                .children(addToExposedElements.build(), revealOperation.build(), hideAncestorNodes.build())
                 .build();
 
         var letNewInstance = this.viewBuilderHelper.newLet()

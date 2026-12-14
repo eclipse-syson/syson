@@ -20,12 +20,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.sirius.components.collaborative.diagrams.DiagramContext;
 import org.eclipse.sirius.components.core.api.IEditingContext;
+import org.eclipse.sirius.components.diagrams.FreeFormLayoutStrategy;
 import org.eclipse.sirius.components.diagrams.ListLayoutStrategy;
 import org.eclipse.sirius.components.diagrams.Node;
 import org.eclipse.sirius.components.diagrams.ViewModifier;
@@ -57,6 +59,8 @@ import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.PortUsage;
 import org.eclipse.syson.sysml.RequirementConstraintMembership;
+import org.eclipse.syson.sysml.StateDefinition;
+import org.eclipse.syson.sysml.StateUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.TextualRepresentation;
@@ -160,6 +164,113 @@ public class DiagramMutationExposeService {
             }
         }
         return element;
+    }
+
+    /**
+     * Hides copies of a newly exposed element in containers above its visible destination compartment.
+     * In a General View, an action or state created from a node with hidden compartments may use the enclosing
+     * compartment as its destination. The intended placement is recorded for the next render.
+     *
+     * @param element the newly exposed element
+     * @param selectedNode the element's owner node or the compartment selected when running the tool
+     * @param compartmentLabel the label of the destination compartment
+     * @param editingContext the editing context of the tool
+     * @param diagramContext the diagram context of the tool
+     * @return the newly exposed element
+     */
+    public Element hideAncestorNodes(Element element, Node selectedNode, String compartmentLabel, IEditingContext editingContext, DiagramContext diagramContext) {
+        var diagram = diagramContext.diagram();
+        var nodeFinder = new NodeFinder(diagram);
+        var compartment = Optional.ofNullable(selectedNode).stream()
+                .flatMap(node -> Stream.concat(Stream.of(node), node.getChildNodes().stream()))
+                .filter(node -> Objects.equals(node.getTargetObjectId(), selectedNode.getTargetObjectId()))
+                .filter(node -> node.getStyle().getChildrenLayoutStrategy() instanceof FreeFormLayoutStrategy)
+                .filter(node -> node.getInsideLabel() != null && compartmentLabel.equals(node.getInsideLabel().getText()))
+                .filter(node -> node.getState() == ViewModifier.Normal || diagramContext.diagramEvents().stream()
+                        .anyMatch(event -> event instanceof HideDiagramElementEvent visibilityEvent
+                                && visibilityEvent.getElementIds().contains(node.getId()) && !visibilityEvent.hideElement()))
+                .findFirst();
+        compartment = compartment.or(() -> this.getEnclosingCompartment(element, selectedNode, compartmentLabel, editingContext, diagramContext, nodeFinder));
+        compartment.ifPresent(destination -> {
+            this.recordCompartmentPlacement(element, destination, selectedNode, compartmentLabel, editingContext, diagramContext, nodeFinder);
+            this.diagramQueryElementService.getNodeDescriptionId(element, diagram, editingContext).ifPresent(descriptionId -> {
+                var nodeIdProvider = new NodeIdProvider();
+                var targetObjectId = this.siriusWebCoreServices.identityService().getId(element);
+                var nodeIds = new HashSet<String>();
+                var parent = nodeFinder.getParent(destination);
+                while (parent instanceof Node parentNode) {
+                    nodeIds.add(nodeIdProvider.getNodeId(parentNode.getId(), descriptionId, NodeContainmentKind.CHILD_NODE, targetObjectId));
+                    parent = nodeFinder.getParent(parentNode);
+                }
+                nodeIds.add(nodeIdProvider.getNodeId(diagram.getId(), descriptionId, NodeContainmentKind.CHILD_NODE, targetObjectId));
+                diagramContext.diagramEvents().add(new HideDiagramElementEvent(nodeIds, true));
+            });
+        });
+        return element;
+    }
+
+    /**
+     * Records creation in or alongside a nested node so the renderer can distinguish it from recursive exposure.
+     */
+    private void recordCompartmentPlacement(Element element, Node destination, Node selectedNode, String label, IEditingContext editingContext, DiagramContext diagramContext,
+            NodeFinder nodeFinder) {
+        var view = this.diagramQueryElementService.getViewUsage(editingContext, diagramContext, selectedNode);
+        if (!ViewDefinitionKind.isGeneralView(this.utilService.getViewDefinitionKind(view, List.of(), editingContext))) {
+            return;
+        }
+        var identityService = this.siriusWebCoreServices.identityService();
+        var semanticOwnerId = identityService.getId(element.getOwner());
+        var enclosing = Optional.of(destination);
+        if (Objects.equals(destination.getTargetObjectId(), semanticOwnerId)) {
+            enclosing = this.findEnclosingCompartment(nodeFinder.getParent(destination), label, nodeFinder);
+        }
+        if (enclosing.filter(compartment -> this.siriusWebCoreServices.objectSearchService().getObject(editingContext, compartment.getTargetObjectId())
+                .filter(owner -> this.supportsSiblingPlacement(element, owner)).isPresent()).isPresent()) {
+            diagramContext.diagramEvents().add(new CompartmentPlacementEvent(identityService.getId(element), destination.getTargetObjectId()));
+        }
+    }
+
+    /**
+     * Finds the matching free-form compartment containing the given action or state node.
+     */
+    private Optional<Node> findEnclosingCompartment(Object owner, String label, NodeFinder nodeFinder) {
+        return Optional.ofNullable(owner)
+                .filter(Node.class::isInstance)
+                .map(Node.class::cast)
+                .map(nodeFinder::getParent)
+                .filter(Node.class::isInstance)
+                .map(Node.class::cast)
+                .filter(parent -> parent.getInsideLabel() != null && label.equals(parent.getInsideLabel().getText()))
+                .filter(parent -> parent.getStyle().getChildrenLayoutStrategy() instanceof FreeFormLayoutStrategy);
+    }
+
+    /**
+     * Finds the visible enclosing compartment for the General View tree representation of the selected action or state's contents.
+     */
+    private Optional<Node> getEnclosingCompartment(Element element, Node selectedNode, String compartmentLabel, IEditingContext editingContext, DiagramContext diagramContext,
+            NodeFinder nodeFinder) {
+        var view = this.diagramQueryElementService.getViewUsage(editingContext, diagramContext, selectedNode);
+        boolean generalView = ViewDefinitionKind.isGeneralView(this.utilService.getViewDefinitionKind(view, List.of(), editingContext));
+        if (selectedNode == null || !generalView || selectedNode.getChildNodes().stream().anyMatch(node -> node.getState() != ViewModifier.Hidden)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(nodeFinder.getParent(selectedNode))
+                .filter(Node.class::isInstance)
+                .map(Node.class::cast)
+                .filter(parent -> parent.getState() == ViewModifier.Normal)
+                .filter(parent -> parent.getInsideLabel() != null && compartmentLabel.equals(parent.getInsideLabel().getText()))
+                .filter(parent -> parent.getStyle().getChildrenLayoutStrategy() instanceof FreeFormLayoutStrategy)
+                .filter(parent -> this.siriusWebCoreServices.objectSearchService().getObject(editingContext, parent.getTargetObjectId())
+                        .filter(owner -> this.supportsSiblingPlacement(element, owner)).isPresent());
+    }
+
+    /**
+     * Checks that the enclosing compartment can show actions or states alongside their owners.
+     */
+    private boolean supportsSiblingPlacement(Element element, Object owner) {
+        boolean actionFlow = element instanceof ActionUsage && (owner instanceof ActionUsage || owner instanceof ActionDefinition);
+        boolean stateTransition = element instanceof StateUsage && (owner instanceof StateUsage || owner instanceof StateDefinition);
+        return actionFlow || stateTransition;
     }
 
     /**
