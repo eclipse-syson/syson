@@ -170,6 +170,7 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
         //     part redefiningPart redefines part1;
         // }
         // The fixture deliberately includes a package-level redefinition.
+        // The dependency's membership stays unnamed so its label must identify dependency1, even during a cascade.
         this.givenInitialServerState.initialize();
         DiagramEventInput diagramInput = new DiagramEventInput(UUID.randomUUID(), EDITING_CONTEXT_ID, DIAGRAM_ID);
         Flux<DiagramRefreshedEventPayload> diagramEvents = this.givenDiagramSubscription.subscribe(diagramInput);
@@ -197,7 +198,8 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
                     this.assertToolAvailability(part1NodeId.get(), true);
                     this.assertToolAvailability(DIAGRAM_ID, false);
                     // WHEN the tool previews the selected deletion, THEN the report lists exactly the expected removals
-                    this.assertImpactReport(part1NodeId.get(), List.of(SOURCE_NAME, DEPENDENCY_NAME, REDEFINING_PART_NAME));
+                    this.assertImpactReport(part1NodeId.get(), List.of("ownedRelationship: part1 (part1)", "ownedRelationship: OwningMembership (dependency1)",
+                            "ownedRelationship: redefiningPart (redefiningPart)"));
                     // THEN dismissing the report keeps the parts, the redefinition, and the dependency in the model.
                     this.assertSemanticState(dependency1Id.get(), part1Id.get(), part2Id.get(), redefiningPartId, true, true);
                     this.assertToolAvailability(part1NodeId.get(), true);
@@ -222,6 +224,7 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
         //     part redefiningPart redefines part1;
         // }
         // The fixture deliberately includes a package-level redefinition.
+        // The dependency's membership stays unnamed, matching the cascade deletion scenario.
         this.givenInitialServerState.initialize();
         DiagramEventInput diagramInput = new DiagramEventInput(UUID.randomUUID(), EDITING_CONTEXT_ID, DIAGRAM_ID);
         Flux<DiagramRefreshedEventPayload> diagramEvents = this.givenDiagramSubscription.subscribe(diagramInput);
@@ -249,7 +252,7 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
                     this.assertToolAvailability(dependency1EdgeId.get(), true);
                     this.assertToolAvailability(DIAGRAM_ID, false);
                     // WHEN the tool previews the selected deletion, THEN the report lists exactly the expected removals
-                    this.assertImpactReport(dependency1EdgeId.get(), List.of(DEPENDENCY_NAME));
+                    this.assertImpactReport(dependency1EdgeId.get(), List.of("ownedRelationship: OwningMembership (dependency1)"));
                     // THEN dismissing the report keeps the parts, the redefinition, and the dependency in the model.
                     this.assertSemanticState(dependency1Id.get(), part1Id.get(), part2Id.get(), redefiningPartId, true, true);
                     this.assertToolAvailability(dependency1EdgeId.get(), true);
@@ -314,6 +317,7 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
                     DataTree impactTree = this.objectMapper.convertValue(JsonPath.parse(preview.data()).read(REPORT_PATH + ".impactTree"), DataTree.class);
                     assertThat(impactTree.nodes()).as("Removal of the selected parameter's value").anySatisfy(node -> {
                         assertThat(node.parentId()).isEqualTo(a1Input2Id);
+                        assertThat(node.label().toString()).isEqualTo("ownedRelationship: FeatureValue (42)");
                         assertThat(node.iconURLs()).anyMatch(icon -> icon.endsWith("/FeatureValue.svg"));
                         assertThat(node.endIconsURLs().stream().flatMap(List::stream)).anyMatch(icon -> icon.endsWith("/FeatureDeletion.svg"));
                     });
@@ -396,7 +400,7 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
      * part redefiningPart redefines part1;
      * </pre>
      * The existing part1 belongs to the same package.
-     * Names the selected memberships because the report labels removals by membership name.
+     * Names the part memberships and leaves the dependency's membership unnamed to exercise member identification.
      *
      * @return the new part's object ID
      */
@@ -404,11 +408,14 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
         AtomicReference<String> redefiningPartId = new AtomicReference<>();
         this.semanticRunnableFactory.createMutationRunnable(EDITING_CONTEXT_ID, (editingContext, input) -> {
             Package owner = (Package) this.objectSearchService.getObject(editingContext, PACKAGE_OBJECT_ID).orElseThrow();
-            // The report uses the names of the removed OwningMemberships.
+            // Part memberships have explicit names; the dependency must be identified through its member.
             for (Element member : owner.getOwnedMember()) {
                 String name = member.getDeclaredName();
-                if (SOURCE_NAME.equals(name) || TARGET_NAME.equals(name) || DEPENDENCY_NAME.equals(name)) {
+                if (SOURCE_NAME.equals(name) || TARGET_NAME.equals(name)) {
                     member.getOwningMembership().setDeclaredName(name);
+                } else if (DEPENDENCY_NAME.equals(name)) {
+                    member.getOwningMembership().setDeclaredName(null);
+                    member.getOwningMembership().setDeclaredShortName(null);
                 }
             }
             Feature part1 = owner.getOwnedMember().stream().filter(member -> SOURCE_NAME.equals(member.getDeclaredName()))
@@ -463,10 +470,10 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
      *
      * @param diagramElementId
      *            the graphical ID of the node or edge selected for deletion
-     * @param expectedRemovedNames
-     *            the names of the memberships expected to be removed under Package1, compared without ordering
+     * @param expectedRemovalLabels
+     *            the labels of the membership removals expected under Package1, compared without ordering
      */
-    private void assertImpactReport(String diagramElementId, List<String> expectedRemovedNames) {
+    private void assertImpactReport(String diagramElementId, List<String> expectedRemovalLabels) {
         GraphQLResult result = this.graphQLRequestor.execute(IMPACT_REPORT_QUERY, Map.of(
                 "editingContextId", EDITING_CONTEXT_ID, "representationId", DIAGRAM_ID, "toolId", TOOL_ID, "diagramElementId", diagramElementId));
         List<String> additionalReports = JsonPath.read(result.data(), REPORT_PATH + ".additionalReports");
@@ -482,7 +489,6 @@ public class GVDeleteWithImpactAnalysisTests extends AbstractIntegrationTests {
                 .filter(node -> node.endIconsURLs().stream().flatMap(List::stream).anyMatch(icon -> icon.endsWith("/FeatureDeletion.svg")))
                 .map(node -> node.label().toString())
                 .toList();
-        List<String> expectedRemovalLabels = expectedRemovedNames.stream().map(name -> "ownedRelationship: " + name).toList();
         assertThat(removalLabels).as("Membership removals reported under Package1").containsExactlyInAnyOrderElementsOf(expectedRemovalLabels);
     }
 

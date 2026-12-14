@@ -186,6 +186,9 @@ The exported names no longer change from one export to the next, an alias is no 
 - https://github.com/eclipse-syson/syson/issues/2802[#2802] [textual-view] Show a textual representation under each newly created or imported SysML document in the Explorer. Load the text when the representation is opened and reuse the same view from _Open in Textual Editor_.
 Renaming the document also renames its textual view.
 Document changes and textual view metadata are saved together. Undo and redo restore the view with its document, and disabling the editor hides saved textual views in the Explorer.
+- https://github.com/eclipse-syson/syson/issues/2843[#2843] [impact analysis] Enrich deletion labels for owning memberships with their member's declared name, declared short name, or indexed metaclass identifier based on the original containment order.
+Display literal values and always append member identifiers, including when they match the existing membership label. Preserve empty membership labels and avoid resolving inherited names.
+Preserve related-element traversal order to make cascading deletion previews reproducible.
 
 === New features
 
