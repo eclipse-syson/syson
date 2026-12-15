@@ -23,6 +23,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
+import ToggleButton from '@mui/material/ToggleButton';
 import Tooltip from '@mui/material/Tooltip';
 import {
   ForwardedRef,
@@ -348,6 +349,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     );
 
     const [editorReady, setEditorReady] = useState<boolean>(false);
+    const [wordWrap, setWordWrap] = useState<boolean>(false);
     const draftActionsRef = useRef<HTMLDivElement>(null);
     const canReveal = editorReady && !!selectedRange;
     const revealLabel = 'Reveal selection in the textual editor';
@@ -497,6 +499,13 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               Confirm save
             </Button>
           )}
+          <ToggleButton
+            size="small"
+            value="word-wrap"
+            selected={wordWrap}
+            onChange={() => setWordWrap((previous) => !previous)}>
+            Word wrap
+          </ToggleButton>
           <Tooltip title={canReveal ? revealLabel : 'Select an element in this document to reveal it'}>
             <Box component="span" sx={{ ml: 'auto' }}>
               <IconButton
@@ -545,6 +554,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 }}
                 snapshotId={content.snapshotId}
                 readOnly={!writable || saving || !!draft?.saveId || unreadable || snapshotUnavailable}
+                wordWrap={wordWrap}
                 revision={content.revision}
                 text={content.text}
                 reveal={reveal}

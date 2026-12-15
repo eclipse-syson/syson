@@ -602,6 +602,51 @@ test.describe('explorer', () => {
     await expect(lines).toContainText('package /*word*/Package1');
   });
 
+  test('Keep the caret at the same height when discarding a wrapped draft', async ({ page }) => {
+    test.skip(
+      process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true',
+      'Requires an instance with the textual editor enabled'
+    );
+    const explorer = new PlaywrightExplorer(page);
+    const fileName = 'WordWrap.sysml';
+    await explorer.uploadDocument(fileName);
+    await explorer.document(fileName).getByTestId(`${fileName}-more`).click();
+    await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+
+    const editor = page.locator('.monaco-editor');
+    const lines = editor.locator('.view-lines');
+    const target = lines.locator('.view-line').filter({ hasText: 'wrapTarget' });
+    const wrap = page.getByRole('button', { name: 'Word wrap' });
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await wrap.click();
+    await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    await lines.click();
+    await page.keyboard.press('ControlOrMeta+f');
+    await editor.getByRole('textbox', { name: 'Find', exact: true }).fill('wrapTarget');
+    await expect(target).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await target.click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(` // ${'extra words '.repeat(30)}draftEnd`);
+
+    const discard = page.getByRole('button', { name: 'Discard draft' });
+    const caret = editor.locator('.cursors-layer .cursor');
+    const caretTop = () => caret.evaluate((element) => element.getBoundingClientRect().top);
+    const targetTop = () => target.evaluate((element) => element.getBoundingClientRect().top);
+    await expect(discard).toBeEnabled();
+    await expect(lines.getByText(/draftEnd/)).toBeInViewport();
+    // The caret must be on a continuation row for this to exercise scroll restoration.
+    await expect.poll(async () => (await caretTop()) - (await targetTop())).toBeGreaterThan(10);
+    const beforeDiscard = await caretTop();
+
+    await discard.click();
+
+    await expect(discard).toBeDisabled();
+    await expect(target).toBeInViewport();
+    await expect(lines).not.toContainText('draftEnd');
+    await expect.poll(caretTop).toBeCloseTo(beforeDiscard, 0);
+  });
+
   test('Find and replace SysML text with Monaco shortcuts', async ({ page }) => {
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
     const explorer = new PlaywrightExplorer(page);

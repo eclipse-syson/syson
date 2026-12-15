@@ -20,11 +20,15 @@ It shows the same elements as the diagrams and the {details} view: a change made
 image::textual-editor-overview.png[Textual editor]
 
 * *Tab* (1): Each model opens in its own tab, named after the model.
-* *Editor header* (2): Shows the draft status and validation result. The action row below contains `Save` and `Discard draft`.
+* *Editor header* (2): Shows the draft status and validation result. The action row below contains `Save`, `Discard draft`, and `Word wrap`.
 * *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
 
 To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
 Hold `Shift` as well to extend the selection by a word.
+
+Click *Word wrap* in the action row to wrap long lines to the width of the editor.
+The button appears selected while wrapping is active; click it again to turn wrapping off.
+Wrapping changes only the display: the text, source line numbers, and diagnostic positions stay the same.
 
 The xref:hands-on/how-tos/textual-editor.adoc[textual editor how-tos] explain how to:
 

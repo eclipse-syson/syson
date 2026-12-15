@@ -35,6 +35,7 @@ export interface TextualViewEditorProps {
   onDraftChange: (draft: TextualDraft | null) => void;
   onReady: () => void;
   readOnly: boolean;
+  wordWrap: boolean;
   revision: string | null;
   elementRanges: TextualElementRange[];
   documentId: string;

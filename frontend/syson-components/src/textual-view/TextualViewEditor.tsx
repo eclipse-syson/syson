@@ -213,6 +213,7 @@ export const TextualViewEditor = ({
   onDraftChange,
   onReady,
   readOnly,
+  wordWrap,
   revision,
   snapshotId,
 }: TextualViewEditorProps): JSX.Element => {
@@ -357,7 +358,7 @@ export const TextualViewEditor = ({
     // Setting the text again after a saved or discarded draft also empties the undo stack, which holds its typing.
     // A draft undone to its original text keeps its stack, to be redone.
     if (position && (text !== shown || (draftCleared && shown !== displayed.current.text))) {
-      const top = editor.getTopForLineNumber(position.lineNumber) - editor.getScrollTop();
+      const top = editor.getTopForPosition(position.lineNumber, position.column) - editor.getScrollTop();
       let target: () => monaco.IPosition;
       if (shown === displayed.current.text) {
         const offset = model.getOffsetAt(position);
@@ -376,7 +377,7 @@ export const TextualViewEditor = ({
       model.setValue(text);
       const caret = target();
       editor.setPosition(caret);
-      editor.setScrollTop(editor.getTopForLineNumber(caret.lineNumber) - top);
+      editor.setScrollTop(editor.getTopForPosition(caret.lineNumber, caret.column) - top);
       applyingRefresh.current = false;
     }
     if (draftCleared) {
@@ -473,6 +474,7 @@ export const TextualViewEditor = ({
         minimap: { enabled: false },
         padding: { top: 8 },
         readOnly,
+        wordWrap: wordWrap ? 'on' : 'off',
         scrollBeyondLastLine: false,
       }}
       defaultValue={draft?.text ?? text}
