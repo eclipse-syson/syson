@@ -31,7 +31,11 @@ function startDeclaration(prefix: string) {
   cy.focused().then(($input) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', nested(''));
-    $input[0]!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    const input = $input[0];
+    if (!input) {
+      throw new Error('Expected the SysML editor to have a focused input');
+    }
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
   });
   cy.focused().type('{uparrow}{uparrow}{home}' + prefix);
   expectDraft(nested(prefix));
