@@ -8,7 +8,7 @@ Read xref:features/textual-editor.adoc#how-it-works[how the textual editor works
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-Expand the document in the {explorer} and click its textual representation.
+Expand the document in the {explorer} and click the entry with the gold `[TextualView]` suffix.
 You can also select `Open in Textual Editor` from the document's {explorer-menu}.
 
 image::hands-on-textual-editor-open-menu.png[Open in Textual Editor]

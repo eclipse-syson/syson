@@ -364,8 +364,14 @@ public class SysONDefaultExplorerServices implements ISysONDefaultExplorerServic
         return true;
     }
 
+    /**
+     * Returns the bracketed type suffix for a view usage or textual representation in the Explorer.
+     */
     @Override
     public String getType(Object self) {
+        if (self instanceof RepresentationMetadata metadata && SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID.equals(metadata.getDescriptionId())) {
+            return " [TextualView]";
+        }
         StringBuilder type = new StringBuilder();
         if (self instanceof ViewUsage viewUsage) {
             var viewDefinition = viewUsage.getViewDefinition();

@@ -185,12 +185,13 @@ The exported names no longer change from one export to the next, an alias is no 
 - https://github.com/eclipse-syson/syson/issues/2764[#2764] [textual-view] Enable word-by-word navigation in the textual editor with `Option+Left/Right` on macOS and `Ctrl+Left/Right` on Windows and Linux. Hold `Shift` as well to extend the selection.
 - https://github.com/eclipse-syson/syson/issues/2777[#2777] [textual-view] Export the textual editor representation kind, component, and menu and palette contributions from `@eclipse-syson/syson-components` for downstream applications with custom extension registries.
 - https://github.com/eclipse-syson/syson/issues/2802[#2802] [textual-view] Show a textual representation under each newly created or imported SysML document in the Explorer. Load the text when the representation is opened and reuse the same view from _Open in Textual Editor_.
-Renaming the document also renames its textual view.
+Renaming the document also updates its textual view.
 Document changes and textual view metadata are saved together. Undo and redo restore the view with its document, and disabling the editor hides saved textual views in the Explorer.
 - https://github.com/eclipse-syson/syson/issues/2843[#2843] [impact analysis] Enrich deletion labels for owning memberships with their member's declared name, declared short name, or indexed metaclass identifier based on the original containment order.
 Display literal values and always append member identifiers, including when they match the existing membership label. Preserve empty membership labels and avoid resolving inherited names.
 Preserve related-element traversal order to make cascading deletion previews reproducible.
 - https://github.com/eclipse-syson/syson/issues/2766[#2766] [textual-view] Jump to the next or previous problem in a SysML draft
+- https://github.com/eclipse-syson/syson/issues/2803[#2803] [explorer] Append a gold `[TextualView]` suffix to textual representation names in the _Explorer_. The rename field shows only the representation name.
 
 === New features
 
