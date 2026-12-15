@@ -15,7 +15,8 @@ import { gql, useApolloClient } from '@apollo/client';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import Button from '@mui/material/Button';
 import Popover from '@mui/material/Popover';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseDiagnostic } from './textualDiagnostic';
 
 const validateDraft = gql`
   query validateTextualDraft($editingContextId: ID!, $documentId: ID!, $text: String!, $snapshotId: ID) {
@@ -117,8 +118,20 @@ export function TextualDraftValidation({ result }: { result: ReturnType<typeof u
   return <span role="status">Draft syntax and references are valid.</span>;
 }
 
-export function TextualDraftDiagnosticsButton({ diagnostics }: { diagnostics: string[] }) {
+export function TextualDraftDiagnosticsButton({
+  diagnostics,
+  onNavigate,
+}: {
+  diagnostics: string[];
+  onNavigate: (message: string) => void;
+}) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState<boolean>(false);
+  const entries = useMemo(
+    () => diagnostics.map((message) => ({ message, location: parseDiagnostic(message) })),
+    [diagnostics]
+  );
+  const pendingNavigation = useRef<string | null>(null);
   return (
     <>
       <Button
@@ -128,17 +141,31 @@ export function TextualDraftDiagnosticsButton({ diagnostics }: { diagnostics: st
         disableElevation
         startIcon={<ErrorOutlineIcon />}
         aria-haspopup="dialog"
-        aria-expanded={!!anchor}
-        onClick={(event) => setAnchor(event.currentTarget)}>
+        aria-expanded={open}
+        onClick={(event) => {
+          setAnchor(event.currentTarget);
+          setOpen(true);
+        }}>
         View diagnostics
       </Button>
       <Popover
-        open={!!anchor}
+        open={open}
+        disableRestoreFocus={pendingNavigation.current !== null}
         anchorEl={anchor}
-        onClose={() => setAnchor(null)}
+        onClose={() => setOpen(false)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         slotProps={{
+          transition: {
+            onExited: () => {
+              setAnchor(null);
+              const message = pendingNavigation.current;
+              pendingNavigation.current = null;
+              if (message !== null) {
+                onNavigate(message);
+              }
+            },
+          },
           paper: {
             role: 'dialog',
             'aria-label': 'Draft diagnostics',
@@ -151,9 +178,23 @@ export function TextualDraftDiagnosticsButton({ diagnostics }: { diagnostics: st
             },
           },
         }}>
-        {diagnostics.map((message) => (
-          <p key={message}>{message}</p>
-        ))}
+        {anchor &&
+          entries.map(({ message, location }, index) =>
+            location ? (
+              <Button
+                key={index}
+                color="inherit"
+                sx={{ display: 'block', textAlign: 'left', textTransform: 'none', my: 1 }}
+                onClick={() => {
+                  pendingNavigation.current = location.label;
+                  setOpen(false);
+                }}>
+                {location.label}
+              </Button>
+            ) : (
+              <p key={index}>{message}</p>
+            )
+          )}
       </Popover>
     </>
   );
