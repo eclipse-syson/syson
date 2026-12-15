@@ -165,6 +165,7 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2429[#2429] [import][export] Import textual model and export it again changes model
 - https://github.com/eclipse-syson/syson/issues/2762[#2762] [configurations-table] Keep attributes on fully local paths visible in configuration tables when `Default` is removed from their values, while excluding inherited attributes with fixed effective values.
 - https://github.com/eclipse-syson/syson/issues/2811[#2811] [import] Create object from text fails doesn't report errors in the report
+- https://github.com/eclipse-syson/syson/issues/2779[#2779] [textual-view] Bundle the Monaco editor worker in `syson-components` so downstream Vite applications can start with dependency optimization enabled.
 
 === Improvements
 
