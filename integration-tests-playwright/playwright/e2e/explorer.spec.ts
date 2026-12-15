@@ -968,6 +968,12 @@ test.describe('explorer', () => {
     await page.keyboard.insertText(' ');
     await discard.click();
     await expectSameView(editedLine, firstLine);
+
+    await page.keyboard.insertText(' ');
+    await expect(discard).toBeEnabled();
+    await discard.focus();
+    await page.keyboard.press('Enter');
+    await expectSameView(editedLine, firstLine);
   });
 
   test('Recheck conflicts and preserve independent changes at save time', async ({ page }) => {

@@ -145,6 +145,10 @@ Generic warnings also show the affected element's path, so violations on differe
 See xref:features/validation.adoc[Validation] for help interpreting these locations.
 ** Assigning a literal value to an _Attribute_ no longer produces unrelated warnings about parameter redefinition in the _Validation_ view.
 
+* In the _Textual Editor_:
+
+** In Firefox, discarding a draft returns focus to the editor so you can resume typing at the retained caret position.
+
 * When importing SysML text:
 
 ** The import report now flags invalid SysML syntax as an error.
