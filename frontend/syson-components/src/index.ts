@@ -10,6 +10,8 @@
  * Contributors:
  *     Obeo - initial API and implementation
  *******************************************************************************/
+export { CTVExpressionCell } from './extensions/expressions/CTVExpressionCell';
+export { ctvExpressionCellsDocumentTransform } from './extensions/expressions/CTVExpressionCellsDocumentTransform';
 export { DeleteExpressionDiagramToolOverriddenContribution } from './extensions/expressions/DeleteExpressionDiagramToolOverriddenContribution';
 export { DeleteExpressionExplorerToolOverriddenContribution } from './extensions/expressions/DeleteExpressionExplorerToolOverriddenContribution';
 export { DeleteSysMLExpressionMenuContribution } from './extensions/expressions/DeleteSysMLExpressionMenuContribution';

@@ -48,8 +48,7 @@ The validator displays this string verbatim; include `location` in custom messag
 The supplied location combines the document label and the element containment path; `elementLabel` formats other elements referenced by the message.
 Return `Optional.empty()` to use the generic diagnostic, which retains the element location.
 For fixed messages, keep using the existing `ValidationRule` constructor, which preserves the standard diagnostic format.
-- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary
- root feature and redirects incoming explicit relationships through a deleted feature with one explicit target.
+- https://github.com/eclipse-syson/syson/issues/2742[#2742] [services] `DeleteService#deleteFromModel(Element)` now deletes the transitive redefining features of a removed ordinary root feature and redirects incoming explicit relationships through a deleted feature with one explicit target.
 Callers must account for deletions beyond the selected subtree and retargeted surviving relationships.
 Move and replacement code should continue deleting the emptied old membership rather than the moved feature.
 `DeleteService` now requires an `IFeedbackMessageService` constructor argument to report cancelled deletions.
@@ -166,6 +165,7 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2762[#2762] [configurations-table] Keep attributes on fully local paths visible in configuration tables when `Default` is removed from their values, while excluding inherited attributes with fixed effective values.
 - https://github.com/eclipse-syson/syson/issues/2811[#2811] [import] Create object from text fails doesn't report errors in the report
 - https://github.com/eclipse-syson/syson/issues/2779[#2779] [textual-view] Bundle the Monaco editor worker in `syson-components` so downstream Vite applications can start with dependency optimization enabled.
+- https://github.com/eclipse-syson/syson/issues/2841[#2841] [configurations-table] Export `CTVExpressionCell` and `ctvExpressionCellsDocumentTransform` from `syson-components` for downstream applications with custom extension registries.
 
 === Improvements
 
