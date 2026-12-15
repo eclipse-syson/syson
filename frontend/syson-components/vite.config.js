@@ -5,8 +5,13 @@ import { defineConfig } from 'vite';
 
 const require = createRequire(import.meta.url);
 const { peerDependencies = {} } = require('./package.json');
-const isExternal = (id) =>
-  Object.keys(peerDependencies).some((dependency) => id === dependency || id.startsWith(`${dependency}/`));
+const isExternal = (id) => {
+  // Let Vite bundle the inline worker before publishing the library.
+  if (id === 'monaco-editor/esm/vs/editor/editor.worker.js?worker&inline') {
+    return false;
+  }
+  return Object.keys(peerDependencies).some((dependency) => id === dependency || id.startsWith(`${dependency}/`));
+};
 
 export default defineConfig(() => {
   const configuration = {
