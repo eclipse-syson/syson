@@ -219,9 +219,9 @@ test.describe('explorer', () => {
     const message = editor.locator('.marker-widget').getByRole('alert');
     await expect(status.getByText('2 problems', { exact: true })).toBeVisible();
     await page.keyboard.press('F8');
-    await expect(message).toHaveText('line 1:0: A');
+    await expect(message).toHaveText('line 1:1: A');
     await page.keyboard.press('F8');
-    await expect(message).toHaveText('line 1:0: B');
+    await expect(message).toHaveText('line 1:1: B');
 
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.insertText(' updated');
@@ -230,9 +230,9 @@ test.describe('explorer', () => {
     await expect(message).toHaveCount(0);
 
     await page.keyboard.press('F8');
-    await expect(message).toHaveText('line 1:0: A');
+    await expect(message).toHaveText('line 1:1: A');
     await page.keyboard.press('F8');
-    await expect(message).toHaveText('line 1:0: B');
+    await expect(message).toHaveText('line 1:1: B');
 
     diagnostics = ['line 1:0: A'];
     await page.keyboard.press('ControlOrMeta+End');
@@ -240,14 +240,14 @@ test.describe('explorer', () => {
     await expect(status.getByText('1 problem', { exact: true })).toBeVisible();
     await expect(message).toHaveCount(0);
     await page.keyboard.press('F8');
-    await expect(message).toHaveText('line 1:0: A');
+    await expect(message).toHaveText('line 1:1: A');
     validationUnavailable = true;
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.insertText(' again');
     const discard = page.getByRole('button', { name: 'Discard draft' });
     await discard.focus();
     await expect(status.getByText('Validation pending', { exact: true })).toBeVisible();
-    await expect(message).toHaveText('line 1:0: A');
+    await expect(message).toHaveText('line 1:1: A');
     await expect(status.getByText('Draft validation is unavailable.')).toBeVisible();
     await expect(editor.locator('.squiggly-error')).toHaveCount(0);
     await expect(message).toHaveCount(0);
@@ -298,7 +298,7 @@ test.describe('explorer', () => {
       await expect.poll(caretColumnOffset).not.toBeCloseTo(startColumnOffset, 0);
       await expect(problemMessage).toHaveCount(0);
       await page.keyboard.press(shortcut);
-      await expect(problemMessage).toHaveText(/^line 3:6: /);
+      await expect(problemMessage).toHaveText(/^line 3:7: /);
       await expect(caretLine).toHaveText('3');
       await expect.poll(caretColumnOffset).toBeCloseTo(startColumnOffset, 0);
       await page.keyboard.press('Escape');
@@ -343,14 +343,98 @@ test.describe('explorer', () => {
     await expect(firstLine).toBeHidden();
     await page.keyboard.press('F8');
     await expect(firstLine).toBeInViewport();
-    await expect(message).toHaveText(/^line 2:17: /);
+    await expect(message).toHaveText(/^line 2:18: /);
     await expect(message).toBeInViewport();
 
     await expect(secondLine).toBeHidden();
     await page.keyboard.press('F8');
     await expect(secondLine).toBeInViewport();
-    await expect(message).toHaveText(new RegExp(`^line ${emptyLineCount + 3}:11: `));
+    await expect(message).toHaveText(new RegExp(`^line ${emptyLineCount + 3}:12: `));
     await expect(message).toBeInViewport();
+  });
+
+  test('Open a draft diagnostic by clicking it', async ({ page }) => {
+    test.setTimeout(90000);
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+    const draftLines = [
+      'package Package1 {',
+      'view view1 : StandardViewDefinitions::GeneralView;',
+      'package Garage {',
+      'part def Vehicle;;',
+      'part car;',
+      'part other;;',
+      '}',
+      '}',
+    ];
+    const secondProblem = /^line 6:12: \S/;
+
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
+    await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+    const editor = page.locator('.monaco-editor');
+    await editor.locator('.view-lines').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    for (const [index, line] of draftLines.entries()) {
+      if (index > 0) {
+        await page.keyboard.press('Enter');
+      }
+      await page.keyboard.insertText(line);
+    }
+
+    // Add enough blank lines to put the second syntax error outside the editor viewport.
+    const paddingLines = 100;
+    for (let index = 0; index < paddingLines; index++) {
+      await page.keyboard.press('Enter');
+    }
+    await expect(editor.locator('.active-line-number')).toHaveText(String(draftLines.length + paddingLines));
+    const targetLine = editor.locator('.line-numbers').filter({ hasText: /^6$/ });
+    await expect(targetLine).not.toBeInViewport();
+    await page.getByRole('button', { name: 'View diagnostics' }).click();
+    const diagnostics = page.getByRole('dialog', { name: 'Draft diagnostics' });
+    await diagnostics.getByRole('button', { name: secondProblem }).click();
+
+    await expect(diagnostics).toBeHidden();
+    await expect(editor.locator('.active-line-number')).toHaveText('6');
+    await expect(targetLine).toBeInViewport();
+    const message = editor.locator('.marker-widget').getByRole('alert');
+    await expect(message).toHaveText(secondProblem);
+    await expect(message).toBeInViewport();
+    await expect(editor.getByRole('textbox', { name: 'SysML v2 text' })).toBeFocused();
+
+    // Insert between the semicolons to verify the exact caret column.
+    await page.keyboard.insertText('/* caret */');
+    await expect(editor.locator('.view-line').filter({ hasText: 'part other;' })).toHaveText('part other;/* caret */;');
+  });
+
+  test('Open the clicked diagnostic when two marker ranges touch', async ({ page }) => {
+    test.setTimeout(60000);
+    test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
+
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
+    await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+    const editor = page.locator('.monaco-editor');
+    await editor.locator('.view-lines').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('package P { part a : :; }');
+
+    // The colon marker ends where the semicolon marker starts.
+    await page.getByRole('button', { name: 'View diagnostics' }).click();
+    const diagnostics = page.getByRole('dialog', { name: 'Draft diagnostics' });
+    await expect(diagnostics.getByRole('button', { name: /^line 1:22: / })).toBeVisible();
+    const semicolon = diagnostics.getByRole('button', { name: /^line 1:23: / });
+    const messageText = await semicolon.innerText();
+    await semicolon.click();
+
+    const message = editor.locator('.marker-widget').getByRole('alert');
+    await expect(message).toHaveText(messageText);
+    await expect(editor.locator('.peekview-title .dirname')).toHaveText('2 of 2 problems');
+    await expect(message).toBeInViewport();
+    await expect(editor.getByRole('textbox', { name: 'SysML v2 text' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(message).toBeHidden();
+    await page.keyboard.insertText('/* caret */');
+    await expect(editor.locator('.view-line')).toHaveText('package P { part a : :/* caret */; }');
   });
 
   test('Navigate draft problems and close the message when its problem is cleared', async ({ page }) => {
@@ -366,8 +450,8 @@ test.describe('explorer', () => {
       '}',
       '}',
     ];
-    const firstProblem = /^line 4:17: \S/;
-    const secondProblem = /^line 6:11: \S/;
+    const firstProblem = /^line 4:18: \S/;
+    const secondProblem = /^line 6:12: \S/;
 
     const explorer = new PlaywrightExplorer(page);
     await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();

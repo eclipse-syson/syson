@@ -84,6 +84,8 @@ Syntax errors are also underlined in red in the text (1).
 +
 image::hands-on-textual-editor-draft-syntax.png[Syntax error in the draft]
 +
+. Click a problem that shows a line and column.
+The diagnostics popup closes, the caret moves to the problem in the text, and the editor opens its message.
 . Fix the text.
 Here, the `;` missing at the end of line 7 is added.
 . Click `View diagnostics` again to read the remaining problems.
@@ -94,6 +96,9 @@ image::hands-on-textual-editor-draft-diagnostics.png[Unknown name]
 +
 . Fix the text.
 Here, `Pilot` is replaced by `Driver`.
+
+Press `Escape` to close the message and continue editing.
+Problems without a line and column can be read in `View diagnostics`.
 
 Once the check finds no problem and the draft is ready to save, the status bar shows `Draft syntax and references are valid.` and the `Save` button becomes enabled.
 

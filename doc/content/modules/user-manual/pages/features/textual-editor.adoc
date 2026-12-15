@@ -85,6 +85,10 @@ While you edit, it also shows the check of your draft:
 
 == Navigate draft problems
 
+In `View diagnostics`, click a problem with a line and column to move the caret to its position and open its message in the editor.
+Press `Escape` to close the message.
+See xref:hands-on/how-tos/textual-editor.adoc#fix-problems[Fix the problems of a draft] for the steps.
+
 With focus in the text editor, press `F8` for the next marked problem or `Shift+F8` for the previous one.
 On macOS, if the top-row keys control media or system features, hold `Fn` or `Globe` while pressing `F8` or `Shift+F8`.
 
@@ -154,6 +158,7 @@ image::textual-editor-library.png[Read-only library model]
 The *Advanced* tab of the {details} view lets you set combinations of properties that the {sysmlv2} textual notation cannot express.
 For example, a part that is both abstract (1) and an end feature (2) is written `end abstract part`, which is not valid {sysmlv2} (3).
 Since such a text could never be saved, the textual editor shows it read-only, explains why in a banner and underlines the errors.
+Click `View diagnostics`, then a problem with a line and column, to navigate to its position and open its message.
 
 image::textual-editor-unreadable.png[SysON cannot read back the text it wrote]
 

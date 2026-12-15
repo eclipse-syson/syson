@@ -36,10 +36,12 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useMemo,
   useState,
 } from 'react';
 
 import { textualDraftStorageKey } from './textualDraftStorage';
+import { parseDiagnostic } from './textualDiagnostic';
 import {
   TextualDraftDiagnosticsButton,
   TextualDraftValidation,
@@ -348,11 +350,25 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       [representationId]
     );
 
+    const diagnosticScope = useMemo(
+      () => Symbol('diagnostic-model'),
+      [content?.documentId, writable, draft?.text, content?.text]
+    );
+    const [revealDiagnostic, setRevealDiagnostic] = useState<{ message: string; scope: symbol }>();
+    const consumeDiagnostic = useCallback(() => setRevealDiagnostic(undefined), []);
+    useEffect(() => {
+      setRevealDiagnostic((request) => (request?.scope === diagnosticScope ? request : undefined));
+    }, [diagnosticScope]);
     const [editorReady, setEditorReady] = useState<boolean>(false);
     const [wordWrap, setWordWrap] = useState<boolean>(false);
     const draftActionsRef = useRef<HTMLDivElement>(null);
     const canReveal = editorReady && !!selectedRange;
     const revealLabel = 'Reveal selection in the textual editor';
+    const displayedDiagnostics = unreadable
+      ? content?.syntaxErrors
+      : draft && !draft.saveId && Array.isArray(validation)
+      ? validation
+      : undefined;
     const status = dirty ? 'Local draft' : writable && !unreadable && !snapshotUnavailable ? 'Saved' : 'Read-only';
     if (!content && !loading) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
@@ -423,8 +439,11 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               Retry validation
             </Button>
           )}
-          {draft && !draft.saveId && Array.isArray(validation) && validation.length > 0 && (
-            <TextualDraftDiagnosticsButton diagnostics={validation} />
+          {!!displayedDiagnostics?.length && (
+            <TextualDraftDiagnosticsButton
+              diagnostics={displayedDiagnostics}
+              onNavigate={(message) => setRevealDiagnostic({ message, scope: diagnosticScope })}
+            />
           )}
           {draft?.saveId && !saving && (
             <Button size="small" onClick={save}>
@@ -514,7 +533,8 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
           {content && unreadable && (
             <Alert severity="error" sx={{ borderRadius: 0 }}>
               SysON cannot read back the text it wrote for this document, so the text cannot be edited. Edit the model
-              in another representation, and please report this problem. First error: {content.syntaxErrors[0]}
+              in another representation, and please report this problem. First error:{' '}
+              {parseDiagnostic(content.syntaxErrors[0] ?? '')?.label ?? content.syntaxErrors[0]}
             </Alert>
           )}
           {snapshotUnavailable && (
@@ -543,6 +563,8 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               <TextualViewEditor
                 key={`${content.documentId}:${writable}`}
                 draft={draft}
+                revealDiagnostic={revealDiagnostic?.scope === diagnosticScope ? revealDiagnostic : undefined}
+                onDiagnosticHandled={consumeDiagnostic}
                 draftActionsRef={draftActionsRef}
                 diagnostics={
                   draft
