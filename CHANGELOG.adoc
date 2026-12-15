@@ -166,6 +166,7 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2811[#2811] [import] Create object from text fails doesn't report errors in the report
 - https://github.com/eclipse-syson/syson/issues/2779[#2779] [textual-view] Bundle the Monaco editor worker in `syson-components` so downstream Vite applications can start with dependency optimization enabled.
 - https://github.com/eclipse-syson/syson/issues/2841[#2841] [configurations-table] Export `CTVExpressionCell` and `ctvExpressionCellsDocumentTransform` from `syson-components` for downstream applications with custom extension registries.
+- https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Restore editor focus after discarding a draft in Firefox.
 
 === Improvements
 

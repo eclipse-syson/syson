@@ -379,13 +379,18 @@ export const TextualViewEditor = ({
       editor.setScrollTop(editor.getTopForLineNumber(caret.lineNumber) - top);
       applyingRefresh.current = false;
     }
-    // A draft action can still have focus while its button is being disabled.
-    const activeElement = document.activeElement;
-    if (
-      draftCleared &&
-      (!activeElement || activeElement === document.body || draftActionsRef?.current?.contains(activeElement))
-    ) {
-      editor.focus();
+    if (draftCleared) {
+      // Firefox can finish moving focus off the disabled button after this layout effect runs.
+      window.requestAnimationFrame(() => {
+        const activeElement = document.activeElement;
+        if (
+          !draftShown.current &&
+          editor.getDomNode()?.isConnected &&
+          (!activeElement || activeElement === document.body || draftActionsRef?.current?.contains(activeElement))
+        ) {
+          editor.focus();
+        }
+      });
     }
     if (shown !== text || displayed.current.elementRanges !== elementRanges) {
       tracked.current.declarations.clear();
