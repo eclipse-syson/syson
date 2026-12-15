@@ -55,12 +55,12 @@ var moduleCoverageData = List.of(
   new ModuleCoverage("syson-sysml-rest-api-services", 93.0),
   new ModuleCoverage("syson-sysml-serializer", 97.0),
   new ModuleCoverage("syson-sysml-validation", 97.0),
-  new ModuleCoverage("syson-table-configurations-view", 94.0),
+  new ModuleCoverage("syson-table-configurations-view", 95.0),
   new ModuleCoverage("syson-table-requirements-view", 79.0),
   new ModuleCoverage("syson-table-services", 100.0),
   new ModuleCoverage("syson-textual-view", 90.0),
   new ModuleCoverage("syson-tree-explorer-view", 94.0),
-  new ModuleCoverage("syson-tree-services", 80.0)
+  new ModuleCoverage("syson-tree-services", 81.0)
 );
 
 void display(String module, double coverage, double expected) {

@@ -74,6 +74,7 @@ import org.eclipse.sirius.components.graphql.tests.ExecuteEditingContextFunction
 import org.eclipse.sirius.components.graphql.tests.api.IGraphQLRequestor;
 import org.eclipse.sirius.components.trees.TreeItem;
 import org.eclipse.sirius.components.trees.tests.graphql.DeleteTreeItemMutationRunner;
+import org.eclipse.sirius.components.trees.tests.graphql.InitialDirectEditTreeItemLabelQueryRunner;
 import org.eclipse.sirius.components.trees.tests.graphql.RenameTreeItemMutationRunner;
 import org.eclipse.sirius.components.trees.tests.graphql.TreeItemPaletteExecutor;
 import org.eclipse.sirius.web.application.document.dto.CreateDocumentInput;
@@ -167,6 +168,9 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
     private RenameTreeItemMutationRunner renameTreeItemMutationRunner;
 
     @Autowired
+    private InitialDirectEditTreeItemLabelQueryRunner initialDirectEditTreeItemLabelQueryRunner;
+
+    @Autowired
     private UndoMutationRunner undoMutationRunner;
 
     @Autowired
@@ -237,31 +241,39 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         this.givenInitialServerState.initialize();
     }
 
-    /** Verifies that a new document exposes a single textual view that the Explorer can open without offering duplication. */
+    /** Verifies that the Explorer displays, renames, and opens a new document's textual view. */
     @Test
     @DisplayName("A new SysML document shows its textual view in the Explorer before it is opened")
     public void showsDefaultTextualViewForNewDocument() {
         String context = GeneralViewWithTopNodesTestProjectData.EDITING_CONTEXT_ID;
-        String documentId = this.createSysMLDocument(context, "Garage.sysml");
+        String documentName = "Garage.sysml";
+        String viewName = "Garage Text";
+        String documentId = this.createSysMLDocument(context, documentName);
 
         var semanticData = this.semanticData(context);
-        String textualViewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId().toString();
+        UUID textualViewId = this.onlyTextualView(semanticData, documentId).getRepresentationMetadataId();
 
         var explorerInput = this.explorerInput(context, documentId);
         StepVerifier.create(this.explorerEventSubscriptionRunner.run(explorerInput).flux())
-                .consumeNextWith(assertRefreshedTreeThat(tree -> {
-                    assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
-                            .singleElement().satisfies(document -> assertThat(document.getChildren()).extracting(TreeItem::getId).contains(textualViewId));
-                }))
-                .then(() -> this.treeItemPaletteExecutor.execute(context, explorerInput.representationId(), textualViewId)
+                .consumeNextWith(this.assertDocumentAndViewLabel(documentId, textualViewId, documentName, documentName))
+                .then(() -> this.treeItemPaletteExecutor.execute(context, explorerInput.representationId(), textualViewId.toString())
                         .hasPaletteEntriesIds(entries -> assertThat(entries).doesNotContain(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_REPRESENTATION)))
+                .then(() -> {
+                    var result = this.initialDirectEditTreeItemLabelQueryRunner.run(Map.of(
+                            "editingContextId", context, "representationId", explorerInput.representationId(), "treeItemId", textualViewId));
+                    assertThat(JsonPath.<String>read(result.data(), "$.data.viewer.editingContext.representation.description.initialDirectEditTreeItemLabel"))
+                            .isEqualTo(documentName);
+                    this.renameTreeItem(explorerInput, UUID.randomUUID(), textualViewId.toString(), viewName, SuccessPayload.class);
+                })
+                .consumeNextWith(this.assertDocumentAndViewLabel(documentId, textualViewId, documentName, viewName))
                 .thenCancel()
                 .verify(Duration.ofSeconds(10));
 
         var opened = this.createRepresentationMutationRunner.run(new CreateRepresentationInput(UUID.randomUUID(), context, TextualViewDescription.ID, documentId, "textual representation"));
         String openedId = JsonPath.read(opened.data(), "$.data.createRepresentation.representation.id");
-        assertThat(openedId).isEqualTo(textualViewId);
+        assertThat(openedId).isEqualTo(textualViewId.toString());
         assertThat(this.documentViews(semanticData, documentId)).hasSize(1);
+        assertThat(this.onlyTextualView(semanticData, documentId).getLabel()).isEqualTo(viewName);
     }
 
     /** Verifies that uploading SysML text creates a view for the imported document. */
@@ -493,18 +505,18 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         doReturn(new Failure<Void>("Simulated rejected label update")).when(this.metadataUpdateService)
                 .updateLabel(argThat(cause -> failedId.equals(cause.id())), any(), any(), any());
 
-        var originalDocument = this.assertDocumentAndViewLabel(documentId, viewId, originalName);
+        var originalDocument = this.assertDocumentAndViewLabel(documentId, viewId, originalName, originalName);
         StepVerifier.create(this.explorerEventSubscriptionRunner.run(explorer).flux())
                 .consumeNextWith(originalDocument)
-                .then(() -> this.renameDocument(explorer, failedId, documentId, newName, ErrorPayload.class))
+                .then(() -> this.renameTreeItem(explorer, failedId, documentId, newName, ErrorPayload.class))
                 .consumeNextWith(originalDocument)
                 .then(() -> {
                     assertThat(this.persistedDocuments(semanticData)).filteredOn(document -> UUID.fromString(documentId).equals(document.getId()))
                             .extracting(Document::getName).containsExactly(originalName);
                     assertThat(this.onlyTextualView(semanticData, documentId).getLabel()).isEqualTo(originalName);
-                    this.renameDocument(explorer, renameId, documentId, newName, SuccessPayload.class);
+                    this.renameTreeItem(explorer, renameId, documentId, newName, SuccessPayload.class);
                 })
-                .consumeNextWith(this.assertDocumentAndViewLabel(documentId, viewId, newName))
+                .consumeNextWith(this.assertDocumentAndViewLabel(documentId, viewId, newName, newName))
                 .then(() -> {
                     assertThat(this.onlyTextualView(semanticData, documentId).getLabel()).isEqualTo(newName);
                     this.undoDocumentChange(context, renameId);
@@ -536,13 +548,17 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         assertThat(this.onlyTextualView(this.semanticData(context), documentId).getLabel()).isEqualTo(newName);
     }
 
-    /** Asserts the labels of both the document and its textual representation in a refreshed tree. */
-    private Consumer<Object> assertDocumentAndViewLabel(String documentId, UUID viewId, String name) {
+    /** Asserts the document and textual view names and the styling of the view's type suffix. */
+    private Consumer<Object> assertDocumentAndViewLabel(String documentId, UUID viewId, String documentName, String viewName) {
         return assertRefreshedTreeThat(tree -> assertThat(tree.getChildren()).filteredOn(item -> documentId.equals(item.getId()))
                 .singleElement().satisfies(document -> {
-                    assertThat(document.getLabel().toString()).isEqualTo(name);
+                    assertThat(document.getLabel().toString()).isEqualTo(documentName);
                     assertThat(document.getChildren()).filteredOn(view -> viewId.toString().equals(view.getId()))
-                            .singleElement().satisfies(view -> assertThat(view.getLabel().toString()).isEqualTo(name));
+                            .singleElement().satisfies(view -> {
+                                assertThat(view.getLabel().toString()).isEqualTo(viewName + " [TextualView]");
+                                assertThat(view.getLabel().styledStringFragments()).filteredOn(fragment -> " [TextualView]".equals(fragment.text()))
+                                        .singleElement().satisfies(fragment -> assertThat(fragment.styledStringFragmentStyle().getForegroundColor()).isEqualTo("#ab8b01"));
+                            });
                 }));
     }
 
@@ -552,9 +568,9 @@ public class TextualRepresentationControllerIntegrationTests extends AbstractInt
         assertThat(JsonPath.<String>read(result.data(), "$.data.deleteTreeItem.__typename")).isEqualTo(expected.getSimpleName());
     }
 
-    /** Runs a document rename and checks the mutation result. */
-    private void renameDocument(ExplorerEventInput explorer, UUID id, String documentId, String name, Class<? extends IPayload> expected) {
-        var result = this.renameTreeItemMutationRunner.run(new RenameTreeItemInput(id, explorer.editingContextId(), explorer.representationId(), UUID.fromString(documentId), name));
+    /** Runs an Explorer rename and checks the mutation result. */
+    private void renameTreeItem(ExplorerEventInput explorer, UUID id, String treeItemId, String name, Class<? extends IPayload> expected) {
+        var result = this.renameTreeItemMutationRunner.run(new RenameTreeItemInput(id, explorer.editingContextId(), explorer.representationId(), UUID.fromString(treeItemId), name));
         assertThat(JsonPath.<String>read(result.data(), "$.data.renameTreeItem.__typename")).isEqualTo(expected.getSimpleName());
     }
 

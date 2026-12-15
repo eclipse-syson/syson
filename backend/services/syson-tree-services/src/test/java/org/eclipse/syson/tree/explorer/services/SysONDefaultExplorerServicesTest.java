@@ -57,6 +57,7 @@ import org.eclipse.syson.tree.explorer.fragments.LibrariesDirectory;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerFragment;
 import org.eclipse.syson.tree.explorer.services.api.ISysONDefaultExplorerService;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerFilterService;
+import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,6 +137,16 @@ public class SysONDefaultExplorerServicesTest {
         assertThat(this.defaultExplorerService.hasChildren(element, editingContext, List.of(), List.of(), List.of())).isFalse();
         assertThat(this.defaultExplorerService.hasChildren(element, editingContext, List.of(unrelated), List.of(), List.of())).isFalse();
         assertThat(this.defaultExplorerService.hasChildren(element, editingContext, List.of(unrelated, attached), List.of(), List.of())).isTrue();
+    }
+
+    /** Checks that a textual representation supplies its suffix through the type label. */
+    @Test
+    @DisplayName("A textual representation has the [TextualView] type suffix in the Explorer")
+    public void labelsTextualViewType() {
+        var metadata = mock(RepresentationMetadata.class);
+        when(metadata.getDescriptionId()).thenReturn(SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID);
+
+        assertThat(this.defaultExplorerService.getType(metadata)).isEqualTo(" [TextualView]");
     }
 
     /** Checks that an expanded model element reads only metadata that targets it. */
