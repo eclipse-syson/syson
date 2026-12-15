@@ -168,6 +168,7 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2841[#2841] [configurations-table] Export `CTVExpressionCell` and `ctvExpressionCellsDocumentTransform` from `syson-components` for downstream applications with custom extension registries.
 - https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Restore editor focus after discarding a draft in Firefox.
 - https://github.com/eclipse-syson/syson/issues/2786[#2786] [parser] Point missing semicolon errors to the incomplete SysML declaration
+- https://github.com/eclipse-syson/syson/issues/2786[#2786] [parser] Point missing semicolon errors to the incomplete SysML declaration
 
 === Improvements
 
@@ -193,6 +194,7 @@ Display literal values and always append member identifiers, including when they
 Preserve related-element traversal order to make cascading deletion previews reproducible.
 - https://github.com/eclipse-syson/syson/issues/2766[#2766] [textual-view] Jump to the next or previous problem in a SysML draft
 - https://github.com/eclipse-syson/syson/issues/2803[#2803] [explorer] Append a gold `[TextualView]` suffix to textual representation names in the _Explorer_. The rename field shows only the representation name.
+- https://github.com/eclipse-syson/syson/issues/2796[#2796] [textual-view] Add word wrap to the textual editor.
 
 === New features
 
