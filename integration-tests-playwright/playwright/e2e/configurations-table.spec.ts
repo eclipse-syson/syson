@@ -73,7 +73,7 @@ test.describe('configurations table', () => {
     await page.goto(`/projects/${projectId}/edit`);
 
     const explorer = new PlaywrightExplorer(page);
-    await explorer.expand('SysMLv2.sysml');
+    await explorer.expandDocument('SysMLv2.sysml');
     await explorer.explorerLocator.getByTestId('Package1-more').click();
     await page.getByTestId('Palette').getByTestId('delete').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
@@ -105,7 +105,7 @@ test.describe('configurations table', () => {
     const inheritedValueColumnIndex = await inheritedValueColumn.getAttribute('data-index');
     expect(inheritedValueColumnIndex).toBeTruthy();
     const inheritedValue = row.locator(`td[data-index="${inheritedValueColumnIndex}"]`);
-    await expect(value).toHaveText('');
+    await expect(value).toHaveText('3');
     await expect(inheritedValue).toHaveText('3');
 
     await value.click();
@@ -130,13 +130,14 @@ test.describe('configurations table', () => {
     await expect(dialog.getByRole('heading', { name: 'Edit Expression' })).toBeVisible();
   });
 
-  test('WHEN opening and clearing a value in the configuration form THEN the real table widget refreshes its local value', async ({
+  test('GIVEN a configured attribute, WHEN clearing its local value in the configurations table, THEN the inherited value remains after reloading', async ({
     page,
   }) => {
+    // GIVEN a local default of 2 redefining an inherited default of 1.
     const explorer = new PlaywrightExplorer(page);
     await explorer.insertTextualSysMLv2(
       'Namespace',
-      `package FormConfiguration {
+      `package TableConfiguration {
         part def System {
           attribute count default = 1;
         }
@@ -145,10 +146,10 @@ test.describe('configurations table', () => {
         }
       }`
     );
-    await explorer.expand('FormConfiguration');
-    await explorer.createRepresentation('configured', 'Configurations Form', 'Configuration form');
+    await explorer.expand('TableConfiguration');
+    await explorer.createRepresentation('configured', 'Configurations Table View', 'Configuration table');
 
-    const table = page.locator('[data-representation-kind="form"]').getByRole('table');
+    const table = page.getByRole('table');
     const row = table.getByRole('row').filter({ has: page.getByRole('img', { name: 'count', exact: true }) });
     const value = row.getByTestId('ctv-edit-expression');
     await expect(value).toHaveText('2 (default)');
@@ -159,9 +160,12 @@ test.describe('configurations table', () => {
     const input = dialog.getByTestId('edit-sysml-expression-modal-textarea').locator('textarea:visible');
     await expect(dialog.getByRole('heading', { name: 'Edit Expression' })).toBeVisible();
     await expect(input).toHaveValue('2');
+
+    // WHEN clearing the local expression.
     await input.fill('');
     await dialog.getByTestId('edit-expression-submit').click();
     await expect(dialog).toBeHidden();
+    // THEN the local cell refreshes while the inherited default remains available, including after reloading.
     await expect(value).toHaveText('');
     await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible();
 
@@ -201,7 +205,7 @@ test.describe('configurations table', () => {
       .getByRole('cell', { name: 'red', exact: true })
       .filter({ hasNot: page.getByRole('combobox') });
     await expect(select).toBeVisible();
-    await expect(select).toHaveText('');
+    await expect(select).toHaveText('red');
     await expect(row.getByTestId('ctv-edit-expression')).toHaveCount(0);
     await expect(inheritedValue).toBeVisible();
 
@@ -218,6 +222,38 @@ test.describe('configurations table', () => {
     await expect(select).toHaveText('red');
     await expect(inheritedValue).toBeVisible();
     await expect(row).toHaveCount(1);
+  });
+
+  test('WHEN choosing an anonymous enumeration literal THEN Value shows the local choice', async ({ page }) => {
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.insertTextualSysMLv2(
+      'Namespace',
+      `package AnonymousEnumerationConfiguration {
+        enum def SizeChoice :> ScalarValues::Real {
+          = 60.0;
+          = 70.0;
+        }
+        part def SizedPart {
+          attribute size : SizeChoice default = 60.0;
+        }
+        part sized : SizedPart;
+      }`
+    );
+    await explorer.expand('AnonymousEnumerationConfiguration');
+    await explorer.createRepresentation('sized', 'Configurations Table View', 'Size configuration');
+
+    const row = page
+      .getByRole('table')
+      .getByRole('row')
+      .filter({ has: page.getByRole('img', { name: /^\^?size$/ }) });
+    const select = row.getByRole('combobox');
+    await expect(select).toHaveText('60.0');
+    await select.click();
+    await expect(page.getByRole('option')).toHaveText(['60.0', '70.0']);
+    await page.getByRole('option', { name: '70.0', exact: true }).click();
+
+    await expect(select).toHaveText('70.0');
+    await expect(row.getByRole('cell', { name: '60.0', exact: true })).toBeVisible();
   });
 
   for (const alreadyConfigured of [false, true]) {
@@ -307,7 +343,7 @@ test.describe('configurations table', () => {
         return labels.map((label) => label.replace(/\^/g, '').trim());
       })
       .toEqual(['a3', 'p1.a1', 'p1.x', 'p1.a2']);
-    await expect(table.getByTestId('ctv-edit-expression')).toHaveText(['', '', '', '']);
+    await expect(table.getByTestId('ctv-edit-expression')).toHaveText(['3', '', '', '']);
 
     const row = rows.filter({ has: page.getByRole('img', { name: /^\^?p1\.\^?x$/ }) });
     await row.getByTestId('ctv-edit-expression').click();

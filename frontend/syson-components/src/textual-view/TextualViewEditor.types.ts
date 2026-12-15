@@ -11,6 +11,8 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import type { RefObject } from 'react';
+
 export interface TextualElementRange {
   elementId: string;
   start: number;
@@ -27,7 +29,8 @@ export interface TextualDraft {
 
 export interface TextualViewEditorProps {
   draft: TextualDraft | null;
-  diagnostics?: string[];
+  draftActionsRef?: RefObject<HTMLDivElement | null>;
+  diagnostics?: string[] | 'unavailable';
   snapshotId: string | null;
   onDraftChange: (draft: TextualDraft | null) => void;
   onReady: () => void;

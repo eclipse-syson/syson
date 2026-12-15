@@ -43,6 +43,37 @@ public class SysMLMergeSessionContractTest {
 
     private final SysMLTextualDocuments documents = SysMLTextualDocuments.withStandardLibraries();
 
+    @Test
+    public void resolvesRedefinedLibraryDimensionsIndependently() {
+        String folder = "threeway/dimensions/";
+        Resource current = this.loadFixture(folder + "current");
+        SysMLMergeSession session = this.prepareFixture(folder, current);
+
+        List<SysMLConflict> conflicts = session.mergeNonConflictingChanges().pendingConflicts();
+        assertThat(conflicts).hasSize(2);
+        SysMLConflict length = conflicts.stream().filter(conflict -> conflict.draftChanges().stream()
+                .anyMatch(change -> change.description().contains("'32'"))).findFirst().orElseThrow();
+        SysMLMergeReport report = session.resolve(List.of(new SysMLConflictDecision(length.id(), ConflictResolution.TAKE_DRAFT)));
+
+        assertThat(report.pendingConflicts()).hasSize(1);
+        SysMLConflict width = report.pendingConflicts().getFirst();
+        assertThat(session.resolve(List.of(new SysMLConflictDecision(width.id(), ConflictResolution.KEEP_CURRENT))).isComplete()).isTrue();
+        this.assertModel(current, folder + "merged");
+    }
+
+    @DisplayName("Two original definitions compete for the same draft name")
+    @Test
+    public void blocksTwoRenameCandidatesForOneDraftDeclaration() {
+        String folder = "threeway/competing-renames/";
+        Resource current = this.loadFixture(folder + "origin");
+
+        SysMLMergePreparation preparation = new SysMLThreeWayMerger().prepareTextualDraft(List.of(this.loadFixture(folder + "origin")), List.of(current),
+                List.of(this.loadFixture(folder + "draft")));
+
+        assertThat(preparation.isBlocked()).isTrue();
+        assertThat(preparation.blockingDiagnostics()).singleElement().asString().contains("Ambiguous rename", "Workshop::Saw", "Tool");
+    }
+
     @DisplayName("GIVEN a draft change requiring a change in conflict, WHEN merging the non conflicting changes, THEN it is reported as blocked and not merged")
     @Test
     public void blocksChangesRequiringAConflictingChange() {

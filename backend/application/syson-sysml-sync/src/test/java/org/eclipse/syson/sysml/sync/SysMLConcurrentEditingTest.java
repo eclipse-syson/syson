@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.syson.sysml.Dependency;
 import org.eclipse.syson.sysml.Element;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ public class SysMLConcurrentEditingTest {
     @ValueSource(strings = { "requirements-review", "powertrain-wiring", "lamp-states", "bike-values", "action-flow", "fuel-flows", "enum-literals",
         "concurrent-deletions", "move-and-edit", "vehicle-model", "rename-next-to-addition", "replace-element", "crossed-renames", "reorder-members",
         "interface-wiring", "renamed-state", "dependencies", "flags-and-short-names", "metadata", "package-move", "identical-comments", "use-case-actors",
-        "large-refactoring", "rename-and-edit" })
+        "large-refactoring", "rename-and-edit", "anonymous-dependency" })
     public void mergesNonConflictingSessions(String scenario) {
         String folder = "threeway/scenarios/" + scenario + "/";
         this.assertMergedWithoutDecision(this.version(folder, "origin"), this.version(folder, "current"), this.version(folder, "draft"),
@@ -73,6 +74,20 @@ public class SysMLConcurrentEditingTest {
         this.assertMergedWithoutDecision(this.version(folder, "origin"), current, this.version(folder, "draft"), this.version(folder, "merged"));
 
         assertThat(SysMLTextualDocuments.find(current.get(0), "Garage::Motor")).containsSame(engine);
+    }
+
+    @Test
+    public void keepsTheIdentityOfARenamedDependencySupplier() {
+        String folder = "threeway/scenarios/rename-dependency-target/";
+        List<Resource> current = this.version(folder, "current");
+        Resource model = current.getFirst();
+        Element logger = SysMLTextualDocuments.find(model, "Telemetry::Logger").orElseThrow();
+
+        this.assertMergedWithoutDecision(this.version(folder, "origin"), current, this.version(folder, "draft"), this.version(folder, "merged"));
+
+        assertThat(SysMLTextualDocuments.find(model, "Telemetry::Recorder")).containsSame(logger);
+        Dependency feeds = (Dependency) SysMLTextualDocuments.find(model, "Telemetry::feeds").orElseThrow();
+        assertThat(feeds.getSupplier().getFirst()).isSameAs(logger);
     }
 
     private List<Resource> version(String folder, String version) {

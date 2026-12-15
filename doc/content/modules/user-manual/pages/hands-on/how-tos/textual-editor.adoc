@@ -8,11 +8,9 @@ Read xref:features/textual-editor.adoc#how-it-works[how the textual editor works
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-To open a model as text, follow these steps:
+Expand the document in the {explorer} and click its textual representation.
+You can also select `Open in Textual Editor` from the document's {explorer-menu}.
 
-. Click the {explorer-menu} next to the model in the {explorer}.
-. Click `Open in Textual Editor`.
-+
 image::hands-on-textual-editor-open-menu.png[Open in Textual Editor]
 
 The textual editor opens in a new tab named after the model.
@@ -76,17 +74,17 @@ When you undo all your edits, the status bar shows `Saved` again.
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-When the check finds problems, a red button in the status bar tells how many.
+When the check finds problems, the status bar shows how many.
 To fix them, follow these steps:
 
-. Click the red button to read the problems.
+. Click `View diagnostics` in the action row to read the problems.
 Syntax errors are also underlined in red in the text (1).
 +
-image::hands-on-textual-editor-draft-syntax.png[Syntax error and unknown name]
+image::hands-on-textual-editor-draft-syntax.png[Syntax error in the draft]
 +
 . Fix the text.
 Here, the `;` missing at the end of line 7 is added.
-. Click the red button again to read the remaining problems.
+. Click `View diagnostics` again to read the remaining problems.
 Problems other than syntax errors are not underlined in the text.
 Here, no element named `Pilot` exists.
 +
@@ -95,7 +93,7 @@ image::hands-on-textual-editor-draft-diagnostics.png[Unknown name]
 . Fix the text.
 Here, `Pilot` is replaced by `Driver`.
 
-Once the check finds no problem, the status bar shows `Draft syntax and references are valid.` and the `Save` button appears.
+Once the check finds no problem and the draft is ready to save, the status bar shows `Draft syntax and references are valid.` and the `Save` button becomes enabled.
 
 image::hands-on-textual-editor-draft-valid.png[Valid draft]
 
@@ -162,7 +160,7 @@ image::hands-on-textual-editor-undone.png[Save undone from the Explorer]
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-To drop your edits, click `Discard draft`, at the right of the status bar.
+To drop your edits, click `Discard draft` in the action row.
 The textual editor shows the current text of the model again.
 
 [#resolve-conflict]
@@ -175,14 +173,14 @@ Here, the draft renames the part `engine` to `motor`, while someone renamed it `
 
 To resolve a conflict, follow these steps:
 
-. Click the red button in the status bar to read the conflict.
+. Click `View diagnostics` in the action row to read the conflict.
 It names the element both changes apply to.
 +
 image::hands-on-textual-editor-conflict-diagnostics.png[Conflict description]
 +
 . Make your draft agree with the model.
 Here, the part is renamed `powerUnit` in the text.
-. The conflict disappears and the `Save` button appears again.
+. The conflict disappears and the `Save` button becomes enabled again.
 +
 image::hands-on-textual-editor-conflict-resolved.png[Draft agreeing with the model]
 +

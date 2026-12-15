@@ -156,6 +156,7 @@ root-namespace	parseRootNamespace	rootNamespace/library/sysml/VectorCalculations
 root-namespace	parseRootNamespace	rootNamespace/library/sysml/VerificationCases.sysml
 root-namespace	parseRootNamespace	rootNamespace/library/sysml/Views.sysml
 root-namespace	parseRootNamespace	rootNamespace/nonASCII_UNRESTRICTED_NAME/sysml/package.sysml
+root-namespace	parseRootNamespace	rootNamespace/stateWithGuard/sysml/package.sysml
 root-namespace	parseRootNamespace	rootNamespace/sysand_CDF_Reference_Data_Library_1.0.0/sysml/CDFReferenceDataLibrary.sysml
 root-namespace	parseRootNamespace	rootNamespace/sysand_Comet_Interceptor_1.0.0/sysml/CometInterceptor.sysml
 root-namespace	parseRootNamespace	rootNamespace/sysand_DETECT_1.2.0/sysml/detect_criteria_list.sysml
@@ -1945,6 +1946,7 @@ semantic	parseRootNamespace	rootNamespace/library/sysml/VectorCalculations.sysml
 semantic	parseRootNamespace	rootNamespace/library/sysml/VerificationCases.sysml
 semantic	parseRootNamespace	rootNamespace/library/sysml/Views.sysml
 semantic	parseRootNamespace	rootNamespace/nonASCII_UNRESTRICTED_NAME/sysml/package.sysml
+semantic	parseRootNamespace	rootNamespace/stateWithGuard/sysml/package.sysml
 semantic	parseRootNamespace	rootNamespace/sysand_CDF_Reference_Data_Library_1.0.0/sysml/CDFReferenceDataLibrary.sysml
 semantic	parseRootNamespace	rootNamespace/sysand_Comet_Interceptor_1.0.0/sysml/CometInterceptor.sysml
 semantic	parseRootNamespace	rootNamespace/sysand_DETECT_1.2.0/sysml/detect_criteria_list.sysml

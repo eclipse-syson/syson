@@ -39,7 +39,11 @@ import {
 } from 'react';
 
 import { textualDraftStorageKey } from './textualDraftStorage';
-import { TextualDraftValidation, useTextualDraftValidation } from './TextualDraftValidation';
+import {
+  TextualDraftDiagnosticsButton,
+  TextualDraftValidation,
+  useTextualDraftValidation,
+} from './TextualDraftValidation';
 import { useTextualDraft } from './useTextualDraft';
 import { TextualDraft, TextualElementRange } from './TextualViewEditor.types';
 
@@ -344,6 +348,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     );
 
     const [editorReady, setEditorReady] = useState<boolean>(false);
+    const draftActionsRef = useRef<HTMLDivElement>(null);
     const canReveal = editorReady && !!selectedRange;
     const revealLabel = 'Reveal selection in the textual editor';
     const status = dirty ? 'Local draft' : writable && !unreadable && !snapshotUnavailable ? 'Saved' : 'Read-only';
@@ -369,25 +374,17 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             }
           }
         }}>
-        <Box
-          role="group"
-          aria-label="Textual editor status"
-          sx={{
-            flex: '0 0 36px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1.5,
-            px: 1,
-            borderBottom: 1,
-            borderColor: 'divider',
-          }}>
+        <Box role="group" aria-label="Textual editor status" sx={{ flexShrink: 0 }}>
           <Box
             sx={{
-              flex: 1,
+              minHeight: 36,
               minWidth: 0,
               display: 'flex',
               alignItems: 'center',
               gap: 1.5,
+              px: 1,
+              borderBottom: 1,
+              borderColor: 'divider',
               typography: 'caption',
               color: 'text.secondary',
               whiteSpace: 'nowrap',
@@ -403,9 +400,10 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 sx={{ '@media (prefers-reduced-motion: reduce)': { display: 'none' } }}
               />
             )}
-            <span role="status">{editorReady ? status : 'Loading textual editor…'}</span>
-            {dirty && <span>Drafts expire after 7 days without edits.</span>}
-            {draft && !draft.saveId && <TextualDraftValidation result={validation} retry={retryValidation} />}
+            <span>
+              Editor state: <span role="status">{editorReady ? status : 'Loading textual editor…'}</span>
+            </span>
+            {draft && !draft.saveId && <TextualDraftValidation result={validation} />}
             {pendingRefresh && (dirty || !error) && (
               <Box component="span" role="status" sx={{ color: 'warning.dark' }}>
                 {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
@@ -425,36 +423,82 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             {dirty && saveError && <span role="alert">{saveError}</span>}
             {saveQueued && !canSave && <span role="status">Save queued</span>}
             {saving && <span role="status">Saving…</span>}
-            {draft?.saveId && !saving && (
-              <Button size="small" onClick={save}>
-                Confirm save
-              </Button>
-            )}
-            {canSave && !saveQueued && (
-              <Button variant="contained" size="small" aria-keyshortcuts="Control+S Meta+S" onClick={save}>
-                Save
-              </Button>
-            )}
-            {dirty && (
-              <Button
-                disabled={saving}
-                size="small"
-                color="inherit"
-                sx={{ ml: 'auto' }}
-                onClick={() => {
-                  if (changeDraft(null)) {
-                    // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
-                    void refetch().catch(() => {
-                      /* The query exposes the error to the editor. */
-                    });
-                  }
-                }}>
-                Discard draft
-              </Button>
-            )}
+            {dirty && <span>(Drafts expire after 7 days without edits.)</span>}
           </Box>
+          {error && (
+            <Alert severity="warning" sx={{ borderRadius: 0 }}>
+              The text may be out of date. {error.message}
+            </Alert>
+          )}
+          {content && unreadable && (
+            <Alert severity="error" sx={{ borderRadius: 0 }}>
+              SysON cannot read back the text it wrote for this document, so the text cannot be edited. Edit the model
+              in another representation, and please report this problem. First error: {content.syntaxErrors[0]}
+            </Alert>
+          )}
+          {snapshotUnavailable && (
+            <Alert severity="warning" sx={{ borderRadius: 0 }}>
+              The project is too large to keep a merge snapshot. The text is read-only.
+            </Alert>
+          )}
+        </Box>
+        <Box
+          role="group"
+          aria-label="Textual editor actions"
+          sx={{
+            flexShrink: 0,
+            minHeight: 36,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 1.5,
+            px: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}>
+          <Box ref={draftActionsRef} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Button
+              variant="contained"
+              disabled={!canSave || saveQueued}
+              size="small"
+              aria-keyshortcuts="Control+S Meta+S"
+              onClick={save}>
+              Save
+            </Button>
+            <Box component="span" sx={{ typography: 'body2', color: 'text.secondary' }}>
+              or
+            </Box>
+            <Button
+              variant="contained"
+              disabled={!dirty || saving}
+              size="small"
+              sx={{ '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: '-3px' } }}
+              onClick={() => {
+                if (changeDraft(null)) {
+                  // The model text comes with a new snapshot, in case the server no longer holds the draft's one.
+                  void refetch().catch(() => {
+                    /* The query exposes the error to the editor. */
+                  });
+                }
+              }}>
+              Discard draft
+            </Button>
+          </Box>
+          {draft && !draft.saveId && validation === 'unavailable' && (
+            <Button size="small" onClick={retryValidation}>
+              Retry validation
+            </Button>
+          )}
+          {draft && !draft.saveId && Array.isArray(validation) && validation.length > 0 && (
+            <TextualDraftDiagnosticsButton diagnostics={validation} />
+          )}
+          {draft?.saveId && !saving && (
+            <Button size="small" onClick={save}>
+              Confirm save
+            </Button>
+          )}
           <Tooltip title={canReveal ? revealLabel : 'Select an element in this document to reveal it'}>
-            <span>
+            <Box component="span" sx={{ ml: 'auto' }}>
               <IconButton
                 size="small"
                 aria-label={revealLabel}
@@ -462,25 +506,9 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 onClick={() => revealRange(selectedRange)}>
                 <LocationSearchingIcon />
               </IconButton>
-            </span>
+            </Box>
           </Tooltip>
         </Box>
-        {error && (
-          <Alert severity="warning" sx={{ flex: '0 0 auto', borderRadius: 0 }}>
-            The text may be out of date. {error.message}
-          </Alert>
-        )}
-        {content && unreadable && (
-          <Alert severity="error" sx={{ flex: '0 0 auto', borderRadius: 0 }}>
-            SysON cannot read back the text it wrote for this document, so the text cannot be edited. Edit the model in
-            another representation, and please report this problem. First error: {content.syntaxErrors[0]}
-          </Alert>
-        )}
-        {snapshotUnavailable && (
-          <Alert severity="warning" sx={{ flex: '0 0 auto', borderRadius: 0 }}>
-            The project is too large to keep a merge snapshot. The text is read-only.
-          </Alert>
-        )}
         <Box
           sx={{
             flex: 1,
@@ -501,7 +529,14 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               <TextualViewEditor
                 key={`${content.documentId}:${writable}`}
                 draft={draft}
-                diagnostics={draft ? (Array.isArray(validation) ? validation : undefined) : content.syntaxErrors}
+                draftActionsRef={draftActionsRef}
+                diagnostics={
+                  draft
+                    ? Array.isArray(validation) || validation === 'unavailable'
+                      ? validation
+                      : undefined
+                    : content.syntaxErrors
+                }
                 onDraftChange={(value) => {
                   if (!inFlight.current) {
                     setSaveError(null);

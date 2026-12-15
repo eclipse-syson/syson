@@ -20,7 +20,7 @@ It shows the same elements as the diagrams and the {details} view: a change made
 image::textual-editor-overview.png[Textual editor]
 
 * *Tab* (1): Each model opens in its own tab, named after the model.
-* *Status bar* (2): Tells whether the text holds your edits, the result of their check, and offers `Save` and `Discard draft`.
+* *Editor header* (2): Shows the draft status and validation result. The action row below contains `Save` and `Discard draft`.
 * *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
 
 To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
@@ -72,10 +72,24 @@ While you edit, it also shows the check of your draft:
 
 * `Validation pending`: You are typing. The check starts one second after you stop.
 * `Validating draft…`: {product} checks the draft.
-* `Draft syntax and references are valid.`: The check found no problem. The `Save` button appears.
-* A red button: The check found problems. Click it to read them.
+* `Draft syntax and references are valid.`: The check found no problem. The `Save` button is enabled when the draft is ready to save.
+* A problem count: The check found problems. Click `View diagnostics` in the action row to read them.
 * `Save queued`: You pressed `Ctrl+S` during a check. The save starts as soon as the check passes.
 * `Saving…`: {product} saves the draft. The text cannot be edited meanwhile.
+
+The action row below the status bar contains controls such as `Save`, `Discard draft`, and `Reveal selection in the textual editor`.
+`Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable.
+
+== Navigate draft problems
+
+With focus in the text editor, press `F8` for the next marked problem or `Shift+F8` for the previous one.
+On macOS, if the top-row keys control media or system features, hold `Fn` or `Globe` while pressing `F8` or `Shift+F8`.
+
+The editor brings the problem into view, moves the caret to it, and shows its message.
+If the caret is already on a marked problem and its message is closed, the first press opens the message and moves the caret to the start of that problem.
+Press the shortcut again to move to the next or previous problem.
+Navigation wraps from the last problem to the first and from the first to the last in the current document.
+Once validation clears a problem, its open message closes and navigation skips it.
 
 == Changes made while you edit
 
@@ -104,7 +118,7 @@ image::textual-editor-merged.png[Both changes kept after the save]
 
 In the next example, the draft renames the part `engine` to `motor` (2), while someone renames the same part `powerUnit` in the {details} view (1).
 Which name should the part get?
-{product} does not choose for you: the check reports a conflict, and the `Save` button does not appear.
+{product} reports a conflict and disables `Save`.
 
 image::textual-editor-conflict.png[Conflict between the draft and the model]
 
@@ -135,7 +149,7 @@ image::textual-editor-library.png[Read-only library model]
 === {product} cannot read back the text it wrote
 
 The *Advanced* tab of the {details} view lets you set combinations of properties that the {sysmlv2} textual notation cannot express.
-For example, a part that is both abstract (1) and an end feature (2) is written `abstract end part`, which is not valid {sysmlv2} (3).
+For example, a part that is both abstract (1) and an end feature (2) is written `end abstract part`, which is not valid {sysmlv2} (3).
 Since such a text could never be saved, the textual editor shows it read-only, explains why in a banner and underlines the errors.
 
 image::textual-editor-unreadable.png[SysON cannot read back the text it wrote]
@@ -161,11 +175,11 @@ This happens when {product} is reached over plain HTTP, on another host than `lo
 |===
 |What you see |Why |What to do
 
-|No `Save` button, and `Validation pending` or `Validating draft…`
+|`Save` is disabled, and the status bar shows `Validation pending` or `Validating draft…`
 |The check of the text you see has not ended yet.
 |Wait a moment, or press `Ctrl+S`: the save starts once the check passes.
 
-|A red button with a number of problems
+|A problem count in the status bar
 |The draft has syntax errors, uses names that do not exist, or conflicts with the current model.
 |xref:hands-on/how-tos/textual-editor.adoc#fix-problems[Fix the problems of the draft].
 

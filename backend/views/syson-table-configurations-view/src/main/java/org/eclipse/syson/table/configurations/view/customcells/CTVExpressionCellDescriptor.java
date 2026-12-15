@@ -72,7 +72,7 @@ public class CTVExpressionCellDescriptor implements ICustomCellDescriptor {
     public Optional<Element> createElement(VariableManager variableManager, ICellDescription cellDescription, UUID cellId, UUID columnId, Object columnTargetObject) {
         if (cellDescription instanceof CTVExpressionCellDescription description) {
             Optional<ContextualFeatureChain> chain = variableManager.get(VariableManager.SELF, ContextualFeatureChain.class);
-            String value = chain.map(this.queryServices::getLocalFeatureChainValueLabel).orElse("");
+            String value = chain.map(this.queryServices::getFeatureChainValueLabel).orElse("");
             boolean hasLocalExpression = chain.filter(this.queryServices::hasLocalExpression).isPresent();
             var cell = new CTVExpressionCell(cellId, description.getId(), columnId, description.getTargetObjectIdProvider().apply(variableManager), value, hasLocalExpression);
             return Optional.of(new Element(CTVExpressionCell.TYPE, cell));

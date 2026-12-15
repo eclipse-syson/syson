@@ -74,7 +74,8 @@ Then, just click on _CREATE OBJECTS_ button, and wait for the process to end.
 * If the creation is complete the message "The new object has been successfully created" is displayed at the bottom of the dialog.
 * If the creation is partial (some elements have been created with errors), the message "The new object has been partially created (X limitations)" is displayed.
 The error report can be downloaded using the _DOWNLOAD REPORT_ button.
-* If the creation failed, a popup will display an error message.
+* If creation fails, the dialog displays "No objects were created".
+If _DOWNLOAD REPORT_ is available, click it to save the diagnostics and check what prevented creation.
 
 In all cases, click on _CLOSE_ button to close this dialog.
 

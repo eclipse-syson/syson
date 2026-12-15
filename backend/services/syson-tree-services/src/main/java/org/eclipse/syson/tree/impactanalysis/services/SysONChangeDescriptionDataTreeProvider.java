@@ -13,14 +13,17 @@
 package org.eclipse.syson.tree.impactanalysis.services;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.apache.commons.text.StringEscapeUtils;
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EAttribute;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -46,8 +49,16 @@ import org.eclipse.sirius.web.application.impactanalysis.services.FeatureDeletio
 import org.eclipse.sirius.web.application.impactanalysis.services.FeatureModification;
 import org.eclipse.sirius.web.application.impactanalysis.services.api.IChangeDescriptionDataTreeProviderDelegate;
 import org.eclipse.sirius.web.application.library.services.LibraryMetadataAdapter;
+import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.LiteralBoolean;
+import org.eclipse.syson.sysml.LiteralInfinity;
+import org.eclipse.syson.sysml.LiteralInteger;
+import org.eclipse.syson.sysml.LiteralRational;
+import org.eclipse.syson.sysml.LiteralString;
+import org.eclipse.syson.sysml.OwningMembership;
 import org.eclipse.syson.tree.explorer.filters.SysONTreeFilterConstants;
 import org.eclipse.syson.tree.explorer.services.api.ISysONExplorerFilterService;
+import org.omg.sysml.lang.sysml.SysMLPackage;
 import org.springframework.stereotype.Service;
 
 /**
@@ -88,16 +99,17 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
     public Optional<DataTree> getDataTree(IEditingContext editingContext, ChangeDescription changeDescription) {
         Optional<DataTree> result = Optional.empty();
         if (editingContext instanceof IEMFEditingContext emfEditingContext) {
+            Map<EObject, Map<OwningMembership, Integer>> memberPositionsByOwner = new HashMap<>();
             List<String> allImpactedObjectIds = this.getAllImpactedObjectIds(changeDescription);
             List<DataTreeNode> dataTreeNodes = new ArrayList<>();
             dataTreeNodes.addAll(this.createAllResourcesDataTreeNodes(emfEditingContext, emfEditingContext.getDomain().getResourceSet(), changeDescription.getResourceChanges()));
             for (Resource resource : emfEditingContext.getDomain().getResourceSet().getResources()) {
                 String resourceId = this.getId(resource);
                 if (allImpactedObjectIds.contains(resourceId)) {
-                    dataTreeNodes.add(new DataTreeNode(resourceId, null, this.getStyledLabel(resource), this.getIconURLs(resource), List.of()));
+                    dataTreeNodes.add(new DataTreeNode(resourceId, null, this.getStyledLabel(resource, changeDescription, memberPositionsByOwner), this.getIconURLs(resource), List.of()));
                     List<Object> children = this.getChildren(editingContext, resource, changeDescription);
                     for (Object child : children) {
-                        dataTreeNodes.addAll(this.getObjectChangeDataTreeNode(editingContext, child, resource, changeDescription, allImpactedObjectIds));
+                        dataTreeNodes.addAll(this.getObjectChangeDataTreeNode(editingContext, child, resource, changeDescription, allImpactedObjectIds, memberPositionsByOwner));
                     }
                 }
             }
@@ -201,15 +213,16 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
                 .findFirst();
     }
 
-    private List<DataTreeNode> getObjectChangeDataTreeNode(IEditingContext editingContext, Object object, Object parent, ChangeDescription changeDescription, List<String> allImpactObjectIds) {
+    private List<DataTreeNode> getObjectChangeDataTreeNode(IEditingContext editingContext, Object object, Object parent, ChangeDescription changeDescription, List<String> allImpactObjectIds,
+            Map<EObject, Map<OwningMembership, Integer>> memberPositionsByOwner) {
         List<DataTreeNode> result = new ArrayList<>();
         String objectId = this.getId(object);
         if (this.isFeatureChange(object)
                 || allImpactObjectIds.contains(objectId)) {
-            result.add(new DataTreeNode(objectId, this.getId(parent), this.getStyledLabel(object), this.getIconURLs(object), this.getEndIconsURL(object, changeDescription)));
+            result.add(new DataTreeNode(objectId, this.getId(parent), this.getStyledLabel(object, changeDescription, memberPositionsByOwner), this.getIconURLs(object), this.getEndIconsURL(object, changeDescription)));
             List<Object> children = this.getChildren(editingContext, object, changeDescription);
             for (Object child : children) {
-                result.addAll(this.getObjectChangeDataTreeNode(editingContext, child, object, changeDescription, allImpactObjectIds));
+                result.addAll(this.getObjectChangeDataTreeNode(editingContext, child, object, changeDescription, allImpactObjectIds, memberPositionsByOwner));
             }
         }
         return result;
@@ -249,7 +262,7 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
         return result;
     }
 
-    private StyledString getStyledLabel(Object object) {
+    private StyledString getStyledLabel(Object object, ChangeDescription changeDescription, Map<EObject, Map<OwningMembership, Integer>> memberPositionsByOwner) {
         final StyledString result;
         if (this.isFeatureChange(object)) {
             String label = "";
@@ -258,6 +271,10 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
                 result = this.getAdditionStyledString(label);
             } else if (object instanceof FeatureDeletion featureDeletion) {
                 label = featureDeletion.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureDeletion.oldValue());
+                if (this.isOwningMembershipDeletionWithMember(featureDeletion, changeDescription)) {
+                    String memberLabel = this.getDeletedMemberElementLabel(featureDeletion, changeDescription, memberPositionsByOwner);
+                    label += " (" + memberLabel + ")";
+                }
                 result = this.getDeletionStyledString(label);
             } else if (object instanceof FeatureModification featureModification) {
                 label = featureModification.feature() + FEATURE_SEPARATOR + this.getFeatureObjectLabel(featureModification.oldValue()) + " -> " + this.getFeatureObjectLabel(featureModification.newValue());
@@ -269,6 +286,33 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
             result = this.labelService.getStyledLabel(object);
         }
         return result;
+    }
+
+    /**
+     * Builds a deleted member's label without resolving inherited names, whose computation may depend on
+     * relationships unavailable after deletion. Literals use their values; other elements use a declared name or
+     * short name, falling back to {@link #getOriginalMemberPositionLabel(FeatureDeletion, ChangeDescription, Element, Map)}.
+     * String values are quoted and escaped, with a null value represented as an empty string literal.
+     *
+     * @param deletion
+     *            the non-null removal of a nonempty owning membership from its original owner
+     * @param changeDescription
+     *            the non-null recorded operation providing the original containment order
+     * @param memberPositionsByOwner
+     *            the non-null map of positions already computed for owners in this report
+     * @return the literal value, declared name, declared short name or positional identifier used in the report
+     */
+    private String getDeletedMemberElementLabel(FeatureDeletion deletion, ChangeDescription changeDescription, Map<EObject, Map<OwningMembership, Integer>> memberPositionsByOwner) {
+        OwningMembership deletedMembership = (OwningMembership) deletion.oldValue();
+        Element member = this.getOriginalOwnedMemberElement(deletedMembership, changeDescription);
+        return switch (member) {
+            case LiteralInteger literal -> String.valueOf(literal.getValue());
+            case LiteralRational literal -> String.valueOf(literal.getValue());
+            case LiteralBoolean literal -> String.valueOf(literal.isValue());
+            case LiteralString literal -> "\"" + StringEscapeUtils.escapeJava(Objects.toString(literal.getValue(), "")) + "\"";
+            case LiteralInfinity literal -> "*";
+            default -> this.getDeclaredNameOrShortName(member).orElseGet(() -> this.getOriginalMemberPositionLabel(deletion, changeDescription, member, memberPositionsByOwner));
+        };
     }
 
     private StyledString getAdditionStyledString(String label) {
@@ -290,6 +334,122 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
                         .foregroundColor(foregroundColor)
                         .build())
         ));
+    }
+
+    /**
+     * Checks whether a removal from {@code ownedRelationship} concerns an owning membership with a member
+     * before the recorded operation.
+     *
+     * @param deletion
+     *            the non-null reference removal to inspect
+     * @param changeDescription
+     *            the non-null recorded operation providing the membership's original containment
+     * @return whether the removed value is an owning membership that was nonempty before the operation
+     */
+    private boolean isOwningMembershipDeletionWithMember(FeatureDeletion deletion, ChangeDescription changeDescription) {
+        return SysMLPackage.eINSTANCE.getElement_OwnedRelationship().getName().equals(deletion.feature())
+                && deletion.oldValue() instanceof OwningMembership membership && this.getOriginalOwnedMemberElement(membership, changeDescription) != null;
+    }
+
+    /**
+     * Gets the member from the recorded containment when it changed, otherwise from the membership itself.
+     * Only the given membership's changes are inspected; the model is not restored or modified.
+     *
+     * @param membership
+     *            the non-null owning membership whose original member is needed
+     * @param changeDescription
+     *            the non-null recorded operation providing the original containment
+     * @return the member before the operation, or null when the membership was empty
+     */
+    private Element getOriginalOwnedMemberElement(OwningMembership membership, ChangeDescription changeDescription) {
+        Element member = membership.getOwnedMemberElement();
+        List<FeatureChange> changes = changeDescription.getObjectChanges().get(membership);
+        if (changes != null) {
+            for (FeatureChange change : changes) {
+                if (SysMLPackage.eINSTANCE.getRelationship_OwnedRelatedElement().getName().equals(change.getFeatureName())) {
+                    List<?> previousMembers = (List<?>) change.getValue();
+                    member = null;
+                    if (!previousMembers.isEmpty()) {
+                        member = (Element) previousMembers.getFirst();
+                    }
+                    break;
+                }
+            }
+        }
+        return member;
+    }
+
+    /**
+     * Gets the first nonblank declared name or declared short name, preserving the selected value unchanged.
+     *
+     * @param element
+     *            the non-null element whose declared names are inspected
+     * @return the declared name, otherwise the declared short name, or empty when both are null or blank
+     */
+    private Optional<String> getDeclaredNameOrShortName(Element element) {
+        String name = element.getDeclaredName();
+        if (name == null || name.isBlank()) {
+            name = element.getDeclaredShortName();
+        }
+        return Optional.ofNullable(name).filter(value -> !value.isBlank());
+    }
+
+    /**
+     * Builds a {@code <Metaclass#position>} identifier using {@link #computeOriginalMemberPositions(EObject, ChangeDescription)}.
+     * Positions are computed lazily once per owner for the current report.
+     *
+     * @param deletion
+     *            the non-null removal of the owning membership from its original owner
+     * @param changeDescription
+     *            the non-null recorded operation containing the original {@code ownedRelationship} values
+     * @param deletedElement
+     *            the non-null member whose metaclass determines which siblings are counted
+     * @param memberPositionsByOwner
+     *            the non-null map of positions already computed for owners in this report
+     * @return the positional identifier, or {@code <Metaclass>} when the membership's position cannot be recovered
+     */
+    private String getOriginalMemberPositionLabel(FeatureDeletion deletion, ChangeDescription changeDescription, Element deletedElement,
+            Map<EObject, Map<OwningMembership, Integer>> memberPositionsByOwner) {
+        Map<OwningMembership, Integer> positions = memberPositionsByOwner.computeIfAbsent(deletion.source(), owner -> this.computeOriginalMemberPositions(owner, changeDescription));
+        Integer position = positions.get(deletion.oldValue());
+        String name = "<%s>".formatted(deletedElement.eClass().getName());
+        if (position != null) {
+            name = "<%s#%d>".formatted(deletedElement.eClass().getName(), position);
+        }
+        return name;
+    }
+
+    /**
+     * Computes one-based member positions by exact metaclass in an owner's recorded containment list.
+     * Named and unnamed members are counted, using their original memberships even when these are now empty.
+     *
+     * @param owner
+     *            the non-null original owner whose recorded relationships are inspected
+     * @param changeDescription
+     *            the non-null recorded operation providing the original containment and member values
+     * @return the positions by membership, or an empty map when no original list is recorded
+     */
+    private Map<OwningMembership, Integer> computeOriginalMemberPositions(EObject owner, ChangeDescription changeDescription) {
+        Map<OwningMembership, Integer> positions = new HashMap<>();
+        List<FeatureChange> changes = changeDescription.getObjectChanges().get(owner);
+        if (changes != null) {
+            for (FeatureChange change : changes) {
+                if (SysMLPackage.eINSTANCE.getElement_OwnedRelationship().getName().equals(change.getFeatureName())) {
+                    Map<EClass, Integer> countsByMetaclass = new HashMap<>();
+                    for (Object relationship : (List<?>) change.getValue()) {
+                        if (relationship instanceof OwningMembership membership) {
+                            Element member = this.getOriginalOwnedMemberElement(membership, changeDescription);
+                            if (member != null) {
+                                int position = countsByMetaclass.merge(member.eClass(), 1, Integer::sum);
+                                positions.put(membership, position);
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        return positions;
     }
 
     private String getFeatureObjectLabel(Object object) {
@@ -410,13 +570,13 @@ public class SysONChangeDescriptionDataTreeProvider implements IChangeDescriptio
     }
 
     /**
-     * Describes a single-valued reference change using its recorded previous value and current model value.
-     * A reference with both values present is reported as a modification so that retargeting shows both targets.
+     * Describes a single-valued reference change using its recorded previous value and current model value. A reference with both values present is reported as a modification so that retargeting
+     * shows both targets.
      *
      * @param changedEObject
-     *            the object holding the changed reference in the updated model
+     *         the object holding the changed reference in the updated model
      * @param featureChange
-     *            the recorded reference change containing the previous value
+     *         the recorded reference change containing the previous value
      * @return the reference additions, removals or modifications represented by this change
      */
     private List<Object> getChildrenForSingleValuedEReferenceChange(EObject changedEObject, FeatureChange featureChange) {

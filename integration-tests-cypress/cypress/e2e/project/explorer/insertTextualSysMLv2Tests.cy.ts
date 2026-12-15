@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024, 2025 Obeo.
+ * Copyright (c) 2024, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -29,7 +29,7 @@ describe('Insert Textual SysMLv2 Menu Tests', () => {
         const explorer = new Explorer();
         explorer.getExplorerView().contains(sysmlv2.getProjectLabel());
         explorer.expand(sysmlv2.getProjectLabel());
-        explorer.getTreeItemByLabel(sysmlv2.getProjectLabel()).should('have.attr', 'data-expanded', 'true');
+        explorer.document(sysmlv2.getProjectLabel()).should('have.attr', 'data-expanded', 'true');
       })
     );
 
@@ -82,7 +82,7 @@ describe('Insert Textual SysMLv2 Menu Tests', () => {
     context('When we select a Document in the explorer', () => {
       it("Then we can't perform the 'New objects from text' menu entry", { retries: 3 }, () => {
         const explorer = new Explorer();
-        explorer.getTreeItemByLabel(sysmlv2.getProjectLabel()).find('button').click();
+        explorer.document(sysmlv2.getProjectLabel()).find('button').click();
         cy.getByTestId('insert-textual-sysmlv2-menu').should('not.exist');
       });
     });

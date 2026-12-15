@@ -19,6 +19,7 @@ import org.eclipse.sirius.components.representations.IRepresentation;
 import org.eclipse.sirius.components.representations.IRepresentationDescription;
 import org.eclipse.sirius.components.representations.VariableManager;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 
 /**
  * Description of the SysON textual representation.
@@ -27,7 +28,7 @@ import org.eclipse.syson.sysml.Element;
  */
 public class TextualViewDescription implements IRepresentationDescription {
 
-    public static final String ID = "syson-textual-view";
+    public static final String ID = SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID;
 
     public static final String KIND = IRepresentation.KIND_PREFIX + "?type=TextualView";
 
@@ -41,10 +42,20 @@ public class TextualViewDescription implements IRepresentationDescription {
         return "SysML v2 Text";
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Predicate<VariableManager> getCanCreatePredicate() {
         return variableManager -> variableManager.get(VariableManager.SELF, Resource.class)
-                .filter(resource -> resource.getContents().stream().anyMatch(Element.class::isInstance))
+                .filter(TextualViewDescription::isEligible)
                 .isPresent();
+    }
+
+    /**
+     * Returns whether the document contains a SysML model that can be shown as text.
+     */
+    public static boolean isEligible(Resource document) {
+        return document.getContents().stream().anyMatch(Element.class::isInstance);
     }
 }

@@ -24,7 +24,10 @@ import org.eclipse.sirius.web.application.UUIDParser;
 import org.eclipse.sirius.web.application.views.explorer.services.ExplorerDescriptionProvider;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.RepresentationMetadata;
 import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.services.api.IRepresentationMetadataSearchService;
+import org.eclipse.syson.tree.explorer.services.ExplorerRepresentationMetadata;
 import org.eclipse.syson.tree.explorer.view.SysONExplorerTreeDescriptionProvider;
+import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 
@@ -43,23 +46,43 @@ public class SysONExplorerRenderVariablesCustomizer implements IRepresentationRe
 
     private final IRepresentationMetadataSearchService representationMetadataSearchService;
 
-    public SysONExplorerRenderVariablesCustomizer(IRepresentationMetadataSearchService representationMetadataSearchService) {
+    private final boolean textualEditorEnabled;
+
+    /**
+     * Configures metadata visibility for the Explorer.
+     */
+    public SysONExplorerRenderVariablesCustomizer(IRepresentationMetadataSearchService representationMetadataSearchService,
+            @Value("${org.eclipse.syson.textual.representation.enabled:true}") boolean textualEditorEnabled) {
         this.representationMetadataSearchService = Objects.requireNonNull(representationMetadataSearchService);
+        this.textualEditorEnabled = textualEditorEnabled;
     }
 
+    /**
+     * Provides the same indexed, filtered snapshot used by explicit tree traversal.
+     */
     @Override
     public VariableManager customize(IRepresentationDescription representationDescription, VariableManager variableManager) {
         if (SysONExplorerTreeDescriptionProvider.SYSON_EXPLORER.equals(representationDescription.getLabel())) {
             var optionalEditingContext = variableManager.get(CoreVariables.EDITING_CONTEXT.name(), IEditingContext.class);
             if (optionalEditingContext.isPresent()) {
                 VariableManager customizedVariableManager = variableManager.createChild();
-                String editingContextId = optionalEditingContext.get().getId();
-                var optionalSemanticDataId = new UUIDParser().parse(editingContextId);
-                List<RepresentationMetadata> allRepresentationMetadata = this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticData(AggregateReference.to(optionalSemanticDataId.get()));
-                customizedVariableManager.put(ExplorerDescriptionProvider.EXISTING_REPRESENTATIONS, allRepresentationMetadata);
+                customizedVariableManager.put(ExplorerDescriptionProvider.EXISTING_REPRESENTATIONS, this.getRepresentations(optionalEditingContext.get()));
                 return customizedVariableManager;
             }
         }
         return variableManager;
+    }
+
+    /** Indexes the fetched metadata directly and filters saved textual views when the editor is disabled. */
+    public List<RepresentationMetadata> getRepresentations(IEditingContext editingContext) {
+        var metadata = new UUIDParser().parse(editingContext.getId())
+                .map(id -> this.representationMetadataSearchService.findAllRepresentationMetadataBySemanticData(AggregateReference.to(id)))
+                .orElse(List.of());
+        if (!this.textualEditorEnabled) {
+            metadata = metadata.stream()
+                    .filter(representation -> !SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID.equals(representation.getDescriptionId()))
+                    .toList();
+        }
+        return new ExplorerRepresentationMetadata(metadata);
     }
 }

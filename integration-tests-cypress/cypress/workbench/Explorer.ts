@@ -27,6 +27,10 @@ export class Explorer {
     return this.getTreeItemByLabel(treeItemLabel).get(`[data-treeitemkind="${treeItemKind}"]`);
   }
 
+  public document(label: string): Cypress.Chainable<JQuery<HTMLElement>> {
+    return this.getTreeItemByLabel(label).filter('[data-treeitemkind="siriusWeb://document"]');
+  }
+
   public getTreeItems(): Cypress.Chainable<JQuery<HTMLElement>> {
     return this.getExplorerView().find('[data-treeitemid]');
   }
@@ -100,7 +104,7 @@ export class Explorer {
   }
 
   public createRootObject(documentTreeItemLabel: string, childCreationDescriptionLabel: string) {
-    this.getTreeItemByLabel(documentTreeItemLabel).find('button').click();
+    this.document(documentTreeItemLabel).find('button').click();
     cy.getByTestId('Palette').should('exist');
     cy.get('@consoleDebug').should('be.calledWith', 'query getAllContextMenuEntries: response received');
 

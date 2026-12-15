@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
+import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -35,6 +36,11 @@ import org.eclipse.syson.sysml.FeatureChainExpression;
 import org.eclipse.syson.sysml.FeatureReferenceExpression;
 import org.eclipse.syson.sysml.FeatureTyping;
 import org.eclipse.syson.sysml.FeatureValue;
+import org.eclipse.syson.sysml.LiteralBoolean;
+import org.eclipse.syson.sysml.LiteralInfinity;
+import org.eclipse.syson.sysml.LiteralInteger;
+import org.eclipse.syson.sysml.LiteralRational;
+import org.eclipse.syson.sysml.LiteralString;
 import org.eclipse.syson.sysml.Subsetting;
 import org.eclipse.syson.sysml.Type;
 import org.eclipse.syson.sysml.Usage;
@@ -54,34 +60,26 @@ public class CTVQueryServices {
 
     private final MetamodelQueryElementService metamodelQueryElementService = new MetamodelQueryElementService();
 
+    private final BiPredicate<Type, List<Feature>> fullyLocalFeatureChainTester = new RequiresRedefinitionFeatureChainPredicate().negate();
+
     /**
-     * Collects configurable attributes and variations, including their shorthand redefinitions. Local attribute
-     * redefinitions that assign their own fixed value remain visible on fully local paths even when
-     * {@link #isConfigurableFeature(Feature)} returns {@code false}. Ordinary fixed declarations, inherited fixed
-     * values and ordinary parts are excluded without pruning their descendants.
-     * Simple and enumeration-typed attributes follow the same rule: removing the default flag hides a declaration,
-     * but keeps a fully local redefinition that owns its value.
+     * Collects configurable attributes and variations, including their shorthand redefinitions. Attributes on fully
+     * local paths remain visible regardless of their effective value. Inherited attributes with fixed effective values
+     * and ordinary parts are excluded without pruning their descendants. Simple and enumeration-typed attributes
+     * follow the same rule.
      *
      * @param type
      *            the context from which feature chains are accessed
      * @return the feature chains in declaration order, keeping the positions of redefined features
      */
     public List<ContextualFeatureChain> getConfigurableFeatureChains(Type type) {
-        RequiresRedefinitionFeatureChainPredicate requiresRedefinition = new RequiresRedefinitionFeatureChainPredicate();
-        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate().and(this::isActiveVariantFeature),
-                (context, chain) -> {
-                    Feature feature = chain.getLast();
-                    if (this.isConfigurableFeature(feature)) {
-                        return true;
-                    }
-                    // Owning a declaration locally is not sufficient to retain a fixed value; a local override is required.
-                    return this.isAttribute(feature)
-                            && !feature.getOwnedRedefinition().isEmpty()
-                            && this.metamodelQueryElementService.getValueExpression(feature).isPresent()
-                            && !requiresRedefinition.test(context, chain);
-                }, new CTVFeatureMembershipOrder()::order).compute()
-                .map(features -> new ContextualFeatureChain(type, features))
-                .toList();
+        return new AccessibleFeatureChainsComputer(type, new NonStandardLibraryFeaturePredicate().and(this::isActiveVariantFeature), (context, chain) -> {
+            Feature feature = chain.getLast();
+            if (this.isConfigurableFeatureByInheritance(feature)) {
+                return true;
+            }
+            return (this.isAttribute(feature) || this.isVariation(feature)) && this.fullyLocalFeatureChainTester.test(context, chain);
+        }, new CTVFeatureMembershipOrder()::order).compute().map(features -> new ContextualFeatureChain(type, features)).toList();
     }
 
     public List<EnumerationUsage> getEnumerationCandidates(ContextualFeatureChain chain) {
@@ -89,8 +87,34 @@ public class CTVQueryServices {
                 .filter(EnumerationDefinition.class::isInstance)
                 .map(EnumerationDefinition.class::cast)
                 .flatMap(definition -> definition.getEnumeratedValue().stream())
+                .filter(candidate -> this.hasEnumerationReferenceName(candidate) || this.getCopyableEnumerationLiteral(candidate).isPresent())
                 .distinct()
                 .toList();
+    }
+
+    /**
+     * Returns the inherited enumeration default for an inherited chain, otherwise its locally owned value.
+     * An inherited selection requires every default to resolve to the same candidate, by reference or literal value.
+     *
+     * @param chain
+     *            the contextual feature chain whose enumeration value is displayed
+     * @return the selected literal, or {@code null} when no unique inherited literal or local literal is available
+     */
+    public EnumerationUsage getEnumerationValue(ContextualFeatureChain chain) {
+        if (!this.isInherited(chain)) {
+            return this.getLocalEnumerationValue(chain);
+        }
+        List<EnumerationUsage> candidates = this.getEnumerationCandidates(chain);
+        EnumerationUsage selected = null;
+        for (FeatureValue defaultValue : this.metamodelQueryElementService.getMostSpecificInheritedDefaultValues(chain.context(), chain.features())) {
+            EnumerationUsage candidate = this.findEnumerationCandidate(defaultValue.getValue(), candidates);
+            if (candidate == null || (selected != null && selected != candidate)) {
+                selected = null;
+                break;
+            }
+            selected = candidate;
+        }
+        return selected;
     }
 
     /**
@@ -129,6 +153,16 @@ public class CTVQueryServices {
     }
 
     /**
+     * Formats the Value column using the inherited value for an inherited chain and only the owned value for a local chain.
+     */
+    public String getFeatureChainValueLabel(ContextualFeatureChain chain) {
+        if (this.isInherited(chain)) {
+            return this.getInheritedFeatureChainValue(chain);
+        }
+        return this.getLocalFeatureChainValueLabel(chain);
+    }
+
+    /**
      * Formats the inherited value of the last feature for the Inherited Value column. Variations display selected
      * variant names; other features display default expressions from their most specific inherited value sources.
      * The last feature's own value contributes when the chain requires a local redefinition in its accessing context.
@@ -151,21 +185,25 @@ public class CTVQueryServices {
                 .collect(Collectors.joining(", "));
     }
 
+    /**
+     * Resolves the locally owned value to a selectable enumeration member.
+     *
+     * @param chain
+     *            the contextual feature chain whose local value is read
+     * @return the referenced member or unique match by literal value, or {@code null} if there is no local selection
+     */
     public EnumerationUsage getLocalEnumerationValue(ContextualFeatureChain chain) {
         if (this.isInherited(chain)) {
             return null;
         }
+        List<EnumerationUsage> candidates = this.getEnumerationCandidates(chain);
         return this.metamodelQueryElementService.getValueExpression(chain.features().getLast())
-                .filter(FeatureReferenceExpression.class::isInstance)
-                .map(FeatureReferenceExpression.class::cast)
-                .map(FeatureReferenceExpression::getReferent)
-                .filter(EnumerationUsage.class::isInstance)
-                .map(EnumerationUsage.class::cast)
+                .map(expression -> this.findEnumerationCandidate(expression, candidates))
                 .orElse(null);
     }
 
     /**
-     * Formats the local value of the last feature for the Value column. Returns an empty string when the chain
+     * Formats only the locally owned value of the last feature. Returns an empty string when the chain
      * requires a local redefinition in its accessing context. Otherwise, variations display their locally selected
      * variant names, sorted and joined with commas; other features display their locally owned expression.
      * Enumeration literals use unqualified names. Non-blank expression labels are annotated with {@code (default)}
@@ -203,8 +241,8 @@ public class CTVQueryServices {
      * Pages through the configurable feature chains in declaration order, keeping the positions of redefined
      * features, after filtering their labels. A cursor can follow a local redefinition. If the resolved cursor
      * row is absent from the filtered results, returns the first page.
-     * Local attribute redefinitions with their own fixed values remain visible on fully local paths.
-     * Ordinary fixed declarations are excluded. Excluding a row does not prune its descendants.
+     * Attributes with fixed effective values remain visible only on fully local paths.
+     * Excluding a row does not prune its descendants.
      *
      * @param type
      *            the context from which feature chains are accessed
@@ -260,6 +298,27 @@ public class CTVQueryServices {
     }
 
     /**
+     * Returns the inherited selection for an inherited chain, otherwise only its locally owned selection.
+     * Several distinct inherited variants leave the selector empty.
+     *
+     * @param chain
+     *            the contextual feature chain whose variant selection is displayed
+     * @return the selected variant, or {@code null} when no unique inherited variant or local selection is available
+     */
+    public Usage getVariationValue(ContextualFeatureChain chain) {
+        Usage value = null;
+        if (this.isInherited(chain)) {
+            List<Usage> inheritedVariants = this.getEffectiveSelectedVariants(chain.features().getLast(), true);
+            if (inheritedVariants.size() == 1) {
+                value = inheritedVariants.getFirst();
+            }
+        } else {
+            value = this.getLocalVariationValue(chain);
+        }
+        return value;
+    }
+
+    /**
      * Checks whether the last feature of a contextual chain has an expression defined locally.
      * Inherited expressions are ignored, including when a local redefinition exists without an expression of its own.
      *
@@ -274,13 +333,14 @@ public class CTVQueryServices {
     /**
      * Determines whether a feature is an attribute without a value or with only default values from its most specific
      * value sources, or a variation of any usage kind. Redefined features supply the effective kind and values for
-     * shorthand redefinitions. Unlike row selection, this predicate excludes fixed local attribute overrides.
+     * shorthand redefinitions. The feature's own value is included because it is inherited when accessed from another
+     * context. Unlike row selection, this predicate excludes fixed local attribute overrides.
      *
      * @param feature
      *            the feature whose configurability is evaluated
      * @return whether the feature is configurable
      */
-    public boolean isConfigurableFeature(Feature feature) {
+    public boolean isConfigurableFeatureByInheritance(Feature feature) {
         // A declaration such as ':>> parameter;' creates a ReferenceUsage even when parameter is an attribute or a variation.
         // Check the redefined features as well to recognize these configurable parameters.
         return this.isAttribute(feature) && this.getEffectiveFeatureValues(feature).stream()
@@ -300,14 +360,30 @@ public class CTVQueryServices {
     }
 
     /**
-     * Uses the enumeration selector when no local expression exists or its value is a selectable literal.
-     * Other local expressions remain available through the expression editor.
+     * Uses the enumeration selector for inherited attributes with candidates, even when the default cannot be matched.
+     * Local references and matching scalar values also use the selector. A scalar without a match keeps the selector
+     * only when an anonymous value can be selected as a replacement.
+     *
+     * @param chain
+     *            the contextual feature chain whose displayed value determines the editor
+     * @return whether the enumeration value can be displayed with the selector
      */
     public boolean isEnumerationSelectableFeatureChain(ContextualFeatureChain chain) {
         if (!this.isEnumerationFeatureChain(chain)) {
             return false;
         }
-        return !this.hasLocalExpression(chain) || this.getEnumerationCandidates(chain).contains(this.getLocalEnumerationValue(chain));
+        boolean selectable;
+        if (this.isInherited(chain)) {
+            selectable = !this.getEnumerationCandidates(chain).isEmpty();
+        } else {
+            List<EnumerationUsage> candidates = this.getEnumerationCandidates(chain);
+            selectable = this.metamodelQueryElementService.getValueExpression(chain.features().getLast())
+                    .map(expression -> this.findEnumerationCandidate(expression, candidates) != null
+                            || (this.getComparableLiteralValue(expression) != null
+                                    && candidates.stream().anyMatch(candidate -> !this.hasEnumerationReferenceName(candidate))))
+                    .orElse(true);
+        }
+        return selectable;
     }
 
     /**
@@ -330,6 +406,16 @@ public class CTVQueryServices {
      */
     public boolean isVariationFeatureChain(ContextualFeatureChain chain) {
         return this.isVariation(chain.features().getLast());
+    }
+
+    Optional<Expression> getCopyableEnumerationLiteral(EnumerationUsage candidate) {
+        return this.metamodelQueryElementService.getValueExpression(candidate)
+                .filter(expression -> this.getComparableLiteralValue(expression) != null);
+    }
+
+    boolean hasEnumerationReferenceName(EnumerationUsage candidate) {
+        String name = candidate.escapedName();
+        return name != null && !name.isBlank();
     }
 
     private List<FeatureValue> getEffectiveFeatureValues(Feature feature) {
@@ -359,6 +445,40 @@ public class CTVQueryServices {
                 .flatMap(source -> selections.get(source).stream())
                 .distinct()
                 .toList();
+    }
+
+    private EnumerationUsage findEnumerationCandidate(Expression expression, List<EnumerationUsage> candidates) {
+        if (expression instanceof FeatureReferenceExpression reference
+                && reference.getReferent() instanceof EnumerationUsage enumeration && candidates.contains(enumeration)) {
+            return enumeration;
+        }
+        Object value = this.getComparableLiteralValue(expression);
+        EnumerationUsage selected = null;
+        if (value != null) {
+            List<EnumerationUsage> matches = candidates.stream()
+                    .filter(candidate -> this.metamodelQueryElementService.getValueExpression(candidate)
+                            .map(this::getComparableLiteralValue)
+                            .filter(value::equals)
+                            .isPresent())
+                    .limit(2)
+                    .toList();
+            if (matches.size() == 1) {
+                selected = matches.getFirst();
+            }
+        }
+        return selected;
+    }
+
+    private Object getComparableLiteralValue(Expression expression) {
+        return switch (expression) {
+            // SysML's int fits exactly in a double. Normalize signed zero so both spellings match.
+            case LiteralInteger literal -> (double) literal.getValue();
+            case LiteralRational literal when Double.isFinite(literal.getValue()) -> literal.getValue() + 0.0;
+            case LiteralBoolean literal -> literal.isValue();
+            case LiteralString literal -> literal.getValue();
+            case LiteralInfinity literal -> LiteralInfinity.class;
+            case null, default -> null;
+        };
     }
 
     private String getExpressionLabel(Expression expression) {

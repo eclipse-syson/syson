@@ -43,24 +43,17 @@ test.describe('diagram - interconnection view', () => {
     await expect(partNode.nodeLocator).toBeAttached();
     await expect(interconnectionCompartment.nodeLocator).toBeAttached();
 
-    await page.getByTestId('zoom-out').click();
-
+    await partNode.click();
     const compartmentSizeBefore = await interconnectionCompartment.getDOMBoundingBox();
 
-    await partNode.click();
     await partNode.resize({ height: 20, width: 20 });
 
-    await expect
-      .poll(async () => {
-        const compartmentSizeAfter = await interconnectionCompartment.getDOMBoundingBox();
-        return Math.abs(compartmentSizeAfter.height - compartmentSizeBefore.height);
-      })
-      .toBeGreaterThan(1);
-    await expect
-      .poll(async () => {
-        const compartmentSizeAfter = await interconnectionCompartment.getDOMBoundingBox();
-        return Math.abs(compartmentSizeAfter.width - compartmentSizeBefore.width);
-      })
-      .toBeGreaterThan(1);
+    await expect(async () => {
+      const compartmentSizeAfter = await interconnectionCompartment.getDOMBoundingBox();
+      expect(compartmentSizeAfter.height - compartmentSizeBefore.height, 'Compartment height growth').toBeGreaterThan(
+        1
+      );
+      expect(compartmentSizeAfter.width - compartmentSizeBefore.width, 'Compartment width growth').toBeGreaterThan(1);
+    }).toPass({ timeout: 5000 });
   });
 });

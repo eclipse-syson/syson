@@ -253,14 +253,18 @@ public class SysONExplorerTreeItemContextMenuEntryProvider implements ITreeItemP
     }
 
 
+    /**
+     * Returns the Duplicate action for representations that support it.
+     */
     private List<IPaletteEntry> getRepresentationContextMenuEntries(IEMFEditingContext editingContext, TreeItem treeItem) {
         var optionalRepresentationMetadata = this.objectSearchService.getObject(editingContext, treeItem.getId())
                 .filter(RepresentationMetadata.class::isInstance)
                 .map(RepresentationMetadata.class::cast);
         if (optionalRepresentationMetadata.isPresent()) {
-            RepresentationMetadata representationMetadata = optionalRepresentationMetadata.get();
-            if (!SysONRepresentationDescriptionIdentifiers.GENERAL_VIEW_DIAGRAM_DESCRIPTION_ID.equals(representationMetadata.getDescriptionId())
-                    && !SysONRepresentationDescriptionIdentifiers.REQUIREMENTS_TABLE_VIEW_DESCRIPTION_ID.equals(representationMetadata.getDescriptionId())) {
+            String descriptionId = optionalRepresentationMetadata.get().getDescriptionId();
+            if (!SysONRepresentationDescriptionIdentifiers.GENERAL_VIEW_DIAGRAM_DESCRIPTION_ID.equals(descriptionId)
+                    && !SysONRepresentationDescriptionIdentifiers.REQUIREMENTS_TABLE_VIEW_DESCRIPTION_ID.equals(descriptionId)
+                    && !SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID.equals(descriptionId)) {
                 return List.of(
                         new SingleClickTreeItemTool(ExplorerTreeItemContextMenuEntryProvider.DUPLICATE_REPRESENTATION, this.messageService.treeToolDuplicateRepresentation(), List.of(),
                                 false, List.of()));
