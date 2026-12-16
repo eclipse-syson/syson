@@ -24,6 +24,7 @@ import java.util.StringJoiner;
 import org.antlr.v4.runtime.ANTLRErrorListener;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
+import org.antlr.v4.runtime.CommonToken;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.InputMismatchException;
 import org.antlr.v4.runtime.Parser;
@@ -35,10 +36,12 @@ import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.TokenStream;
 import org.antlr.v4.runtime.atn.ATN;
 import org.antlr.v4.runtime.atn.ATNState;
+import org.antlr.v4.runtime.atn.ParserATNSimulator;
 import org.antlr.v4.runtime.atn.RuleStopState;
 import org.antlr.v4.runtime.atn.RuleTransition;
 import org.antlr.v4.runtime.atn.Transition;
 import org.antlr.v4.runtime.misc.Interval;
+import org.antlr.v4.runtime.misc.IntervalSet;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EAttribute;
@@ -102,9 +105,49 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     private static final String UNEXPECTED_ACCEPT_IN_STATE_BODY = "Unexpected 'accept' in state body, skipped text \"%s\"";
 
     /**
+     * Selects the import-body alternative by its opening token so an error inside a body reaches that rule's recovery.
+     */
+    private final class ImportBodyPredictor extends ParserATNSimulator {
+
+        /**
+         * Reuses the configured interpreter's grammar, caches and prediction mode.
+         *
+         * @param interpreter the configured interpreter
+         */
+        ImportBodyPredictor(ParserATNSimulator interpreter) {
+            super(AbstractSysMLEMFParser.this, interpreter.atn, interpreter.decisionToDFA, interpreter.getSharedContextCache());
+            this.setPredictionMode(interpreter.getPredictionMode());
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public int adaptivePredict(TokenStream input, int decision, ParserRuleContext outerContext) {
+            if (this.atn.getDecisionState(decision).ruleIndex == SysMLParser.RULE_importBody) {
+                // importBody lists relationshipBody before the empty recovery alternative.
+                return AbstractSysMLEMFParser.this.relationshipBodyStartTokens().contains(input.LA(1)) ? 1 : 2;
+            }
+            return super.adaptivePredict(input, decision, outerContext);
+        }
+    }
+
+    /**
      * Converts ANTLR syntax errors into EMF diagnostics returned with the parse result.
      */
     private static final class DiagnosticErrorListener extends BaseErrorListener {
+
+        /**
+         * The ANTLR message for a missing semicolon, without the following token.
+         */
+        private static final String MISSING_SEMICOLON = "missing ';'";
+
+        /**
+         * Classifies the input after a proposed semicolon insertion.
+         */
+        private enum Continuation {
+            COMPLETE, MALFORMED, INCONCLUSIVE
+        }
 
         /**
          * The {@link List} of {@link Diagnostic} to populate while parsing.
@@ -123,23 +166,47 @@ public abstract class AbstractSysMLEMFParser extends Parser {
 
         @Override
         public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine, String msg, RecognitionException e) {
-            if (line > 1 && recognizer instanceof Parser parser && offendingSymbol instanceof Token token
-                    && this.reportMissingSemicolon(parser, token, charPositionInLine, msg, e)) {
+            if (recognizer instanceof Parser parser && offendingSymbol instanceof Token token
+                    && this.reportMissingSemicolon(parser, token, msg, e)) {
                 return;
             }
             this.diagnostics.add(new BasicDiagnostic(Diagnostic.ERROR, null, 0, msg, new Object[] { line, charPositionInLine }));
         }
 
-        private boolean reportMissingSemicolon(Parser parser, Token token, int column, String message, RecognitionException exception) {
-            boolean missing = message.startsWith("missing ';' at ");
-            boolean extraneous = message.startsWith("extraneous input ");
-            if (!missing && !extraneous && !(exception instanceof InputMismatchException)) {
+        /**
+         * Reports a missing semicolon at the end of the preceding declaration when the parser can identify the insertion point.
+         *
+         * @param parser
+         *            the current parser
+         * @param token
+         *            the offending token
+         * @param message
+         *            the error message
+         * @param exception
+         *            the {@link RecognitionException}
+         * @return whether the semicolon diagnostic replaces the original diagnostic
+         */
+        private boolean reportMissingSemicolon(Parser parser, Token token, String message, RecognitionException exception) {
+            boolean missing = message.startsWith(MISSING_SEMICOLON + " at ");
+            if (!missing && !message.startsWith("extraneous input ") && !(exception instanceof InputMismatchException)) {
                 return false;
             }
 
             CharStream source = token.getInputStream();
+            // Look behind on the default channel to skip both blank lines and hidden notes.
+            TokenStream tokens = parser.getTokenStream();
+            Token previous = tokens.LT(-1);
+            if (source == null || previous == null) {
+                return false;
+            }
+            int column = token.getCharPositionInLine();
             int lineStart = token.getStartIndex() - column;
-            if (source == null || lineStart <= 0 || (column > 0 && !source.getText(Interval.of(lineStart, token.getStartIndex() - 1)).isBlank())) {
+            boolean sameLine = previous.getStopIndex() >= lineStart;
+            boolean hasHiddenNotes = previous.getTokenIndex() + 1 < token.getTokenIndex();
+            if (sameLine && token.getType() == Token.EOF && !hasHiddenNotes) {
+                return false;
+            }
+            if (!sameLine && column > 0 && !this.hasOnlyWhitespaceAndNotesBefore(source, tokens, previous, token, lineStart)) {
                 return false;
             }
             // ANTLR reports inline recovery without an exception, while the parser is still at the offending token.
@@ -147,56 +214,132 @@ public abstract class AbstractSysMLEMFParser extends Parser {
             RuleContext context = exception == null ? parser.getContext() : exception.getCtx();
             ATN atn = parser.getATN();
             var expected = atn.getExpectedTokens(state, context);
+            int semicolon = parser.getTokenType("';'");
+            boolean preserveOriginal = false;
             if (!missing) {
-                int semicolon = parser.getTokenType("';'");
                 if (!expected.contains(semicolon)) {
                     return false;
                 }
-                // Check the token that made deletion possible too, so an invalid prefix such as "private;" stays flagged.
-                int[] sequence = extraneous ? new int[] { semicolon, token.getType(), parser.getTokenStream().LA(2) } : new int[] { semicolon, token.getType() };
-                if (!this.canMatch(atn, atn.states.get(state), context, sequence, 0)) {
+                Continuation continuation = this.classifyContinuation(parser, atn.states.get(state), context, semicolon);
+                // A mismatch after a valid start on the next line can indicate two separate errors.
+                preserveOriginal = !sameLine && exception instanceof InputMismatchException && continuation == Continuation.MALFORMED;
+                if (continuation != Continuation.COMPLETE && !preserveOriginal) {
                     return false;
                 }
             }
 
-            // Look behind on the default channel to skip both blank lines and hidden notes.
-            Token previous = parser.getTokenStream().LT(-1);
-            if (previous == null) {
-                return false;
-            }
             int trailingSpaces = 0;
-            if (previous.getTokenIndex() + 1 == token.getTokenIndex()) {
+            if (!sameLine && !hasHiddenNotes) {
                 // Preserve the end-of-line position, including whitespace before the first line break.
-                String gap = source.getText(Interval.of(previous.getStopIndex() + 1, lineStart - 1));
-                while (trailingSpaces < gap.length() && (gap.charAt(trailingSpaces) == ' ' || gap.charAt(trailingSpaces) == '\t')) {
+                int sourceIndex = source.index();
+                for (int position = previous.getStopIndex() + 1; position < lineStart; position++) {
+                    int offset = position - sourceIndex;
+                    // ANTLR uses LA(1) for the current character and LA(-1) for the previous one.
+                    int character = source.LA(offset < 0 ? offset : offset + 1);
+                    if (character != ' ' && character != '\t') {
+                        break;
+                    }
                     trailingSpaces++;
                 }
             }
-            String expectation = "expecting " + expected.toString(parser.getVocabulary());
-            this.diagnostics.add(this.missingSemicolonAfter(previous, trailingSpaces, expectation));
-            return true;
+            // The following token is no longer the location of the diagnostic.
+            String diagnosticMessage = missing ? MISSING_SEMICOLON : "expecting " + expected.toString(parser.getVocabulary());
+            this.diagnostics.add(this.missingSemicolonAfter(previous, trailingSpaces, diagnosticMessage));
+            return !preserveOriginal;
         }
 
-        private Diagnostic missingSemicolonAfter(Token token, int trailingSpaces, String expectation) {
-            String text = token.getText();
-            int line = token.getLine();
-            int column = token.getCharPositionInLine();
-            for (int i = 0; i < text.length();) {
-                int character = text.codePointAt(i);
-                if (character == '\n') {
-                    line++;
-                    column = 0;
-                } else {
-                    column++;
+        /**
+         * Checks the source before the offending token on its line, skipping spans of hidden notes.
+         *
+         * @param source the input characters
+         * @param tokens the token stream including hidden notes
+         * @param previous the previous visible token
+         * @param token the offending token
+         * @param lineStart the source offset of the start of the offending token's line
+         * @return whether the line prefix contains only whitespace and hidden notes
+         */
+        private boolean hasOnlyWhitespaceAndNotesBefore(CharStream source, TokenStream tokens, Token previous, Token token, int lineStart) {
+            int uncheckedStart = lineStart;
+            for (int i = previous.getTokenIndex() + 1; i < token.getTokenIndex(); i++) {
+                Token note = tokens.get(i);
+                if (note.getStopIndex() < lineStart) {
+                    continue;
                 }
-                i += Character.charCount(character);
+                if (note.getChannel() != Token.HIDDEN_CHANNEL
+                        || (uncheckedStart < note.getStartIndex() && !source.getText(Interval.of(uncheckedStart, note.getStartIndex() - 1)).isBlank())) {
+                    return false;
+                }
+                uncheckedStart = note.getStopIndex() + 1;
             }
-            return new BasicDiagnostic(Diagnostic.ERROR, null, 0, expectation, new Object[] { line, column + trailingSpaces });
+            return uncheckedStart >= token.getStartIndex() || source.getText(Interval.of(uncheckedStart, token.getStartIndex() - 1)).isBlank();
         }
 
-        /** Checks the proposed insertion and following tokens without consuming input or executing grammar actions. */
-        private boolean canMatch(ATN atn, ATNState state, RuleContext context, int[] sequence, int index) {
-            if (index == sequence.length - 1) {
+        /**
+         * Creates a {@link Diagnostic} after the given token for a missing semicolon.
+         *
+         * @param token
+         *            the token position
+         * @param trailingSpaces
+         *            the number of trailing white characters
+         * @param message
+         *            the diagnostic message
+         * @return the created {@link Diagnostic}
+         */
+        private Diagnostic missingSemicolonAfter(Token token, int trailingSpaces, String message) {
+            Token position = insertionPointAfter(token);
+            return new BasicDiagnostic(Diagnostic.ERROR, null, 0, message, new Object[] { position.getLine(), position.getCharPositionInLine() + trailingSpaces });
+        }
+
+        /**
+         * Checks whether a semicolon insertion lets the parser reach the next statement or body boundary.
+         * A valid prefix can extend the search but cannot confirm the insertion on its own.
+         *
+         * @param parser the current parser
+         * @param state the state that reported the error
+         * @param context the rule context at that state
+         * @param semicolon the token type of the proposed insertion
+         * @return the classification of the continuation within the bounded lookahead
+         */
+        private Continuation classifyContinuation(Parser parser, ATNState state, RuleContext context, int semicolon) {
+            ATN atn = parser.getATN();
+            int prefixLimit = 8;
+            int confirmationLimit = 16;
+            int[] sequence = new int[confirmationLimit + 1];
+            sequence[0] = semicolon;
+            int openBrace = parser.getTokenType("'{'");
+            int closeBrace = parser.getTokenType("'}'");
+            for (int i = 1; i < sequence.length; i++) {
+                int next = parser.getTokenStream().LA(i);
+                sequence[i] = next;
+                if (next == semicolon || next == openBrace || next == closeBrace || next == Token.EOF) {
+                    if (this.canMatch(atn, state, context, sequence, 0, i)) {
+                        return Continuation.COMPLETE;
+                    }
+                    if (i > 1 && i <= prefixLimit && this.canMatch(atn, state, context, sequence, 0, 1)) {
+                        return Continuation.MALFORMED;
+                    }
+                    return Continuation.INCONCLUSIVE;
+                }
+                if (i == prefixLimit && !this.canMatch(atn, state, context, sequence, 0, i)) {
+                    return Continuation.INCONCLUSIVE;
+                }
+            }
+            return Continuation.INCONCLUSIVE;
+        }
+
+        /**
+         * Checks the proposed insertion and following tokens without consuming input or executing grammar actions.
+         *
+         * @param atn the parser's grammar automaton
+         * @param state the current state in the automaton
+         * @param context the active rule context
+         * @param sequence the proposed tokens starting with the inserted semicolon
+         * @param index the index of the token to check
+         * @param boundary the index of the final token to check
+         * @return whether the grammar accepts the tokens through the boundary
+         */
+        private boolean canMatch(ATN atn, ATNState state, RuleContext context, int[] sequence, int index, int boundary) {
+            if (index == boundary) {
                 return atn.getExpectedTokens(state.stateNumber, context).contains(sequence[index]);
             }
             var lookahead = atn.nextTokens(state);
@@ -208,19 +351,19 @@ public abstract class AbstractSysMLEMFParser extends Parser {
                     return false;
                 }
                 RuleTransition invocation = (RuleTransition) atn.states.get(context.invokingState).transition(0);
-                return this.canMatch(atn, invocation.followState, context.getParent(), sequence, index);
+                return this.canMatch(atn, invocation.followState, context.getParent(), sequence, index, boundary);
             }
             for (Transition transition : state.getTransitions()) {
                 if (transition instanceof RuleTransition) {
-                    if (this.canMatch(atn, transition.target, new RuleContext(context, state.stateNumber), sequence, index)) {
+                    if (this.canMatch(atn, transition.target, new RuleContext(context, state.stateNumber), sequence, index, boundary)) {
                         return true;
                     }
                 } else if (transition.isEpsilon()) {
-                    if (this.canMatch(atn, transition.target, context, sequence, index)) {
+                    if (this.canMatch(atn, transition.target, context, sequence, index, boundary)) {
                         return true;
                     }
                 } else if (transition.matches(sequence[index], Token.MIN_USER_TOKEN_TYPE, atn.maxTokenType)
-                        && this.canMatch(atn, transition.target, context, sequence, index + 1)) {
+                        && this.canMatch(atn, transition.target, context, sequence, index + 1, boundary)) {
                     return true;
                 }
             }
@@ -781,6 +924,64 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     /**
+     * Configures the import-body decision to commit to the relationship body as soon as its opener is present.
+     */
+    protected void configureImportBodyPrediction() {
+        ParserATNSimulator interpreter = this.getInterpreter();
+        if (!(interpreter instanceof ImportBodyPredictor)) {
+            this.setInterpreter(new ImportBodyPredictor(interpreter));
+        }
+    }
+
+    /**
+     * Reports the tokens that can start a relationship body after an import target, leaving the following token
+     * available to the enclosing rule.
+     */
+    protected void reportMissingImportTerminator() {
+        Token targetEnd = this.getTokenStream().LT(-1);
+        var expected = this.relationshipBodyStartTokens();
+        this.notifyErrorListeners(insertionPointAfter(targetEnd), "expecting " + expected.toString(this.getVocabulary()), null);
+    }
+
+    /**
+     * Gets the tokens that can begin a relationship body according to the grammar.
+     *
+     * @return the valid opening tokens for a relationship body
+     */
+    private IntervalSet relationshipBodyStartTokens() {
+        ATN atn = this.getATN();
+        return atn.nextTokens(atn.ruleToStartState[SysMLParser.RULE_relationshipBody]);
+    }
+
+    /**
+     * Creates a zero-width token at the end of the given token using ANTLR's code point columns.
+     *
+     * @param token
+     *            the last token before the insertion point
+     * @return the token marking the insertion point
+     */
+    private static Token insertionPointAfter(Token token) {
+        String text = token.getText();
+        int line = token.getLine();
+        int column = token.getCharPositionInLine();
+        for (int i = 0; i < text.length();) {
+            int character = text.codePointAt(i);
+            if (character == '\n') {
+                line++;
+                column = 0;
+            } else {
+                column++;
+            }
+            i += Character.charCount(character);
+        }
+        CommonToken insertionPoint = new CommonToken(token);
+        insertionPoint.setLine(line);
+        insertionPoint.setCharPositionInLine(column);
+        insertionPoint.setStartIndex(token.getStopIndex() + 1);
+        return insertionPoint;
+    }
+
+    /**
      * This method recovers from a misplaced 'accept' keyword. It consumes tokens until it reaches a token that
      * structure the language (';' or '}'). Nested blocks are ignored because their parent element won't be in the
      * resulting model.
@@ -1002,7 +1203,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     private void attachLeadingComments(ParserRuleContext ctx, EObject eObject) {
-        if (ctx == null || ctx.getStart() == null || eObject == null || isEmptyRule(ctx) || !(this.getTokenStream() instanceof CommonTokenStream commonTokenStream)) {
+        if (ctx == null || ctx.getStart() == null || eObject == null || this.isEmptyRule(ctx) || !(this.getTokenStream() instanceof CommonTokenStream commonTokenStream)) {
             return;
         }
         List<Token> hiddenTokens = commonTokenStream.getHiddenTokensToLeft(ctx.getStart().getTokenIndex());

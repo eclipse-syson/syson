@@ -274,7 +274,16 @@ importPrefix:
 import_:
 	(
 		membershipImport | namespaceImport
-	) {restart(_localctx);} relationshipBody {end(_localctx);}
+	) {restart(_localctx);}
+	importBody {end(_localctx);}
+;
+
+// error reporting rule
+importBody
+@init {configureImportBodyPrediction();}:
+	relationshipBody
+	// error reporting branch
+	| {reportMissingImportTerminator();}
 ;
 
 membershipImport:
