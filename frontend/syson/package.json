@@ -101,7 +101,6 @@
   "scripts": {
     "start": "tsc && vite --host",
     "build": "vite build && tsc",
-    "test": "vitest --run --config vite.config.js",
     "format": "prettier --write \"src/**/*.{js,ts,tsx,css}\"",
     "format-lint": "prettier --list-different \"src/**/*.{js,ts,tsx,css}\""
   },

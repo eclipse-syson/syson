@@ -91,6 +91,7 @@ jobs:
           echo "CI=true" >> $GITHUB_ENV
           npm ci
           npm run build
+          npm run test
 
       - name: Check that the frontend dependencies are ok
         env:
