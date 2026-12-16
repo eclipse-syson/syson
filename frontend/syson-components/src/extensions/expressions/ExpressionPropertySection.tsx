@@ -49,10 +49,19 @@ const useStyle = makeStyles<LabelStyleProps>()(
   })
 );
 
-// Extracts the UUID from the string of the form "details://?objectIds=[c5f78f3a-8b39-4cb0-903a-cedd8e6e71f6]" if it contains a single UUID, otherwise returns null.
-const extractObjectIdFromDetailsString = (detailsString: string): string | null => {
+// Extracts the UUID from the widget's label or the formId.
+// For existing or missing expression widgets with an explicit target, it returns the substring after the prefix.
+// If the formId contains a query parameter "objectIds" with a single UUID, it returns that UUID.
+// If neither condition is met, it returns null.
+const extractObjectId = (widget: GQLLabelWidget, formId: string): string | null => {
+  const prefixes = ['syson:expression-value-widget:', 'syson:missing-expression-value-widget:'];
+  for (const prefix of prefixes) {
+    if (widget.label.startsWith(prefix)) {
+      return widget.label.substring(prefix.length);
+    }
+  }
   const regex = /objectIds=\[([0-9a-fA-F-]{36})\]/;
-  const match = detailsString.match(regex);
+  const match = formId.match(regex);
   return match && match[1] ? match[1] : null;
 };
 
@@ -84,8 +93,8 @@ export const ExpressionPropertySection: PropertySectionComponent<GQLLabelWidget>
     setState((prevState) => ({ ...prevState, state: 'modal' }));
   };
 
-  const targetObjectId = extractObjectIdFromDetailsString(formId);
-  const expressionPresent = widget.label === 'syson:expression-value-widget';
+  const expressionPresent = widget.label.startsWith('syson:expression-value-widget');
+  const targetObjectId = extractObjectId(widget, formId);
 
   let modalElement: React.JSX.Element | null = null;
   if (state.state === 'modal' && targetObjectId !== null) {

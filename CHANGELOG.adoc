@@ -243,6 +243,7 @@ The `Value` column of the feature shows inherited value until local redefinition
 Position is preserved after redefinition of a feature chain.
 Edit local values of simple types with the expression editor, and use drop-down lists to select enumeration values or variants.
 By default, the page size of the table is set to 20 rows.
+- https://github.com/eclipse-syson/syson/issues/2853[#2853] [Details view] Allow expression property sections to target an explicitly identified element.
 
 == v2026.11.0
 

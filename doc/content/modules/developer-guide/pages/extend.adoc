@@ -30,5 +30,51 @@ Use `elementLabel` to format other model elements referenced by the message.
 Return `Optional.empty()` when the information needed for a custom message is unavailable; the validator then produces a generic diagnostic containing the rule name, location, and element metaclass.
 See xref:user-manual:features/validation.adoc[Validation] for the location notation.
 
+== Add expression property sections to forms
+
+To add an expression property section to a form, use a `LabelDescription` whose `labelExpression` evaluates to `syson:expression-value-widget`.
+By default, the editor loads and edits the expression of the element identified by the Details form ID.
+Set the widget's `valueExpression` to provide the expression's textual representation displayed in the form.
+To edit an expression belonging to another element, make the `labelExpression` evaluate to `syson:expression-value-widget:<objectId>`.
+The identifier supplied in the label takes precedence over the one obtained from the form, allowing, for example, the expression of a nested attribute to be edited while its parent part remains selected.
+
+For an element that does not yet have an expression, use `syson:missing-expression-value-widget` to open the editor in creation mode.
+This label also supports the `:<objectId>` suffix to specify the element that will own the new expression.
+
+For instance, here is the description of a group listing all nested attributes of the self element.
+For each attribute, an expression property section is created with a special label expression containing the id of the attribute computed at runtime:
+
+[source, java]
+----
+private GroupDescription createNestedExpressionsPropertiesGroup() {
+    GroupDescription group = FormFactory.eINSTANCE.createGroupDescription();
+    [...]
+    FormElementFor attributes = FormFactory.eINSTANCE.createFormElementFor();
+    attributes.setName("Nested Attributes");
+    attributes.setIterableExpression("aql:self.getNestedAttributes()"); <1>
+    attributes.setIterator("attr");
+
+    LabelDescription attributeName = FormFactory.eINSTANCE.createLabelDescription();
+    attributeName.setName("Attribute name");
+    attributeName.setLabelExpression("aql:attr.declaredName");
+
+    LabelDescription expressionWidget = FormFactory.eINSTANCE.createLabelDescription();
+    expressionWidget.setName("Attribute expression");
+    expressionWidget.setLabelExpression("aql:(if attr.getPotentialExpressionOwner() <> null then "
+            + "'syson:missing-expression-value-widget:' else 'syson:expression-value-widget:' endif) "
+            + "+ attr.getObjectId()"); <2>
+    expressionWidget.setValueExpression("aql:attr.getAttributeExpressionTextualRepresentation()"); <3>
+
+    attributes.getChildren().add(attributeName);
+    attributes.getChildren().add(expressionWidget);
+    group.getChildren().add(attributes);
+
+    return group;
+}
+----
+<1> AQL service to retrieve nested Attributes of the `self` element.
+<2> `getPotentialExpressionOwner()` identifies an editable element that can contain an expression but does not have one yet; the label selects creation or editing mode accordingly. `getObjectId()` provides the target element identifier.
+<3> AQL service to retrieve the textual value of the attribute expression.
+
 Interested in extending {product}?
 Feel free to xref:ROOT:help.adoc[contact us] for more details.

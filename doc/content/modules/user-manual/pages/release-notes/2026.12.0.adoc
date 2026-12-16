@@ -94,6 +94,8 @@ It writes SysML v2 models as normalized text, round-trip text that preserves syn
 Use `SysONTextSerializer` for SysON model elements in place of the deprecated `SysMLElementSerializer`.
 See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 ** Applications can now create local redefinitions along a selected feature path before configuring its usages.
+** Expression property sections can now specify their target element through the label format `syson:expression-value-widget:<objectId>`.
+This identifier takes precedence over the one obtained from the Details form ID, allowing the editor to load and modify another element’s expression.
 
 * In the experimental textual editor:
 
