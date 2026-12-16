@@ -50,7 +50,7 @@ test.describe('explorer', () => {
     await page.locator('.monaco-editor .view-lines').click();
     await page.keyboard.press('Control+Home');
     await page.keyboard.insertText('// Draft to expire\n');
-    await expect(page.getByText('(Drafts expire after 7 days without edits.)', { exact: true })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Textual editor status' })).toContainText('Editor state: Local draft');
 
     const { key, draft } = await page.evaluate(() => {
       const key = Object.keys(localStorage).find((key) => key.startsWith('syson.textualDraft/'))!;
@@ -618,10 +618,12 @@ test.describe('explorer', () => {
     const target = lines.locator('.view-line').filter({ hasText: 'wrapTarget' });
     const wrap = page.getByRole('button', { name: 'Word wrap' });
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(wrap).toHaveAttribute('aria-pressed', 'false');
     await wrap.click();
     await expect(wrap).toHaveAttribute('aria-pressed', 'true');
     await lines.click();
-    await page.keyboard.press('ControlOrMeta+f');
+    const isMac = await page.evaluate(() => navigator.userAgent.includes('Macintosh'));
+    await page.keyboard.press(isMac ? 'Meta+f' : 'Control+f');
     await editor.getByRole('textbox', { name: 'Find', exact: true }).fill('wrapTarget');
     await expect(target).toBeInViewport();
     await page.keyboard.press('Escape');
@@ -849,17 +851,15 @@ test.describe('explorer', () => {
     const validationStatus = status.getByText('Draft syntax and references are valid.', { exact: true });
     await expect(validationStatus).toBeVisible({ timeout: 15000 });
     await expect(status.getByText('Editor state: Local draft', { exact: true })).toBeVisible();
-    const expiryNotice = status.getByText('(Drafts expire after 7 days without edits.)', { exact: true });
-    await expect(expiryNotice).toBeVisible();
-    const validationBounds = await validationStatus.boundingBox();
-    const expiryBounds = await expiryNotice.boundingBox();
-    assert(validationBounds && expiryBounds);
-    expect(validationBounds.x + validationBounds.width).toBeLessThan(expiryBounds.x);
+    await expect(page.getByText('Drafts expire after 7 days')).toHaveCount(0);
     await expect(status.getByRole('button')).toHaveCount(0);
     await expect(save).toBeEnabled();
     await expect(discard).toBeEnabled();
     await expect(separator).toBeVisible();
-    await expect(actions.getByRole('button', { name: 'Reveal selection in the textual editor' })).toBeVisible();
+    const wrap = actions.getByRole('button', { name: 'Word wrap' });
+    const reveal = actions.getByRole('button', { name: 'Reveal selection in the textual editor' });
+    await expect(wrap).toBeVisible();
+    await expect(reveal).toBeVisible();
     const discardBounds = await discard.boundingBox();
     const separatorBounds = await separator.boundingBox();
     const saveBounds = await save.boundingBox();
@@ -869,10 +869,16 @@ test.describe('explorer', () => {
     expect(discardBounds.y).toBe(saveBounds.y);
     const statusBounds = await status.boundingBox();
     const actionBounds = await actions.boundingBox();
-    assert(statusBounds && actionBounds);
+    const wrapBounds = await wrap.boundingBox();
+    const revealBounds = await reveal.boundingBox();
+    assert(statusBounds && actionBounds && wrapBounds && revealBounds);
     expect(saveBounds.x - actionBounds.x).toBeLessThan(24);
-    expect(statusBounds.y + statusBounds.height).toBeLessThanOrEqual(actionBounds.y);
-    expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(originalBounds.y);
+    expect(revealBounds.x - (wrapBounds.x + wrapBounds.width)).toBeGreaterThanOrEqual(0);
+    expect(revealBounds.x - (wrapBounds.x + wrapBounds.width)).toBeLessThan(16);
+    expect(actionBounds.x + actionBounds.width - (revealBounds.x + revealBounds.width)).toBeLessThan(24);
+    expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(statusBounds.y);
+    expect(statusBounds.height).toBeLessThan(actionBounds.height);
+    expect(statusBounds.y + statusBounds.height).toBeLessThanOrEqual(originalBounds.y);
     expect(await editor.boundingBox()).toEqual(originalBounds);
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]')).toBeVisible();
   });
