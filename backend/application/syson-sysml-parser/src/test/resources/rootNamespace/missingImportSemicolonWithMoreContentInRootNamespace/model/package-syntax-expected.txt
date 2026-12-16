@@ -1,3 +1,1 @@
-4:0 - ERROR - no viable alternative at input 'privateimportR::S}'
-3:18 - ERROR - mismatched input '::' expecting {';', '{', '=', ':=', 'default'}
-3:21 - ERROR - expecting {';', '{', '=', ':=', 'default'}
+3:21 - ERROR - expecting {';', '{'}
