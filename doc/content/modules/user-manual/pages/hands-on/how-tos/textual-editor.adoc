@@ -15,6 +15,7 @@ image::hands-on-textual-editor-open-menu.png[Open in Textual Editor]
 
 The textual editor opens in a new tab named after the model.
 Each model has one tab: opening the same model again activates its tab.
+The action row is above the status bar. At its right end, click the *Word wrap* icon next to *Reveal selection in the textual editor* to toggle line wrapping.
 
 [#show-element]
 == Show an element in the textual editor
@@ -65,6 +66,7 @@ Here, a part `driver` is added to `Vehicle`: its declaration is not finished yet
 image::hands-on-textual-editor-draft-validating.png[Check of the draft running]
 
 Your browser stores the draft as you type: reloading the page, or opening the model again later, brings it back.
+Drafts expire after seven days without edits.
 
 Within the text, `Ctrl+Z` and `Ctrl+Shift+Z` (`Cmd+Z` and `Cmd+Shift+Z` on macOS) undo and redo your typing.
 When you undo all your edits, the status bar shows `Saved` again.
@@ -100,7 +102,7 @@ image::hands-on-textual-editor-draft-valid.png[Valid draft]
 [NOTE]
 ====
 A syntax error is underlined where {product} noticed it, which can be just after the mistake itself.
-Here, the `;` missing at the end of line 7 is reported on the `}` of line 8: until then, the declaration could still have gone on.
+Here, the diagnostic points to the end of the unfinished declaration on line 7, where a `;` is expected.
 ====
 
 [NOTE]

@@ -20,13 +20,13 @@ It shows the same elements as the diagrams and the {details} view: a change made
 image::textual-editor-overview.png[Textual editor]
 
 * *Tab* (1): Each model opens in its own tab, named after the model.
-* *Editor header* (2): Shows the draft status and validation result. The action row below contains `Save`, `Discard draft`, and `Word wrap`.
+* *Editor header* (2): The top row contains the editor actions. The compact status bar below shows the editor state and the validation result, including the number of problems.
 * *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
 
 To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
 Hold `Shift` as well to extend the selection by a word.
 
-Click *Word wrap* in the action row to wrap long lines to the width of the editor.
+Click the *Word wrap* icon next to *Reveal selection in the textual editor* at the right end of the action row to wrap long lines to the width of the editor.
 The button appears selected while wrapping is active; click it again to turn wrapping off.
 Wrapping changes only the display: the text, source line numbers, and diagnostic positions stay the same.
 
@@ -66,7 +66,9 @@ When you and someone else changed the same element, {product} cannot choose betw
 
 == Status bar
 
-The status bar, at the top of the textual editor, tells you where you stand:
+The action row sits above the status bar. `Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable. The *Word wrap* and *Reveal selection in the textual editor* icons are on the right.
+
+The status bar shows the state of the editor:
 
 * `Saved`: The text shows the model. You have not changed it.
 * `Local draft`: You changed the text. The model does not contain your changes yet.
@@ -80,9 +82,6 @@ While you edit, it also shows the check of your draft:
 * A problem count: The check found problems. Click `View diagnostics` in the action row to read them.
 * `Save queued`: You pressed `Ctrl+S` during a check. The save starts as soon as the check passes.
 * `Saving…`: {product} saves the draft. The text cannot be edited meanwhile.
-
-The action row below the status bar contains controls such as `Save`, `Discard draft`, and `Reveal selection in the textual editor`.
-`Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable.
 
 == Navigate draft problems
 
