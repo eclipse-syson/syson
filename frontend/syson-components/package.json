@@ -25,6 +25,7 @@
   "scripts": {
     "build-dev": "vite build --mode 'development' && tsc",
     "build": "vite build && tsc",
+    "test": "vitest --run --config vite.config.js",
     "format": "prettier --write \"src/**/*.{js,ts,tsx,css}\"",
     "format-lint": "prettier --list-different \"src/**/*.{js,ts,tsx,css}\"",
     "publish:local": "yalc push"
