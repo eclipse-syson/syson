@@ -108,6 +108,8 @@ See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
 
 * In SysML models:
 
+** A requirement verified with `verify R;` inside a verification objective is reported as a requirement verification.
+Its verified requirement is the referenced requirement, and its owned requirement is the requirement usage created for the `verify` statement.
 ** A redefined feature now replaces the original in the list of features available on a `Definition` or `Usage`, even if the redefinition changes its name or is inherited through multiple specialization paths.
 ** Actions and other behaviors now correctly include inherited parameters.
 Unnamed parameter redefinitions inherit the original parameter's name, and replaced parameters are no longer listed alongside their replacements.
