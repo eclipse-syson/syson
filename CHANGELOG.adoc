@@ -14,6 +14,8 @@
 
 === Improvements
 
+- https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
+
 === New features
 
 == v2026.12.0

@@ -16,6 +16,7 @@ import {
   OpenTextualEditorMenuItem,
   OpenTextualEditorPaletteTool,
   ShowInTextualEditor,
+  ShowDiagramElementInTextualEditor,
 } from '../../textual-view/OpenTextualEditorMenuItem';
 import { ExtensionRegistry, representationFactoryExtensionPoint } from '@eclipse-sirius/sirius-components-core';
 import {
@@ -379,6 +380,12 @@ sysONExtensionRegistry.putData<PaletteToolContributionProps[]>(paletteToolExtens
       sectionId: 'show_in',
       canHandle: (kind) => kind === TREE_REPRESENTATION_KIND,
       component: ShowInTextualEditor,
+    },
+    {
+      id: 'showDiagramElementInTextualEditor',
+      sectionId: 'show_in',
+      canHandle: (kind) => kind === DIAGRAM_REPRESENTATION_KIND,
+      component: ShowDiagramElementInTextualEditor,
     },
   ],
 });

@@ -17,10 +17,14 @@ export class PlaywrightNode {
   readonly nodeLocator: Locator;
   readonly nodeStyleLocator: Locator;
 
-  constructor(page: Page, name: string, type: string = 'FreeForm', index = 0) {
+  constructor(page: Page, name: string | RegExp, type: string = 'FreeForm', index = 0) {
     this.page = page;
-    this.nodeLocator = this.page.locator(`[data-testid^="${type}"][data-testid$="${name}"]`).nth(index).locator('..');
-    this.nodeStyleLocator = this.page.locator(`[data-testid^="${type}"][data-testid$="${name}"]`).first();
+    const nodes =
+      typeof name === 'string'
+        ? page.locator(`[data-testid^="${type}"][data-testid$="${name}"]`)
+        : page.locator(`[data-testid^="${type}"]`).and(page.getByTestId(name));
+    this.nodeLocator = nodes.nth(index).locator('..');
+    this.nodeStyleLocator = nodes.first();
   }
 
   async click() {
