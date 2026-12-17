@@ -199,6 +199,7 @@ Preserve related-element traversal order to make cascading deletion previews rep
 - https://github.com/eclipse-syson/syson/issues/2803[#2803] [explorer] Append a gold `[TextualView]` suffix to textual representation names in the _Explorer_. The rename field shows only the representation name.
 - https://github.com/eclipse-syson/syson/issues/2796[#2796] [textual-view] Add word wrap to the textual editor.
 - https://github.com/eclipse-syson/syson/issues/2783[#2783] [textual editor] Show line and column and jump from a textual editor problem.
+- https://github.com/eclipse-syson/syson/issues/2804[#2804] [textual-view] Add a Search toolbar action to find text in the current document and navigate between matches.
 
 === New features
 

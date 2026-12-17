@@ -504,7 +504,10 @@ export const TextualViewEditor = ({
     <Editor
       onMount={(editor) => {
         setEditor(editor);
-        onReady();
+        onReady(() => {
+          editor.focus();
+          void editor.getAction('actions.find')?.run();
+        });
       }}
       onChange={(value) => {
         if (!applyingRefresh.current && !readOnly && value !== undefined) {

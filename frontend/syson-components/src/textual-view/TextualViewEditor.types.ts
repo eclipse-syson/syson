@@ -35,7 +35,7 @@ export interface TextualViewEditorProps {
   onDiagnosticHandled: () => void;
   snapshotId: string | null;
   onDraftChange: (draft: TextualDraft | null) => void;
-  onReady: () => void;
+  onReady: (search: () => void) => void;
   readOnly: boolean;
   wordWrap: boolean;
   revision: string | null;
