@@ -47,6 +47,23 @@ The {details} view shows the element (4).
 
 image::hands-on-textual-editor-caret-selection.png[Element under the caret selected in the Explorer and in the Details view]
 
+[#search-text]
+== Search in the current document
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+. Click the *Search* icon beside *Word wrap* at the right end of the action row.
+. Enter the text to find, for example `actionA` in the model below.
+The editor highlights matches in the current document, including any unsaved edits.
++
+image::hands-on-textual-editor-search.jpg[Search field showing the second of six matches for actionA in the textual editor]
++
+. Use the previous and next match arrows in the find field to move between occurrences.
+You can also press `Enter` for the next match or `Shift+Enter` for the previous one while the find field has focus.
+. Press `Escape` to close the find field and return focus to the text.
+
+Search is also available when the text is read-only.
+
 [#edit-text]
 == Edit the text
 

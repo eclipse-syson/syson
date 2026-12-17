@@ -18,6 +18,7 @@ import {
   WorkbenchMainRepresentationHandle,
 } from '@eclipse-sirius/sirius-components-core';
 import LocationSearchingIcon from '@mui/icons-material/LocationSearchingOutlined';
+import SearchIcon from '@mui/icons-material/SearchOutlined';
 import WrapTextIcon from '@mui/icons-material/WrapTextOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -361,6 +362,7 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
     }, [diagnosticScope]);
     const [editorReady, setEditorReady] = useState<boolean>(false);
     const [wordWrap, setWordWrap] = useState<boolean>(false);
+    const searchRef = useRef<(() => void) | null>(null);
     const draftActionsRef = useRef<HTMLDivElement>(null);
     const canReveal = editorReady && !!selectedRange;
     const revealLabel = 'Reveal selection in the textual editor';
@@ -451,6 +453,17 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             </Button>
           )}
           <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Tooltip title="Search">
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label="Search"
+                  disabled={!editorReady}
+                  onClick={() => searchRef.current?.()}>
+                  <SearchIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
             <Tooltip title="Word wrap">
               <IconButton
                 size="small"
@@ -588,7 +601,10 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 onRevealMissing={setRevealMissing}
                 elementRanges={content.elementRanges}
                 documentId={content.documentId}
-                onReady={() => setEditorReady(true)}
+                onReady={(search) => {
+                  searchRef.current = search;
+                  setEditorReady(true);
+                }}
               />
             )}
           </Suspense>

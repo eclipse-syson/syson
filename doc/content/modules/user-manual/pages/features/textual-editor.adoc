@@ -26,6 +26,10 @@ image::textual-editor-overview.png[Textual editor]
 To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
 Hold `Shift` as well to extend the selection by a word.
 
+Click the *Search* icon beside *Word wrap* to open a find field in the current document.
+You can move between matching occurrences, including in a local draft or read-only text, then press `Escape` to return to the editor.
+See xref:hands-on/how-tos/textual-editor.adoc#search-text[Search in the current document] for instructions.
+
 Click the *Word wrap* icon next to *Reveal selection in the textual editor* at the right end of the action row to wrap long lines to the width of the editor.
 The button appears selected while wrapping is active; click it again to turn wrapping off.
 Wrapping changes only the display: the text, source line numbers, and diagnostic positions stay the same.
@@ -35,6 +39,7 @@ The xref:hands-on/how-tos/textual-editor.adoc[textual editor how-tos] explain ho
 * xref:hands-on/how-tos/textual-editor.adoc#open-model[Open a model in the textual editor].
 * xref:hands-on/how-tos/textual-editor.adoc#show-element[Show an element in the textual editor].
 * xref:hands-on/how-tos/textual-editor.adoc#select-element[Select the element under the caret].
+* xref:hands-on/how-tos/textual-editor.adoc#search-text[Search in the current document].
 * xref:hands-on/how-tos/textual-editor.adoc#edit-text[Edit the text] and xref:hands-on/how-tos/textual-editor.adoc#fix-problems[fix the problems of a draft].
 * xref:hands-on/how-tos/textual-editor.adoc#save-draft[Save a draft], xref:hands-on/how-tos/textual-editor.adoc#undo-save[undo a save] or xref:hands-on/how-tos/textual-editor.adoc#discard-draft[discard a draft].
 * xref:hands-on/how-tos/textual-editor.adoc#resolve-conflict[Resolve a conflict].
@@ -66,7 +71,7 @@ When you and someone else changed the same element, {product} cannot choose betw
 
 == Status bar
 
-The action row sits above the status bar. `Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable. The *Word wrap* and *Reveal selection in the textual editor* icons are on the right.
+The action row sits above the status bar. `Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable. The *Search*, *Word wrap* and *Reveal selection in the textual editor* icons are on the right.
 
 The status bar shows the state of the editor:
 

@@ -107,6 +107,7 @@ Press `Escape` to close the message.
 ** Press `F8` or `Shift+F8` to jump to the next or previous marked problem in the current draft and see its message. Navigation wraps at both ends of the document.
 ** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
 ** The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
+** Click the *Search* icon beside *Word wrap* to find text in the current document and move between matches. Press `Escape` to close the find field and return to editing.
 
 == Bug fixes
 
