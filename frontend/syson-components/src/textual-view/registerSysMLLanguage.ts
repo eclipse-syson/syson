@@ -15,6 +15,12 @@ import { Monaco } from '@monaco-editor/react';
 
 export const SYSML_LANGUAGE_ID = 'sysml';
 
+const declarations = [
+  { label: 'part def', insertText: 'part def ${1:PartName} {\n\t$2\n}$0' },
+  { label: 'requirement def', insertText: 'requirement def ${1:RequirementName} {\n\t$2\n}$0' },
+  { label: 'attribute', insertText: 'attribute ${1:propertyName};$0' },
+];
+
 // Word tokens from the SysML grammar and its KerML expression rules.
 const keywords = [
   'about',
@@ -151,6 +157,24 @@ export const registerSysMLLanguage = (monaco: Monaco): void => {
   }
 
   monaco.languages.register({ id: SYSML_LANGUAGE_ID, extensions: ['.sysml'], aliases: ['SysML v2'] });
+  monaco.languages.registerCompletionItemProvider(SYSML_LANGUAGE_ID, {
+    provideCompletionItems(model, position) {
+      const { lineNumber, column } = position;
+      const beforeCursor = model.getLineContent(lineNumber).slice(0, column - 1);
+      const prefix = beforeCursor.match(/\b(?:part|requirement) \w*$/)?.[0];
+      const startColumn = prefix ? column - prefix.length : model.getWordUntilPosition(position).startColumn;
+      const matches = prefix ? declarations.filter(({ label }) => label.startsWith(prefix)) : declarations;
+      const range = new monaco.Range(lineNumber, startColumn, lineNumber, column);
+      return {
+        suggestions: matches.map((declaration) => ({
+          ...declaration,
+          kind: monaco.languages.CompletionItemKind.Snippet,
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+          range,
+        })),
+      };
+    },
+  });
   monaco.languages.setMonarchTokensProvider(SYSML_LANGUAGE_ID, {
     keywords,
     literals: ['false', 'null', 'true'],
