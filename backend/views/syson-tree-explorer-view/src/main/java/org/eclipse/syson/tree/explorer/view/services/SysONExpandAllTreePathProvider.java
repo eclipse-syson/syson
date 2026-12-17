@@ -12,12 +12,14 @@
  *******************************************************************************/
 package org.eclipse.syson.tree.explorer.view.services;
 
+import java.util.AbstractList;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.sirius.components.collaborative.trees.api.IExpandAllTreePathProvider;
 import org.eclipse.sirius.components.collaborative.trees.dto.ExpandAllTreePathInput;
@@ -39,6 +41,39 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class SysONExpandAllTreePathProvider implements IExpandAllTreePathProvider {
+
+    /** Preserves traversal order for Explorer delegates while answering membership checks in constant time. */
+    private static final class ExpandedIds extends AbstractList<String> {
+
+        private final List<String> ordered = new ArrayList<>();
+
+        private final Set<String> visited = new HashSet<>();
+
+        /** Records the first visit to an item. */
+        private void record(String id) {
+            if (this.visited.add(id)) {
+                this.ordered.add(id);
+            }
+        }
+
+        /** Returns the ID at its position in traversal order. */
+        @Override
+        public String get(int index) {
+            return this.ordered.get(index);
+        }
+
+        /** Returns the number of distinct IDs visited so far. */
+        @Override
+        public int size() {
+            return this.ordered.size();
+        }
+
+        /** Checks whether the traversal has already visited the ID. */
+        @Override
+        public boolean contains(Object id) {
+            return this.visited.contains(id);
+        }
+    }
 
     // shortcut: mirrors Sirius Web's 100-level limit, revisit when its generic traversal becomes linear.
     private static final int MAX_DEPTH_INCREASE = 100;
@@ -102,17 +137,14 @@ public class SysONExpandAllTreePathProvider implements IExpandAllTreePathProvide
         int maxDepth = initialDepth;
         var pending = new ArrayDeque<PendingItem>();
         pending.push(new PendingItem(this.explorerService.getTreeItemObject(input.treeItemId(), editingContext), input.treeItemId(), initialDepth));
-        var expandedIds = new ArrayList<String>();
-        var visitedIds = new HashSet<String>();
+        var expandedIds = new ExpandedIds();
         while (!pending.isEmpty()) {
             var item = pending.pop();
             maxDepth = Math.max(maxDepth, item.depth());
             if (item.depth() - initialDepth >= MAX_DEPTH_INCREASE) {
                 continue;
             }
-            if (visitedIds.add(item.id())) {
-                expandedIds.add(item.id());
-            }
+            expandedIds.record(item.id());
             if (item.object() == null) {
                 maxDepth = Math.max(maxDepth, item.depth() + 1);
             } else if (this.explorerService.hasChildren(item.object(), editingContext, representations, expandedIds, filters)) {
