@@ -177,6 +177,7 @@ If the model still exceeds the nesting limit, SysON reports an upload error.
 * In diagrams:
 
 ** Creating elements in standard diagrams is faster, especially when inherited elements are displayed.
+** Use _Show in > Textual Editor_ on a diagram node or edge to open its underlying SysML element in the textual editor and reveal its declaration.
 
 * When exporting SysML text:
 

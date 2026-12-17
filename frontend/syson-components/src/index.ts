@@ -98,6 +98,7 @@ export {
   OpenTextualEditorMenuItem,
   OpenTextualEditorPaletteTool,
   ShowInTextualEditor,
+  ShowDiagramElementInTextualEditor,
 } from './textual-view/OpenTextualEditorMenuItem';
 export { cleanupTextualDrafts } from './textual-view/textualDraftStorage';
 export { TEXTUAL_VIEW_REPRESENTATION_KIND, TextualViewRepresentation } from './textual-view/TextualViewRepresentation';

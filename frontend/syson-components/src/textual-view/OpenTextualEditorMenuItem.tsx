@@ -13,7 +13,10 @@
 
 import { gql, useMutation, useQuery } from '@apollo/client';
 import { IconOverlay, useMultiToast, useSelection } from '@eclipse-sirius/sirius-components-core';
+import { DiagramContext, DiagramContextValue, EdgeData, NodeData } from '@eclipse-sirius/sirius-components-diagrams';
+import { Edge, Node, useStoreApi } from '@xyflow/react';
 import {
+  usePalette,
   fuzzyMatch,
   PaletteToolContributionComponentProps,
   PaletteToolOverriddenContributionComponentProps,
@@ -50,9 +53,17 @@ type OpenResult =
   | { __typename: 'CreateRepresentationSuccessPayload'; representation: { id: string } }
   | { __typename: 'ErrorPayload'; messages: { body: string }[] };
 
+interface TextualEditorItem {
+  id: string;
+  label: { styledStringFragments: { text: string }[] };
+}
+
 export const OpenTextualEditorMenuItem = forwardRef<
   HTMLLIElement,
-  Pick<TreeItemContextMenuComponentProps, 'editingContextId' | 'item' | 'onClose'> & { reveal?: boolean }
+  Pick<TreeItemContextMenuComponentProps, 'editingContextId' | 'onClose'> & {
+    item: TextualEditorItem;
+    reveal?: boolean;
+  }
 >(({ editingContextId, item, onClose, reveal }, ref) => {
   const { setSelection } = useSelection();
   const { addErrorMessage } = useMultiToast();
@@ -128,16 +139,25 @@ interface TextualEditorAvailabilityData {
   };
 }
 
-export const ShowInTextualEditor = ({ asLastToolUsed, searchedValue }: PaletteToolContributionComponentProps) => {
+interface ShowInTextualEditorActionProps {
+  editingContextId: string;
+  item: TextualEditorItem | null;
+  onClose: () => void;
+  applicable: boolean;
+  searchedValue: string | null;
+}
+
+const ShowInTextualEditorAction = ({
+  editingContextId,
+  item,
+  onClose,
+  applicable,
+  searchedValue,
+}: ShowInTextualEditorActionProps) => {
   const [section, setSection] = useState<HTMLElement | null>(null);
   const findShowInSection = useCallback((anchor: HTMLSpanElement | null) => {
     setSection(anchor?.parentElement?.querySelector('nav') ?? null);
   }, []);
-  const { editingContextId, item, onClose, treeId } = useContext<TreePaletteContextValue>(TreePaletteContext);
-  const applicable =
-    !asLastToolUsed &&
-    treeId.startsWith('explorer://') &&
-    item?.kind.startsWith('siriusComponents://semantic?domain=sysml&');
   const { data } = useQuery<TextualEditorAvailabilityData>(getTextualEditorAvailability, {
     variables: { editingContextId },
     skip: !applicable,
@@ -160,5 +180,58 @@ export const ShowInTextualEditor = ({ asLastToolUsed, searchedValue }: PaletteTo
       <span hidden ref={findShowInSection} />
       {section && createPortal(action, section)}
     </>
+  );
+};
+
+export const ShowInTextualEditor = ({ asLastToolUsed, searchedValue }: PaletteToolContributionComponentProps) => {
+  const { editingContextId, item, onClose, treeId } = useContext<TreePaletteContextValue>(TreePaletteContext);
+  return (
+    <ShowInTextualEditorAction
+      editingContextId={editingContextId}
+      item={item}
+      onClose={onClose}
+      applicable={
+        !!(
+          !asLastToolUsed &&
+          treeId.startsWith('explorer://') &&
+          item?.kind.startsWith('siriusComponents://semantic?domain=sysml&')
+        )
+      }
+      searchedValue={searchedValue}
+    />
+  );
+};
+
+export const ShowDiagramElementInTextualEditor = ({
+  representationElementIds,
+  asLastToolUsed,
+  searchedValue,
+  onInvoked,
+}: PaletteToolContributionComponentProps) => {
+  const { editingContextId } = useContext<DiagramContextValue>(DiagramContext);
+  const store = useStoreApi<Node<NodeData>, Edge<EdgeData>>();
+  const { hidePalette } = usePalette();
+  const elementId = representationElementIds.length === 1 ? representationElementIds[0] : undefined;
+  const state = store.getState();
+  const target = elementId ? (state.nodeLookup.get(elementId) ?? state.edgeLookup.get(elementId))?.data : undefined;
+  const item = target?.targetObjectId
+    ? {
+        id: target.targetObjectId,
+        label: { styledStringFragments: [{ text: target.targetObjectLabel }] },
+      }
+    : null;
+  return (
+    <ShowInTextualEditorAction
+      editingContextId={editingContextId}
+      item={item}
+      onClose={() => {
+        onInvoked();
+        hidePalette();
+      }}
+      applicable={
+        !!(!asLastToolUsed && target?.targetObjectKind.startsWith('siriusComponents://semantic?domain=sysml&'))
+      }
+      searchedValue={searchedValue}
+    />
   );
 };

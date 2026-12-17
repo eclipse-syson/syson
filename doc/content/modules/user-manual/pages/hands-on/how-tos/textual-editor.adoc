@@ -22,7 +22,9 @@ The action row is above the status bar. At its right end, click the *Word wrap* 
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-To go to the declaration of an element, follow these steps:
+You can show an element from the {explorer} or from a diagram.
+
+From the {explorer}, follow these steps:
 
 . Click the {explorer-menu} next to the element in the {explorer}.
 . Select `Show in`.
@@ -30,7 +32,18 @@ To go to the declaration of an element, follow these steps:
 +
 image::hands-on-textual-editor-show-in.png[Show in Textual Editor]
 
+From a diagram, follow these steps:
+
+. Select a single node or edge representing a SysML element.
+. Right-click it to open its palette.
+. Select `Show in`, then `Textual Editor`.
+
+The action uses the model element represented by the node or edge.
+It is unavailable for multiple selected elements and for the diagram background.
+
 The textual editor opens the model that holds the element, if it is not open yet, and puts the caret on the declaration of the element (1).
+
+If the element has no location in the displayed text, the editor opens the model and reports `The declaration could not be located in the displayed text.`
 
 image::hands-on-textual-editor-reveal.png[Declaration revealed in the textual editor]
 

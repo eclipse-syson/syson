@@ -198,6 +198,7 @@ Preserve related-element traversal order to make cascading deletion previews rep
 - https://github.com/eclipse-syson/syson/issues/2766[#2766] [textual-view] Jump to the next or previous problem in a SysML draft
 - https://github.com/eclipse-syson/syson/issues/2803[#2803] [explorer] Append a gold `[TextualView]` suffix to textual representation names in the _Explorer_. The rename field shows only the representation name.
 - https://github.com/eclipse-syson/syson/issues/2796[#2796] [textual-view] Add word wrap to the textual editor.
+- https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
 
 === New features
 
