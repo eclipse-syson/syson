@@ -1,1 +1,1 @@
-/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;TranslationOrRotation
+1;11;1;32;/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;TranslationOrRotation

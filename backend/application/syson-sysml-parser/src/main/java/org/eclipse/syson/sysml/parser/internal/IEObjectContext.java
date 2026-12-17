@@ -12,6 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.internal;
 
+import org.antlr.v4.runtime.Token;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
@@ -77,20 +78,12 @@ public interface IEObjectContext {
      *            the {@link EReference}
      * @param eClass
      *            the targeted {@link EClass}
+     * @param targetStart
+     *            the first token of the target
+     * @param targetStop
+     *            the last token of the target
      */
-    void setLink(EReference reference, EClass eClass);
-
-    /**
-     * Sets a {@link DanglingLink} for the given {@link EReference} with the given value.
-     *
-     * @param reference
-     *            the {@link EReference}
-     * @param eClass
-     *            the targeted {@link EClass}
-     * @param value
-     *            the value
-     */
-    void setLink(EReference reference, EClass eClass, String value);
+    void setLink(EReference reference, EClass eClass, Token targetStart, Token targetStop);
 
     /**
      * Adds a {@link DanglingLink} for the operand at the top of the stack to the given {@link EReference}.
@@ -99,20 +92,12 @@ public interface IEObjectContext {
      *            the {@link EReference}
      * @param eClass
      *            the targeted {@link EClass}
+     * @param targetStart
+     *            the first token of the target
+     * @param targetStop
+     *            the last token of the target
      */
-    void addLink(EReference reference, EClass eClass);
-
-    /**
-     * Adds a {@link DanglingLink} for the given value to the given {@link EReference}.
-     *
-     * @param reference
-     *            the {@link EReference}
-     * @param eClass
-     *            the targeted {@link EClass}
-     * @param value
-     *            the value
-     */
-    void addLink(EReference reference, EClass eClass, String value);
+    void addLink(EReference reference, EClass eClass, Token targetStart, Token targetStop);
 
     /**
      * Attaches the given {@link ITextAdapter}.

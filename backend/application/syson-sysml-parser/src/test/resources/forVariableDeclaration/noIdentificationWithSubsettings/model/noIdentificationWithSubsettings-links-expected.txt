@@ -1,1 +1,1 @@
-/@ownedRelationship.0;referencedFeature;Feature;0;TranslationOrRotation
+1;4;1;25;/@ownedRelationship.0;referencedFeature;Feature;0;TranslationOrRotation

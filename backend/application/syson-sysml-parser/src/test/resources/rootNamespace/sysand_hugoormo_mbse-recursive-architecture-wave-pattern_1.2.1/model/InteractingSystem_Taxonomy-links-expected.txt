@@ -1,3 +1,3 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;subsettedFeature;Feature;0;MySystemOntology::systemExchangeItems
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;subsettedFeature;Feature;0;MySystemOntology::systems
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;ScalarValues::Real
+13;59;13;96;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;subsettedFeature;Feature;0;MySystemOntology::systemExchangeItems
+15;47;15;72;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;subsettedFeature;Feature;0;MySystemOntology::systems
+16;49;16;67;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;ScalarValues::Real

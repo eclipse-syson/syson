@@ -90,6 +90,10 @@ While you edit, it also shows the check of your draft:
 
 == Navigate draft problems
 
+The editor underlines syntax errors and unresolved references in the draft.
+For an unresolved reference, the underline spans the full qualified name, such as `Devices::MissingSensor`.
+If the same unresolved name occurs more than once, each occurrence has its own marker.
+
 In `View diagnostics`, click a problem with a line and column to move the caret to its position and open its message in the editor.
 Press `Escape` to close the message.
 See xref:hands-on/how-tos/textual-editor.adoc#fix-problems[Fix the problems of a draft] for the steps.

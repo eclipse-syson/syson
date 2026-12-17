@@ -1,2 +1,2 @@
-/@ownedRelatedElement.0/@ownedRelationship.0;subsettedFeature;Feature;0;elements
-/@ownedRelatedElement.0/@ownedRelationship.1;type;Type;0;TranslationOrRotation
+1;24;1;32;/@ownedRelatedElement.0/@ownedRelationship.0;subsettedFeature;Feature;0;elements
+1;35;1;56;/@ownedRelatedElement.0/@ownedRelationship.1;type;Type;0;TranslationOrRotation

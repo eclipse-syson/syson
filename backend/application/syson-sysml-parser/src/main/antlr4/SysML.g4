@@ -56,11 +56,11 @@ dependency:
 		identification? 'from'
 		| {attachDependencyFromOmitted();}
 	)
-	 (qualifiedName {addLink(dependency_Client(), element__());}) (
-		',' (qualifiedName {addLink(dependency_Client(), element__());})
+	 (target=qualifiedName {addLink(dependency_Client(), element__(), $target.start, $target.stop);}) (
+		',' (target=qualifiedName {addLink(dependency_Client(), element__(), $target.start, $target.stop);})
 	)*
-	 'to' (qualifiedName {addLink(dependency_Supplier(), element__());}) (
-		',' (qualifiedName {addLink(dependency_Supplier(), element__());})
+	 'to' (target=qualifiedName {addLink(dependency_Supplier(), element__(), $target.start, $target.stop);}) (
+		',' (target=qualifiedName {addLink(dependency_Supplier(), element__(), $target.start, $target.stop);})
 	)*
 	 relationshipBody
 	) {end(_localctx);}
@@ -68,7 +68,7 @@ dependency:
 
 annotation:
 	{start(_localctx, annotation__());} (
-	qualifiedName {setLink(annotation_AnnotatedElement(), element__());}
+	target=qualifiedName {setLink(annotation_AnnotatedElement(), element__(), $target.start, $target.stop);}
 	) {end(_localctx);}
 ;
 
@@ -182,7 +182,7 @@ metadataUsageDeclaration:
 
 metadataTyping:
 	{start(_localctx, featureTyping__());} (
-	(qualifiedName {setLink(featureTyping_Type(), metaclass__());})
+	(target=qualifiedName {setLink(featureTyping_Type(), metaclass__(), $target.start, $target.stop);})
 	) {end(_localctx);}
 ;
 
@@ -263,7 +263,7 @@ aliasMember:
 	memberPrefix 'alias' (
 		'<' (name {set(membership_MemberShortName());}) '>'
 	)?
-		 (aliasName=name {set(membership_MemberName()); if ($aliasName.quoted) attachQuotedName();})? 'for' (target=qualifiedName {setLink(membership_MemberElement(), element__()); if ($target.quoted) attachQuotedAliasTarget();}) relationshipBody
+		 (aliasName=name {set(membership_MemberName()); if ($aliasName.quoted) attachQuotedName();})? 'for' (target=qualifiedName {setLink(membership_MemberElement(), element__(), $target.start, $target.stop); if ($target.quoted) attachQuotedAliasTarget();}) relationshipBody
 	) {end(_localctx);}
 ;
 
@@ -293,7 +293,7 @@ membershipImport:
 ;
 
 importedMembership:
-	(imported=qualifiedName {setLink(membershipImport_ImportedMembership(), membership__()); if ($imported.quoted) attachQuotedName();}) (
+	(imported=qualifiedName {setLink(membershipImport_ImportedMembership(), membership__(), $imported.start, $imported.stop); if ($imported.quoted) attachQuotedName();}) (
 		'::' ('**' {setTrue(import_IsRecursive());})
 	)?
 ;
@@ -307,7 +307,7 @@ namespaceImport:
 ;
 
 importedNamespace:
-	(imported=qualifiedName {setLink(namespaceImport_ImportedNamespace(), namespace__()); if ($imported.quoted) attachQuotedName();}) '::' '*' (
+	(imported=qualifiedName {setLink(namespaceImport_ImportedNamespace(), namespace__(), $imported.start, $imported.stop); if ($imported.quoted) attachQuotedName();}) '::' '*' (
 		'::' ('**' {setTrue(import_IsRecursive());})
 	)?
 ;
@@ -402,7 +402,7 @@ specializesKeyword:
 
 ownedSubclassification:
 	{start(_localctx, subclassification__());} (
-	(qualifiedName {setLink(subclassification_Superclassifier(), classifier__());})
+	(target=qualifiedName {setLink(subclassification_Superclassifier(), classifier__(), $target.start, $target.stop);})
 	) {end(_localctx);}
 ;
 
@@ -499,22 +499,22 @@ featureTyping:
 ;
 
 ownedFeatureTyping:
-	({start(_localctx, featureTyping__()); attachTypingClauseStart();} target=qualifiedName {setLink(featureTyping_Type(), type__()); if ($target.quoted) attachQuotedName();} {end(_localctx);})
+	({start(_localctx, featureTyping__()); attachTypingClauseStart();} target=qualifiedName {setLink(featureTyping_Type(), type__(), $target.start, $target.stop); if ($target.quoted) attachQuotedName();} {end(_localctx);})
 	| ({start(_localctx, featureTyping__()); attachTypingClauseStart();} ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
 ownedSubsetting:
-	({start(_localctx, subsetting__());} target=qualifiedName {setLink(subsetting_SubsettedFeature(), feature__()); if ($target.quoted) attachQuotedName();} {end(_localctx);})
+	({start(_localctx, subsetting__());} target=qualifiedName {setLink(subsetting_SubsettedFeature(), feature__(), $target.start, $target.stop); if ($target.quoted) attachQuotedName();} {end(_localctx);})
 	| ({start(_localctx, subsetting__());} ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
 ownedReferenceSubsetting returns [boolean quoted]:
-	({start(_localctx, referenceSubsetting__());} reference=qualifiedName {setLink(referenceSubsetting_ReferencedFeature(), feature__()); $quoted = $reference.quoted; if ($reference.quoted) attachQuotedName();} {end(_localctx);})
+	({start(_localctx, referenceSubsetting__());} reference=qualifiedName {setLink(referenceSubsetting_ReferencedFeature(), feature__(), $reference.start, $reference.stop); $quoted = $reference.quoted; if ($reference.quoted) attachQuotedName();} {end(_localctx);})
 	| ({start(_localctx, referenceSubsetting__());} ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
 ownedCrossSubsetting:
-	({start(_localctx, crossSubsetting__());} target=qualifiedName {setLink(crossSubsetting_CrossedFeature(), feature__()); if ($target.quoted) attachQuotedName();} {end(_localctx);})
+	({start(_localctx, crossSubsetting__());} target=qualifiedName {setLink(crossSubsetting_CrossedFeature(), feature__(), $target.start, $target.stop); if ($target.quoted) attachQuotedName();} {end(_localctx);})
 	| ({start(_localctx, crossSubsetting__());} ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
@@ -525,7 +525,7 @@ redefinitions:
 ;
 
 ownedRedefinition:
-	({start(_localctx, redefinition__());} target=qualifiedName {setLink(redefinition_RedefinedFeature(), feature__()); if ($target.quoted) attachQuotedName();} {end(_localctx);})
+	({start(_localctx, redefinition__());} target=qualifiedName {setLink(redefinition_RedefinedFeature(), feature__(), $target.start, $target.stop); if ($target.quoted) attachQuotedName();} {end(_localctx);})
 	| ({start(_localctx, redefinition__());} ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
@@ -1088,7 +1088,7 @@ portConjugation:
 
 conjugatedPortTyping:
 	{start(_localctx, conjugatedPortTyping__()); attachTypingClauseStart();} (
-	(conjugatedQualifiedName {setLink(conjugatedPortTyping_ConjugatedPortDefinition(), conjugatedPortDefinition__());})
+	(target=conjugatedQualifiedName {setLink(conjugatedPortTyping_ConjugatedPortDefinition(), conjugatedPortDefinition__(), $target.start, $target.stop);})
 	) {end(_localctx);}
 ;
 
@@ -1474,7 +1474,7 @@ flowEnd:
 ;
 
 flowEndSubsetting:
-	{start(_localctx, referenceSubsetting__());} (qualifiedName {setLink(referenceSubsetting_ReferencedFeature(), feature__());}) '.' {end(_localctx);}
+	{start(_localctx, referenceSubsetting__());} (target=qualifiedName {setLink(referenceSubsetting_ReferencedFeature(), feature__(), $target.start, $target.stop);}) '.' {end(_localctx);}
 	| {start(_localctx, referenceSubsetting__());} (featureChainPrefix {add(relationship_OwnedRelatedElement());}) {end(_localctx);}
 ;
 
@@ -1501,7 +1501,7 @@ flowFeature:
 
 flowRedefinition:
 	{start(_localctx, redefinition__());} (
-	(qualifiedName {setLink(redefinition_RedefinedFeature(), feature__());})
+	(target=qualifiedName {setLink(redefinition_RedefinedFeature(), feature__(), $target.start, $target.stop);})
 	) {end(_localctx);}
 ;
 
@@ -1538,7 +1538,7 @@ actionBodyItem:
 
 initialNodeMember:
 	{start(_localctx, membership__());} (
-	memberPrefix 'first' {attachFirstMembership();} (qualifiedName {setLink(membership_MemberElement(), feature__());}) relationshipBody
+	memberPrefix 'first' {attachFirstMembership();} (target=qualifiedName {setLink(membership_MemberElement(), feature__(), $target.start, $target.stop);}) relationshipBody
 	) {end(_localctx);}
 ;
 
@@ -2093,7 +2093,7 @@ targetTransitionUsage:
 ;
 
 transitionSourceMember:
-	{start(_localctx, membership__());} (qualifiedName {setLink(membership_MemberElement(), feature__());}) {end(_localctx);}
+	{start(_localctx, membership__());} (target=qualifiedName {setLink(membership_MemberElement(), feature__(), $target.start, $target.stop);}) {end(_localctx);}
 	| {start(_localctx, owningMembership__());} (ownedFeatureChain {add(relationship_OwnedRelatedElement());}) {end(_localctx);}
 ;
 

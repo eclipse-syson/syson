@@ -12,6 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -163,7 +165,7 @@ public class SysMLLinker {
         if (toResolve == null) {
             res = this.eGet(eObj, reference);
         } else {
-            Set<Element> resolvedValues = new LinkedHashSet<>();
+            Map<Element, List<QualifiedName>> resolvedValues = new LinkedHashMap<>();
             Set<QualifiedName> notResolved = new LinkedHashSet<>();
             for (QualifiedName qualifiedName : toResolve) {
                 this.diagnosticBuilder.startDiagnosticContext();
@@ -195,7 +197,13 @@ public class SysMLLinker {
 
                     if (resolved.isPresent()) {
                         Membership resolvedMembership = resolved.get();
-                        this.addResolvedValue(reference, resolvedValues, resolvedMembership);
+                        Element value;
+                        if (reference == SysMLPackage.eINSTANCE.getMembershipImport_ImportedMembership()) {
+                            value = resolvedMembership;
+                        } else {
+                            value = this.getMemberElement(resolvedMembership);
+                        }
+                        resolvedValues.computeIfAbsent(value, key -> new ArrayList<>()).add(longQualifiedName);
                     } else {
                         notResolved.add(longQualifiedName);
                         if (contextFound) {
@@ -217,69 +225,42 @@ public class SysMLLinker {
     }
 
     /**
-     * Add the given resolved {@link Membership} to the {@link Set} of resolved values
-     *
-     * @param reference
-     *            the {@link EReference} that has been resolved
-     * @param resolvedValues
-     *            the {@link Set} of resolved values to add the resolved {@link Membership} to
-     * @param resolvedMembership
-     *            the resolved {@link Membership}
-     */
-    private void addResolvedValue(EReference reference, Set<Element> resolvedValues, Membership resolvedMembership) {
-        if (reference == SysMLPackage.eINSTANCE.getMembershipImport_ImportedMembership()) {
-            resolvedValues.add(resolvedMembership);
-        } else {
-            resolvedValues.add(this.getMemberElement(resolvedMembership));
-        }
-    }
-
-    /**
-     * Sets the given resolved values the the given {@link EReference} of the given {@link EObject}.
+     * Assigns resolved values to the given reference, using their source names to report rejected assignments.
      *
      * @param eObj
      *            the {@link EObject}
      * @param reference
      *            the {@link EReference}
      * @param resolvedValues
-     *            the {@link Set} of values
+     *            the resolved values and the source names that resolved to each one
      * @return the {@link Set} of set {@link Element}
      */
-    private Set<Element> setValues(EObject eObj, EReference reference, Set<Element> resolvedValues) {
-        Set<Element> res;
-        res = new LinkedHashSet<>();
+    private Set<Element> setValues(EObject eObj, EReference reference, Map<Element, List<QualifiedName>> resolvedValues) {
+        Set<Element> res = new LinkedHashSet<>();
         if (!resolvedValues.isEmpty()) {
             EClass type = (EClass) reference.getEType();
-            if (reference.isMany()) {
-                Collection<Element> values = (Collection<Element>) eObj.eGet(reference);
-                for (Element value : resolvedValues) {
-                    if (type.isInstance(value)) {
-                        values.add(value);
-                        res.add(value);
-                    } else {
-                        // the resolved value is not assignable to the reference
-                        this.diagnosticBuilder.addUnassignableValue(eObj, reference, value);
-                    }
-                }
+            boolean many = reference.isMany();
+            Consumer<Element> assign;
+            if (many) {
+                assign = ((Collection<Element>) eObj.eGet(reference))::add;
             } else {
-                Element value = resolvedValues.iterator().next();
-                boolean hasBeenSet = false;
+                assign = value -> eObj.eSet(reference, value);
+            }
+            for (var entry : resolvedValues.entrySet()) {
+                Element value = entry.getKey();
                 if (type.isInstance(value)) {
-                    // In some rare case, the MM do not allow values event if they match the expected MM type.
-                    // In those cases it throws IllegalArgumentException such as in
-                    // org.omg.sysml.lang.sysml.impl.FeatureMembershipImpl.setOwnedMemberElement
                     try {
-                        eObj.eSet(reference, value);
+                        assign.accept(value);
                         res.add(value);
-                        hasBeenSet = true;
                     } catch (IllegalArgumentException e) {
-                        // Do nothing but hasBeenSet stays false
+                        // Some metamodel setters reject values even when the metaclass matches.
+                        this.diagnosticBuilder.addUnassignableValue(eObj, reference, value, entry.getValue());
                     }
-
+                } else {
+                    this.diagnosticBuilder.addUnassignableValue(eObj, reference, value, entry.getValue());
                 }
-                if (!hasBeenSet) {
-                    // the resolved value is not assignable to the reference
-                    this.diagnosticBuilder.addUnassignableValue(eObj, reference, value);
+                if (!many) {
+                    break;
                 }
             }
         }
@@ -427,9 +408,9 @@ public class SysMLLinker {
     }
 
     /**
-     * Gets unresolved link {@link Map}.
+     * Gets links whose name lookup failed and can be retried.
      *
-     * @return unresolved link {@link Map}
+     * @return the unresolved link {@link Map}
      */
     public Map<EObject, Map<EReference, Set<QualifiedName>>> getNotResolved() {
         return this.notResolvedMap;
@@ -442,6 +423,15 @@ public class SysMLLinker {
      */
     public Diagnostic getDiagnostic() {
         return this.diagnosticBuilder.buildDiagnostic();
+    }
+
+    /**
+     * Gets rejected assignments separately from lookup failures, which may be retried.
+     *
+     * @return a snapshot of the diagnostics for targets that could not be assigned
+     */
+    public List<Diagnostic> getAssignmentDiagnostics() {
+        return this.diagnosticBuilder.getAssignmentDiagnostics();
     }
 
     /**
@@ -1031,7 +1021,7 @@ public class SysMLLinker {
         if (this.toResolveMap.isEmpty()) {
             // some errors might remain if a link is not resolved at some point in the pass and then resolved in the
             // same pass
-            this.diagnosticBuilder.clear();
+            this.diagnosticBuilder.clearResolutionAttempts();
         }
     }
 
@@ -1049,7 +1039,8 @@ public class SysMLLinker {
                 Optional<Membership> membership = this.resolveAgainstFeatureInContainingNamespace(((Redefinition) owner).getOwningFeature().getOwningNamespace().getOwningNamespace(),
                         qualifiedName);
                 if (membership.isPresent()) {
-                    this.setValues(owner, SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature(), Collections.singleton(this.getMemberElement(membership.get())));
+                    this.setValues(owner, SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature(),
+                            Collections.singletonMap(this.getMemberElement(membership.get()), List.of(qualifiedName)));
                 } else {
                     this.notResolvedMap.computeIfAbsent(owner, e -> new LinkedHashMap<>()).put(SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature(), Collections.singleton(qualifiedName));
                     this.diagnosticBuilder.addUnresolvedRedefinitionViaContainingFeature(owner, SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature(), qualifiedName);
@@ -1066,7 +1057,7 @@ public class SysMLLinker {
     private boolean resolveAllRedefinition() {
         boolean newResolved;
         do {
-            this.diagnosticBuilder.clear();
+            this.diagnosticBuilder.clearResolutionAttempts();
             newResolved = false;
             if (new SemanticMetadataResolver(this.toResolveMap, this::get).resolveDependencies()) {
                 newResolved = true;

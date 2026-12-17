@@ -1,7 +1,7 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;a
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;b
-/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;c
-/;supplier;Element;0;namespace5::namespace6
-/;supplier;Element;1;namespace7::namespace8
-/;client;Element;0;namespace1::namespace2
-/;client;Element;1;namespace3::namespace4
+1;1;1;2;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;a
+1;4;1;5;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;b
+1;7;1;8;/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;c
+2;23;2;45;/;supplier;Element;0;namespace5::namespace6
+2;47;2;69;/;supplier;Element;1;namespace7::namespace8
+1;25;1;47;/;client;Element;0;namespace1::namespace2
+1;49;1;71;/;client;Element;1;namespace3::namespace4

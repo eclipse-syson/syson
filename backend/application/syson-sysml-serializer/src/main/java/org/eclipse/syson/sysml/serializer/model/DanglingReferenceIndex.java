@@ -62,7 +62,7 @@ public final class DanglingReferenceIndex {
 
     /**
      * Builds the index from the parser's dangling links; a {@code null} or empty set gives an empty index. A
-     * {@code null} link is ignored. Links missing a context, reference or target list are not indexed by name, but are
+     * {@code null} link is ignored. Links without a context, reference or target names are not indexed by name, but are
      * still retained for {@link #hasTargetOfType} and {@link #hasResolvedTargets()}.
      *
      * @param danglingLinks the parser references to snapshot and index
@@ -72,13 +72,14 @@ public final class DanglingReferenceIndex {
         // Reference names keep the parser's link order so that callers taking the first target are deterministic.
         final Map<EObject, Map<String, List<String>>> index = new IdentityHashMap<>();
         final Map<EObject, List<String>> indexedTargets = new IdentityHashMap<>();
-        final List<DanglingLink> retainedLinks = Objects.requireNonNullElse(danglingLinks, Set.<DanglingLink>of()).stream().filter(Objects::nonNull).map(this::snapshot).toList();
+        final List<DanglingLink> retainedLinks = Objects.requireNonNullElse(danglingLinks, Set.<DanglingLink>of()).stream().filter(Objects::nonNull).toList();
         for (final DanglingLink link : retainedLinks) {
-            if (link.context() != null && link.reference() != null && link.targets() != null) {
+            if (link.context() != null && link.reference() != null && !link.targetOccurrences().isEmpty()) {
+                final List<String> names = link.targets();
                 index.computeIfAbsent(link.context(), key -> new LinkedHashMap<>())
                         .computeIfAbsent(link.reference().getName(), key -> new ArrayList<>())
-                        .addAll(link.targets());
-                indexedTargets.computeIfAbsent(link.context(), key -> new ArrayList<>()).addAll(link.targets());
+                        .addAll(names);
+                indexedTargets.computeIfAbsent(link.context(), key -> new ArrayList<>()).addAll(names);
             }
         }
         this.targetsByObjectAndReference = this.freezeOwnedIndex(index);
@@ -95,18 +96,6 @@ public final class DanglingReferenceIndex {
             contextEntry.setValue(Collections.unmodifiableMap(references));
         }
         return Collections.unmodifiableMap(mutableIndex);
-    }
-
-    /**
-     * Copies a link's target list so later changes to the caller's list cannot make name and type queries disagree.
-     * The context and reference stay shared: {@link #hasResolvedTargets()} must observe later model changes.
-     */
-    private DanglingLink snapshot(final DanglingLink link) {
-        List<String> targets = null;
-        if (link.targets() != null) {
-            targets = Collections.unmodifiableList(new ArrayList<>(link.targets()));
-        }
-        return new DanglingLink(link.context(), link.reference(), link.eClass(), targets);
     }
 
     /**
@@ -148,7 +137,7 @@ public final class DanglingReferenceIndex {
         }
         return this.danglingLinks.stream()
                 .filter(link -> link.context() == context && link.reference() == reference)
-                .anyMatch(link -> link.eClass() == targetType && link.targets() != null && !link.targets().isEmpty());
+                .anyMatch(link -> link.eClass() == targetType && !link.targetOccurrences().isEmpty());
     }
 
     /** Returns the objects owning at least one indexed unresolved reference, as an immutable unordered set. */

@@ -1,1 +1,1 @@
-/@ownedRelationship.0;type;Type;0;TranslationOrRotation
+1;11;1;32;/@ownedRelationship.0;type;Type;0;TranslationOrRotation

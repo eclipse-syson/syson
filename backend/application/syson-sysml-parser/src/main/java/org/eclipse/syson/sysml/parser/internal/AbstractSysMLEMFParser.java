@@ -1693,23 +1693,13 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      *            the {@link EReference}
      * @param eClass
      *            the targeted {@link EClass}
+     * @param targetStart
+     *            the first token of the target
+     * @param targetStop
+     *            the last token of the target
      */
-    protected void setLink(EReference reference, EClass eClass) {
-        this.contextStack.getLast().setLink(reference, eClass);
-    }
-
-    /**
-     * Sets a {@link DanglingLink} for the given {@link EReference} with the given value.
-     *
-     * @param reference
-     *            the {@link EReference}
-     * @param eClass
-     *            the targeted {@link EClass}
-     * @param value
-     *            the value
-     */
-    protected void setLink(EReference reference, EClass eClass, String value) {
-        this.contextStack.getLast().setLink(reference, eClass, value);
+    protected void setLink(EReference reference, EClass eClass, Token targetStart, Token targetStop) {
+        this.contextStack.getLast().setLink(reference, eClass, targetStart, targetStop);
     }
 
     /**
@@ -1719,23 +1709,13 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      *            the {@link EReference}
      * @param eClass
      *            the targeted {@link EClass}
+     * @param targetStart
+     *            the first token of the target
+     * @param targetStop
+     *            the last token of the target
      */
-    protected void addLink(EReference reference, EClass eClass) {
-        this.contextStack.getLast().addLink(reference, eClass);
-    }
-
-    /**
-     * Adds a {@link DanglingLink} for the given value to the given {@link EReference}.
-     *
-     * @param reference
-     *            the {@link EReference}
-     * @param eClass
-     *            the targeted {@link EClass}
-     * @param value
-     *            the value
-     */
-    protected void addLink(EReference reference, EClass eClass, String value) {
-        this.contextStack.getLast().addLink(reference, eClass, value);
+    protected void addLink(EReference reference, EClass eClass, Token targetStart, Token targetStop) {
+        this.contextStack.getLast().addLink(reference, eClass, targetStart, targetStop);
     }
 
     protected void pushQualifiedName() {

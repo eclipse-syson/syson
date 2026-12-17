@@ -1,1 +1,1 @@
-/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;Feature;0;arg1
+1;0;1;4;/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;Feature;0;arg1

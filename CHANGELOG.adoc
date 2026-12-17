@@ -36,6 +36,21 @@ Replace `SysMLWeightProvider.registry()` with `new SysMLWeightProvider().registr
 - [textual-view] `TextualViewDescription#isEligible(Resource)` is now an instance method.
 Replace `TextualViewDescription.isEligible(document)` with `new TextualViewDescription().isEligible(document)`, or reuse an existing description instance.
 The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed; direct adapter lookups can use `EcoreUtil.getExistingAdapter(resourceSet, TextualDocumentChangeTracker.class)` and cast the result to `TextualDocumentChangeTracker`.
+- https://github.com/eclipse-syson/syson/issues/2846[#2846] [parser] `DanglingLink` stores an immutable list of `Target` records, each with a name and an optional source range.
+Replace `targetPositions()` with `targetOccurrences()` to read names and ranges.
+Replace the five-argument constructor with `new DanglingLink(context, reference, occurrences, eClass)` for located links.
+Java record patterns use the component order `context, reference, targetOccurrences, eClass`.
+The original constructor `new DanglingLink(context, reference, eClass, names)` and the `targets()` accessor remain available for name-only callers.
+Custom implementations of the internal `IEObjectContext` and subclasses of `AbstractSysMLEMFParser` must update overrides of `setLink` and `addLink`.
+Pass the first and last target tokens after the reference and target class when calling these methods.
+These methods read the target name from the operand stack.
+- https://github.com/eclipse-syson/syson/issues/2846[#2846] [linker] `QualifiedName` equality and hashing now distinguish global, local, and conjugated lookups with the same segments.
+Code that groups names by segment spelling alone must use a separate key.
+- https://github.com/eclipse-syson/syson/issues/2846[#2846] [import] Unresolved-reference diagnostic messages can now carry a source prefix and report repeated occurrences separately.
+Standalone linker `Can't resolve` messages with a source position start with `line:column - `.
+Import and textual draft diagnostics can start with `line <startLine>:<startColumn>-<endLine>:<endColumn>: ` or the start-only form `line <startLine>:<startColumn>: `.
+Consumers that match diagnostic text should accept these optional prefixes.
+Lines are one-based, columns are zero-based Unicode code-point offsets, and the end is exclusive.
 
 === Dependency update
 
@@ -50,6 +65,7 @@ The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed;
 - [textual-view] Add shared architecture and coding-rule checks to the textual view module.
 - [configurations-table] Add shared architecture and coding-rule checks to the configurations table view module.
 - https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
+- https://github.com/eclipse-syson/syson/issues/2846[#2846] [import] Track position of unresolved links.
 
 === New features
 

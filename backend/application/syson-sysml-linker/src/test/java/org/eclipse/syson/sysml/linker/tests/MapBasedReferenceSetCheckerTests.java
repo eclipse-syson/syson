@@ -55,7 +55,7 @@ public class MapBasedReferenceSetCheckerTests {
         Map<EObject, Map<EReference, Set<QualifiedName>>> qualifiedNames = new LinkedHashMap<>();
         qualifiedNames.computeIfAbsent(object, unused -> new LinkedHashMap<>())
                 .computeIfAbsent(REFERENCE, unused -> new LinkedHashSet<>())
-                .add(new QualifiedName("explicitReference"));
+                .add(new QualifiedName("explicitReference", -1, -1));
 
         assertTrue(new MapBasedReferenceSetChecker(qualifiedNames).isSet(object, REFERENCE));
     }

@@ -218,7 +218,7 @@ typeReference:
 
 referenceTyping:
 	{start(_localctx, featureTyping__());} (
-	(qualifiedName {setLink(featureTyping_Type(), type__());})
+	(target=qualifiedName {setLink(featureTyping_Type(), type__(), $target.start, $target.stop);})
 	) {end(_localctx);}
 ;
 
@@ -350,7 +350,7 @@ functionReference:
 ;
 
 featureChainMember:
-	({start(_localctx, membership__());} member=qualifiedName {setLink(membership_MemberElement(), feature__()); if ($member.quoted) attachQuotedName();} {end(_localctx);})
+	({start(_localctx, membership__());} member=qualifiedName {setLink(membership_MemberElement(), feature__(), $member.start, $member.stop); if ($member.quoted) attachQuotedName();} {end(_localctx);})
 	| {start(_localctx, owningMembership__());} (ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
@@ -425,7 +425,7 @@ featureReferenceExpression:
 
 featureReferenceMember:
 	{start(_localctx, membership__());} (
-	(member=qualifiedName {setLink(membership_MemberElement(), feature__()); if ($member.quoted) attachQuotedName();})
+	(member=qualifiedName {setLink(membership_MemberElement(), feature__(), $member.start, $member.stop); if ($member.quoted) attachQuotedName();})
 	) {end(_localctx);}
 ;
 
@@ -437,7 +437,7 @@ metadataAccessExpression:
 
 elementReferenceMember:
 	{start(_localctx, membership__());} (
-	(member=qualifiedName {setLink(membership_MemberElement(), element__()); if ($member.quoted) attachQuotedName();})
+	(member=qualifiedName {setLink(membership_MemberElement(), element__(), $member.start, $member.stop); if ($member.quoted) attachQuotedName();})
 	) {end(_localctx);}
 ;
 
@@ -466,7 +466,7 @@ constructorResult:
 ;
 
 instantiatedTypeMember:
-	({start(_localctx, membership__());} qualifiedName {setLink(membership_MemberElement(), type__());} {end(_localctx);})
+	({start(_localctx, membership__());} target=qualifiedName {setLink(membership_MemberElement(), type__(), $target.start, $target.stop);} {end(_localctx);})
 	| ({start(_localctx, owningMembership__());} ownedFeatureChain {add(relationship_OwnedRelatedElement());} {end(_localctx);})
 ;
 
@@ -478,7 +478,7 @@ featureChain:
 
 ownedFeatureChaining:
 	{start(_localctx, featureChaining__());} (
-	(member=qualifiedName {setLink(featureChaining_ChainingFeature(), feature__()); if ($member.quoted) attachQuotedName();})
+	(member=qualifiedName {setLink(featureChaining_ChainingFeature(), feature__(), $member.start, $member.stop); if ($member.quoted) attachQuotedName();})
 	) {end(_localctx);}
 ;
 
@@ -526,7 +526,7 @@ namedArgument:
 
 parameterRedefinition:
 	{start(_localctx, redefinition__());} (
-	(target=qualifiedName {setLink(redefinition_RedefinedFeature(), feature__()); if ($target.quoted) attachQuotedName();})
+	(target=qualifiedName {setLink(redefinition_RedefinedFeature(), feature__(), $target.start, $target.stop); if ($target.quoted) attachQuotedName();})
 	) {end(_localctx);}
 ;
 

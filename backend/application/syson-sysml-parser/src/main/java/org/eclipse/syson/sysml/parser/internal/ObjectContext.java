@@ -13,7 +13,6 @@
 package org.eclipse.syson.sysml.parser.internal;
 
 import java.util.ArrayDeque;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -28,6 +27,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.Token;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EClass;
@@ -36,6 +36,8 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.syson.sysml.parser.DanglingLink;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
+import org.eclipse.syson.sysml.parser.DanglingLink.Target;
 import org.eclipse.syson.sysml.parser.adapter.CommentAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 
@@ -70,12 +72,12 @@ public class ObjectContext implements IEObjectContext {
          *            {@link List} of values
          * @param manyLinkSettingsHolder
          *            the mapping of {@link EStructuralFeature#isMany() many} not {@link EReference#isContainment()}
-         *            containment {@link EReference} to the targeted {@link EClass} to the {@link List} of symbols
+         *            containment {@link EReference} to the targeted {@link EClass} to the {@link List} of targets
          * @param textAdapted
          *            the {@link Set} of {@link EObject} with {@link ITextAdapter}
          */
         void exec(EObject eObject, Deque<Object> operandStack, Map<EStructuralFeature, List<Object>> manySettingsHolder, List<DanglingLink> danglingLinks,
-                Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder, Set<EObject> textAdapted);
+                Map<EReference, Map<EClass, List<Target>>> manyLinkSettingsHolder, Set<EObject> textAdapted);
 
     }
 
@@ -177,7 +179,7 @@ public class ObjectContext implements IEObjectContext {
 
         Iterator<IOperator> it = this.operatorStack.descendingIterator();
         Map<EStructuralFeature, List<Object>> manySettingsHolder = new HashMap<>();
-        Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder = new LinkedHashMap<>();
+        Map<EReference, Map<EClass, List<Target>>> manyLinkSettingsHolder = new LinkedHashMap<>();
         while (it.hasNext()) {
             try {
                 it.next().exec(res, this.operandStack, manySettingsHolder, this.danglingLinks, manyLinkSettingsHolder, this.textAdapted);
@@ -203,9 +205,9 @@ public class ObjectContext implements IEObjectContext {
             }
         }
 
-        for (Entry<EReference, Map<EClass, List<String>>> referenceEntry : manyLinkSettingsHolder.entrySet()) {
-            for (Entry<EClass, List<String>> eClsEntry : referenceEntry.getValue().entrySet()) {
-                this.danglingLinks.add(new DanglingLink(res, referenceEntry.getKey(), eClsEntry.getKey(), eClsEntry.getValue()));
+        for (Entry<EReference, Map<EClass, List<Target>>> referenceEntry : manyLinkSettingsHolder.entrySet()) {
+            for (Entry<EClass, List<Target>> eClsEntry : referenceEntry.getValue().entrySet()) {
+                this.danglingLinks.add(new DanglingLink(res, referenceEntry.getKey(), eClsEntry.getValue(), eClsEntry.getKey()));
             }
         }
 
@@ -333,106 +335,56 @@ public class ObjectContext implements IEObjectContext {
      * {@inheritDoc}
      */
     @Override
-    public void setLink(EReference reference, EClass eClass) {
-        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.setLink(reference, eClass, stack, eObject, pendingLinks);
+    public void setLink(EReference reference, EClass eClass, Token targetStart, Token targetStop) {
+        Position position = this.getTargetPosition(targetStart, targetStop);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> {
+            String name = (String) stack.removeLast();
+            pendingLinks.add(new DanglingLink(eObject, reference, List.of(new Target(name, position)), eClass));
+        };
         this.pushOperator(operator);
-    }
-
-    /**
-     * Records a single unresolved reference.
-     *
-     * @param reference
-     *            the reference to populate
-     * @param eClass
-     *            the expected target class
-     * @param stack
-     *            the operand stack containing the pending value
-     * @param eObject
-     *            the object being built
-     * @param pendingLinks
-     *            the unresolved references collected during parsing
-     */
-    private void setLink(EReference reference, EClass eClass, Deque<Object> stack, EObject eObject, List<DanglingLink> pendingLinks) {
-        String value = (String) stack.removeLast();
-        pendingLinks.add(new DanglingLink(eObject, reference, eClass, Collections.singletonList(value)));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void setLink(EReference reference, EClass eClass, String value) {
-        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.setLink(reference, eClass, value, eObject, pendingLinks);
+    public void addLink(EReference reference, EClass eClass, Token targetStart, Token targetStop) {
+        Position position = this.getTargetPosition(targetStart, targetStop);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> {
+            String name = (String) stack.removeLast();
+            manyLinkSettingsHolder.computeIfAbsent(reference, feature -> new LinkedHashMap<>())
+                    .computeIfAbsent(eClass, type -> new LinkedList<>()).add(0, new Target(name, position));
+        };
         this.pushOperator(operator);
     }
 
     /**
-     * Records a single unresolved reference.
+     * Gets the target range up to the position immediately after its last token.
      *
-     * @param reference
-     *            the reference to populate
-     * @param eClass
-     *            the expected target class
-     * @param value
-     *            the value or unresolved name to record
-     * @param eObject
-     *            the object being built
-     * @param pendingLinks
-     *            the unresolved references collected during parsing
+     * @param targetStart
+     *            the first token of the target
+     * @param targetStop
+     *            the last token of the target
+     * @return the target range, with an unavailable end if recovery consumed no target token
      */
-    private void setLink(EReference reference, EClass eClass, String value, EObject eObject, List<DanglingLink> pendingLinks) {
-        pendingLinks.add(new DanglingLink(eObject, reference, eClass, Collections.singletonList(value)));
-    }
+    private Position getTargetPosition(Token targetStart, Token targetStop) {
+        int startLine = targetStart.getLine();
+        int startColumn = targetStart.getCharPositionInLine();
+        if (targetStop == null || targetStop.getTokenIndex() < targetStart.getTokenIndex()) {
+            return new Position(startLine, startColumn);
+        }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public void addLink(EReference reference, EClass eClass) {
-        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.addLink(reference, eClass, stack, manyLinkSettingsHolder);
-        this.pushOperator(operator);
-    }
-
-    /**
-     * Collects names for a many-valued unresolved reference.
-     *
-     * @param reference
-     *            the reference to populate
-     * @param eClass
-     *            the expected target class
-     * @param stack
-     *            the operand stack containing the pending value
-     * @param manyLinkSettingsHolder
-     *            pending names grouped by reference and target class
-     */
-    private void addLink(EReference reference, EClass eClass, Deque<Object> stack, Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder) {
-        String value = (String) stack.removeLast();
-        manyLinkSettingsHolder.computeIfAbsent(reference, f -> new LinkedHashMap<>()).computeIfAbsent(eClass, eCls -> new LinkedList<>()).add(0, value);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public void addLink(EReference reference, EClass eClass, String value) {
-        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.addLink(reference, eClass, value, manyLinkSettingsHolder);
-        this.pushOperator(operator);
-    }
-
-    /**
-     * Collects names for a many-valued unresolved reference.
-     *
-     * @param reference
-     *            the reference to populate
-     * @param eClass
-     *            the expected target class
-     * @param value
-     *            the value or unresolved name to record
-     * @param manyLinkSettingsHolder
-     *            pending names grouped by reference and target class
-     */
-    private void addLink(EReference reference, EClass eClass, String value, Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder) {
-        manyLinkSettingsHolder.computeIfAbsent(reference, f -> new LinkedHashMap<>()).computeIfAbsent(eClass, eCls -> new LinkedList<>()).add(0, value);
+        String text = targetStop.getText();
+        int endLine = targetStop.getLine();
+        int endColumn = targetStop.getCharPositionInLine();
+        int lastLineStart = 0;
+        for (int newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', lastLineStart)) {
+            endLine++;
+            endColumn = 0;
+            lastLineStart = newline + 1;
+        }
+        endColumn += text.codePointCount(lastLineStart, text.length());
+        return new Position(startLine, startColumn, endLine, endColumn);
     }
 
     /**

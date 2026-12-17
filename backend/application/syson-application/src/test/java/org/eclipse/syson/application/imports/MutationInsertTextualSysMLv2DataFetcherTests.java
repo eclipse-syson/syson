@@ -239,7 +239,7 @@ public class MutationInsertTextualSysMLv2DataFetcherTests extends AbstractIntegr
     @Test
     public void testCreateRealAttributeWithResolutionProblem() {
         this.insertTextExpectMessages(NewObjectAsTextProjectData.SemanticIds.PART_DEFINITION_1_ID, " attribute x : Real",
-                List.of(new Message("Unable to resolve name 'Real' for reference 'type' on element '[FeatureTyping] Root::Definitions::PartDefinition1::x::<FeatureTyping>'",
+                List.of(new Message("line 1:15-1:19: Unable to resolve name 'Real' for reference 'type' on element '[FeatureTyping] Root::Definitions::PartDefinition1::x::<FeatureTyping>'",
                         MessageLevel.WARNING)));
 
         this.checkElement(PartDefinition.class,

@@ -1,1 +1,1 @@
-/@ownedRelationship.0;subsettedFeature;Feature;0;Person
+1;18;1;24;/@ownedRelationship.0;subsettedFeature;Feature;0;Person

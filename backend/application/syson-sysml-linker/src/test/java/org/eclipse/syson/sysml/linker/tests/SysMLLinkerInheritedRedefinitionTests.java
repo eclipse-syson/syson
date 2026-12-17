@@ -21,7 +21,6 @@ import java.util.Set;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
-
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
 import org.junit.jupiter.api.BeforeAll;
@@ -170,12 +169,12 @@ public class SysMLLinkerInheritedRedefinitionTests {
             local.getOwnedRelationship().add(redefinition);
             EReference reference = SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature();
             Map<EObject, Map<EReference, Set<QualifiedName>>> links = new LinkedHashMap<>();
-            links.put(redefinition, new LinkedHashMap<>(Map.of(reference, new LinkedHashSet<>(Set.of(new QualifiedName("systems"))))));
+            links.put(redefinition, new LinkedHashMap<>(Map.of(reference, new LinkedHashSet<>(Set.of(new QualifiedName("systems", -1, -1))))));
             SysMLLinker linker = new SysMLLinker(root, links);
             assertSame(detailedSystems, linker.get(redefinition, reference).iterator().next());
         } else {
             SysMLLinker linker = new SysMLLinker(root, new LinkedHashMap<>());
-            var resolved = linker.resolve(root, new QualifiedName("clouds::systems"));
+            var resolved = linker.resolve(root, new QualifiedName("clouds::systems", -1, -1));
             assertSame(detailedSystems, linker.getMemberElement(resolved.orElseThrow()));
         }
     }

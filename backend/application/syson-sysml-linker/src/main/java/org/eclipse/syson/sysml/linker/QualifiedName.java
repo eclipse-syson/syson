@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.StringJoiner;
 
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Membership;
 
@@ -62,12 +63,62 @@ public class QualifiedName {
     private final boolean global;
 
     /**
+     * The original source positions in occurrence order.
+     */
+    private final List<Position> sourcePositions;
+
+    /**
+     * Creates a qualified name with no source coordinates.
+     *
+     * @param qualifiedName
+     *            the textual representation of the qualified name
+     */
+    public QualifiedName(String qualifiedName) {
+        this(qualifiedName, -1, -1);
+    }
+
+    /**
      * Constructor.
      *
      * @param qualifiedName
      *            the {@link String} representation of the qualified name
+     * @param originalStartLine
+     *            the original start line
+     * @param originalStartColumn
+     *            the original start column in the line
      */
-    public QualifiedName(String qualifiedName) {
+    public QualifiedName(String qualifiedName, int originalStartLine, int originalStartColumn) {
+        this(qualifiedName, originalStartLine, originalStartColumn, -1, -1);
+    }
+
+    /**
+     * Creates a qualified name with its original source range.
+     *
+     * @param qualifiedName
+     *            the textual representation of the qualified name
+     * @param originalStartLine
+     *            the one-based start line, or -1 if unavailable
+     * @param originalStartColumn
+     *            the zero-based start column, or -1 if unavailable
+     * @param originalEndLine
+     *            the one-based exclusive end line, or -1 if unavailable
+     * @param originalEndColumn
+     *            the zero-based exclusive end column, or -1 if unavailable
+     */
+    public QualifiedName(String qualifiedName, int originalStartLine, int originalStartColumn, int originalEndLine, int originalEndColumn) {
+        this(qualifiedName, new Position(originalStartLine, originalStartColumn, originalEndLine, originalEndColumn));
+    }
+
+    /**
+     * Creates a qualified name for one parsed occurrence.
+     *
+     * @param qualifiedName
+     *            the textual representation of the qualified name
+     * @param position
+     *            the source position of the occurrence
+     */
+    private QualifiedName(String qualifiedName, Position position) {
+        this.sourcePositions = List.of(position);
         String[] tmpSegments = this.splitSegments(qualifiedName);
 
         if (tmpSegments[0].startsWith(CONJUGATED)) {
@@ -127,6 +178,7 @@ public class QualifiedName {
         Collections.reverse(nameSegments);
 
         this.segments = nameSegments.toArray(String[]::new);
+        this.sourcePositions = List.of(new Position(-1, -1));
         this.conjugated = false;
         this.global = true;
     }
@@ -136,9 +188,16 @@ public class QualifiedName {
      *
      * @param segments
      *            the segments of the qualified name
+     * @param sourcePositions
+     *            the immutable list of source positions
+     * @param conjugated
+     *            tells if the qualified name is conjugated
+     * @param global
+     *            tells if the qualified name is global
      */
-    private QualifiedName(String[] segments, boolean conjugated, boolean global) {
+    private QualifiedName(String[] segments, List<Position> sourcePositions, boolean conjugated, boolean global) {
         this.segments = segments;
+        this.sourcePositions = sourcePositions;
         this.conjugated = conjugated;
         this.global = global;
     }
@@ -229,7 +288,7 @@ public class QualifiedName {
      * @return the local qualified name for the first segment
      */
     public QualifiedName firstSegmentAsLocalName() {
-        return new QualifiedName(new String[] { this.getFirstSegment() }, false, false);
+        return new QualifiedName(new String[] { this.getFirstSegment() }, this.sourcePositions, false, false);
     }
 
     /**
@@ -264,11 +323,11 @@ public class QualifiedName {
             String lastSegment = this.segments[this.segments.length - 1];
             if (lastSegment.startsWith(CONJUGATED)) {
                 String[] tmpSegments = Arrays.copyOfRange(this.segments, 0, this.segments.length - 1);
-                res = new QualifiedName(tmpSegments, false, this.isGlobal());
+                res = new QualifiedName(tmpSegments, this.sourcePositions, false, this.isGlobal());
             } else {
                 String[] tmpSegments = Arrays.copyOfRange(this.segments, 0, this.segments.length + 1);
                 tmpSegments[tmpSegments.length - 1] = CONJUGATED + tmpSegments[tmpSegments.length - 2];
-                res = new QualifiedName(tmpSegments, false, this.isGlobal());
+                res = new QualifiedName(tmpSegments, this.sourcePositions, false, this.isGlobal());
             }
         } else {
             res = this;
@@ -293,7 +352,7 @@ public class QualifiedName {
         }
         String[] tmpSegments = Arrays.copyOfRange(localSegments, 1, localSegments.length);
         if (tmpSegments.length != 0) {
-            res = new QualifiedName(tmpSegments, false, false);
+            res = new QualifiedName(tmpSegments, this.sourcePositions, false, false);
         } else {
             res = null;
         }
@@ -303,36 +362,73 @@ public class QualifiedName {
 
     @Override
     public int hashCode() {
-        int res = 0;
-
-        for (String name : this.segments) {
-            res ^= name.hashCode();
-        }
-
-        return res;
+        int hash = Arrays.hashCode(this.segments);
+        hash = 31 * hash + Boolean.hashCode(this.global);
+        return 31 * hash + Boolean.hashCode(this.conjugated);
     }
 
     @Override
     public boolean equals(Object obj) {
-        boolean res = true;
+        return obj instanceof QualifiedName other
+                && this.global == other.global
+                && this.conjugated == other.conjugated
+                && Arrays.equals(this.segments, other.segments);
+    }
 
-        if (obj instanceof QualifiedName) {
-            QualifiedName other = (QualifiedName) obj;
-            if (this.segments.length == other.segments.length) {
-                for (int i = 0; i < this.segments.length; i++) {
-                    if (!this.segments[i].equals(other.segments[i])) {
-                        res = false;
-                        break;
-                    }
-                }
-            } else {
-                res = false;
-            }
-        } else {
-            res = false;
-        }
+    /**
+     * Gets the start line of the first source occurrence.
+     *
+     * @return the original start line
+     */
+    public int getOriginalStartLine() {
+        return this.sourcePositions.getFirst().line();
+    }
 
-        return res;
+    /**
+     * Gets the start column of the first source occurrence.
+     *
+     * @return the original start column in the line
+     */
+    public int getOriginalStartColumn() {
+        return this.sourcePositions.getFirst().charPositionInLine();
+    }
+
+    /**
+     * Gets the exclusive end line of the first source occurrence.
+     *
+     * @return the one-based end line, or -1 if unavailable
+     */
+    public int getOriginalEndLine() {
+        return this.sourcePositions.getFirst().endLine();
+    }
+
+    /**
+     * Gets the exclusive end column of the first source occurrence.
+     *
+     * @return the zero-based end column, or -1 if unavailable
+     */
+    public int getOriginalEndColumn() {
+        return this.sourcePositions.getFirst().endCharPositionInLine();
+    }
+
+    /**
+     * Gets the original range of every occurrence represented by this name.
+     *
+     * @return the immutable list of source positions in occurrence order
+     */
+    public List<Position> getSourcePositions() {
+        return this.sourcePositions;
+    }
+
+    /**
+     * Copies the name with the source positions of its occurrences.
+     *
+     * @param positions
+     *            the nonempty list of source positions
+     * @return the same name with the given positions
+     */
+    QualifiedName withSourcePositions(List<Position> positions) {
+        return new QualifiedName(this.segments, List.copyOf(positions), this.conjugated, this.global);
     }
 
     @Override

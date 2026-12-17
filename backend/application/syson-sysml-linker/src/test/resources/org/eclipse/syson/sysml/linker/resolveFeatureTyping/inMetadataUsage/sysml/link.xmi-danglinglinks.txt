@@ -1,2 +1,2 @@
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;Other
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;0;Metadata1
+6;17;6;22;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;Other
+8;11;8;20;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;0;Metadata1

@@ -1,1 +1,1 @@
-/;annotatedElement;Element;0;$::namespace1::namespace2::annotation
+1;0;1;37;/;annotatedElement;Element;0;$::namespace1::namespace2::annotation

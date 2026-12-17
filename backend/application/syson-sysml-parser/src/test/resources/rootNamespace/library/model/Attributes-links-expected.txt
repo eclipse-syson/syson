@@ -1,4 +1,4 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1;importedMembership;Membership;0;Base::DataValue
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2;importedMembership;Membership;0;Base::dataValues
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.3;memberElement;Element;0;DataValue
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.4;memberElement;Element;0;dataValues
+8;16;8;31;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1;importedMembership;Membership;0;Base::DataValue
+9;16;9;32;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2;importedMembership;Membership;0;Base::dataValues
+11;26;11;35;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.3;memberElement;Element;0;DataValue
+19;27;19;37;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.4;memberElement;Element;0;dataValues

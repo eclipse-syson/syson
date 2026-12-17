@@ -1,1 +1,1 @@
-/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;Person
+1;24;1;30;/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;Person

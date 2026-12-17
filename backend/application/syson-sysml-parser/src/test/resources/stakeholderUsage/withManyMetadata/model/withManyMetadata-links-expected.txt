@@ -1,4 +1,4 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;a
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;b
-/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;c
-/@ownedRelationship.3;type;Type;0;Person
+1;13;1;14;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;a
+1;16;1;17;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;b
+1;19;1;20;/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;c
+1;30;1;36;/@ownedRelationship.3;type;Type;0;Person

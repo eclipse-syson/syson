@@ -16,6 +16,10 @@
 
 ** Use _Show in > Textual Editor_ on a diagram node or edge to open its underlying SysML element in the textual editor and reveal its declaration.
 
+* In the textual editor:
+
+** Draft validation underlines the full qualified name when the reference target is missing or incompatible with the reference. Select a problem in _View diagnostics_ to jump to that occurrence and open its message.
+
 == Technical details
 
 * For technical details on this {product} release, including breaking changes, please refer to the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog].

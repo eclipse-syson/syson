@@ -1,2 +1,2 @@
-/;importedMembership;Membership;0;MyItem
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;MyAnnotation
+1;7;1;13;/;importedMembership;Membership;0;MyItem
+2;3;2;15;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;MyAnnotation

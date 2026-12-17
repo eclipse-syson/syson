@@ -129,8 +129,8 @@ public class TransitionPayloadResolutionTests {
             name = "cl::itms";
             expected = item;
         }
-        links.put(lookup, new LinkedHashMap<>(Map.of(SysMLPackage.eINSTANCE.getMembership_MemberElement(), Set.of(new QualifiedName(name)))));
-        links.put(typing, new LinkedHashMap<>(Map.of(SysMLPackage.eINSTANCE.getFeatureTyping_Type(), Set.of(new QualifiedName("Message")))));
+        links.put(lookup, new LinkedHashMap<>(Map.of(SysMLPackage.eINSTANCE.getMembership_MemberElement(), Set.of(new QualifiedName(name, -1, -1)))));
+        links.put(typing, new LinkedHashMap<>(Map.of(SysMLPackage.eINSTANCE.getFeatureTyping_Type(), Set.of(new QualifiedName("Message", -1, -1)))));
         SysMLLinker linker = new SysMLLinker(root, links);
         assertSame(effect, new ContextNamespaceProvider(linker).getContextNamespace(lookup, SysMLPackage.eINSTANCE.getMembership_MemberElement()));
         linker.resolveAll();
