@@ -22,14 +22,20 @@ import org.omg.sysml.lang.sysml.FeatureChainExpression;
  */
 public final class FeatureChainSourceTargetCompleter {
 
-    private FeatureChainSourceTargetCompleter() {
-        // Utility class.
+    /**
+     * Creates a completer.
+     */
+    public FeatureChainSourceTargetCompleter() {
+        // Stateless completer.
     }
 
     /**
      * Completes the source-target feature if it is absent.
+     *
+     * @param expression
+     *            the feature-chain expression to complete
      */
-    public static void completeSourceTarget(FeatureChainExpression expression) {
+    public void completeSourceTarget(FeatureChainExpression expression) {
         org.eclipse.syson.sysml.parser.internal.FeatureChainSourceTargetCompleter.completeSourceTarget(expression);
     }
 }

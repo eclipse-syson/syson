@@ -36,8 +36,11 @@ import org.omg.sysml.lang.sysml.Usage;
  */
 public final class UsageMultiplicityCompleter {
 
-    private UsageMultiplicityCompleter() {
-        // Utility class.
+    /**
+     * Creates a completer.
+     */
+    public UsageMultiplicityCompleter() {
+        // Stateless completer.
     }
 
     /**
@@ -46,9 +49,9 @@ public final class UsageMultiplicityCompleter {
      * @param usage
      *            the {@link Usage} to complete
      */
-    public static void completeEndMultiplicity(Usage usage) {
-        if (usage.isEnd() && !hasOwnedMultiplicity(usage)) {
-            addMultiplicity(usage);
+    public void completeEndMultiplicity(Usage usage) {
+        if (usage.isEnd() && !this.hasOwnedMultiplicity(usage)) {
+            this.addMultiplicity(usage);
         }
     }
 
@@ -59,14 +62,14 @@ public final class UsageMultiplicityCompleter {
      * @param usage
      *            the {@link Usage} to complete
      */
-    public static void completeDefaultMultiplicity(Usage usage) {
+    public void completeDefaultMultiplicity(Usage usage) {
         // Follow containment instead of the resolving, derived owningType reference.
         // TODO: Update as necessary after final resolution of SYSML21-185, as in Pilot.
         boolean shouldAddMultiplicity = usage.isEnd() || usage.eContainer() instanceof FeatureMembership membership
                 && membership.eContainer() instanceof Type
                 && usage.getOwnedRelationship().stream().noneMatch(relationship -> relationship instanceof Redefinition && !relationship.isImplied());
-        if (shouldAddMultiplicity && !hasOwnedMultiplicity(usage)) {
-            addMultiplicity(usage);
+        if (shouldAddMultiplicity && !this.hasOwnedMultiplicity(usage)) {
+            this.addMultiplicity(usage);
         }
     }
 
@@ -76,7 +79,7 @@ public final class UsageMultiplicityCompleter {
      * @param usage
      *            the {@link Usage}
      */
-    private static void addMultiplicity(Usage usage) {
+    private void addMultiplicity(Usage usage) {
         Multiplicity multiplicity = SysMLFactory.eINSTANCE.createMultiplicity();
         OwningMembership membership = SysMLFactory.eINSTANCE.createOwningMembership();
         membership.setOwnedMemberElement(multiplicity);
@@ -90,7 +93,7 @@ public final class UsageMultiplicityCompleter {
      *            the {@link Type}
      * @return if <code>true</code> the given {@link Type} owns a multiplicity, <code>false</code> otherwise
      */
-    private static boolean hasOwnedMultiplicity(Type type) {
+    private boolean hasOwnedMultiplicity(Type type) {
         return type.getOwnedRelationship().stream().map(Relationship::getOwnedRelatedElement)
                 .flatMap(List::stream).anyMatch(Multiplicity.class::isInstance);
     }
