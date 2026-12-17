@@ -47,6 +47,7 @@ The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed;
 - [sync] Add shared architecture and coding-rule checks to the synchronization module and replace Guava iterator filtering with lazy JDK filtering.
 - [textual-view] Add shared architecture and coding-rule checks to the textual view module.
 - [configurations-table] Add shared architecture and coding-rule checks to the configurations table view module.
+- https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
 
 === New features
 
