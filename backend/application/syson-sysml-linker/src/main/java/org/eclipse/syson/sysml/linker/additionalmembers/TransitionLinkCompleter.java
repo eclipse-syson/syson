@@ -45,34 +45,51 @@ import org.omg.sysml.util.TypeUtil;
  */
 public final class TransitionLinkCompleter {
 
-    private TransitionLinkCompleter() {
-        // Utility class.
+    /**
+     * Creates a completer.
+     */
+    public TransitionLinkCompleter() {
+        // Stateless completer.
     }
 
     /**
      * Completes the transition-link feature and binding connectors if absent.
+     *
+     * @param transition
+     *            the transition to complete
      */
-    public static void completeTransitionLinks(TransitionUsage transition) {
-        if (getTransitionLinkFeature(transition) != null) {
+    public void completeTransitionLinks(TransitionUsage transition) {
+        if (this.getTransitionLinkFeature(transition) != null) {
             return;
         }
 
-        Succession succession = getOwnedSuccession(transition);
+        Succession succession = this.getOwnedSuccession(transition);
         if (succession != null) {
             Feature transitionLink = SysMLFactory.eINSTANCE.createReferenceUsage();
             TypeUtil.addOwnedFeatureTo(transition, transitionLink);
-            addBindingConnector(transition, succession, transitionLink);
+            this.addBindingConnector(transition, succession, transitionLink);
         }
 
         List<Feature> parameters = TypeUtil.getOwnedParametersOf(transition);
-        Feature source = getSourceWithoutDeriving(transition);
+        Feature source = this.getSourceWithoutDeriving(transition);
         if (!parameters.isEmpty() && source != null
-                && !hasImplicitBindingConnector(transition, source, parameters.get(0))) {
-            addBindingConnector(transition, source, parameters.get(0));
+                && !this.hasImplicitBindingConnector(transition, source, parameters.get(0))) {
+            this.addBindingConnector(transition, source, parameters.get(0));
         }
     }
 
-    private static BindingConnector addBindingConnector(Type type, Feature source, Feature target) {
+    /**
+     * Creates and transforms a binding connector in the given context.
+     *
+     * @param type
+     *            the context type
+     * @param source
+     *            the source feature
+     * @param target
+     *            the target feature
+     * @return the binding connector
+     */
+    private BindingConnector addBindingConnector(Type type, Feature source, Feature target) {
         BindingConnector connector = ConnectorUtil.createBindingConnector(source, target);
         ConnectorUtil.transformBindingConnector(connector);
         Type contextType = ConnectorUtil.getContextTypeFor(connector);
@@ -83,7 +100,18 @@ public final class TransitionLinkCompleter {
         return connector;
     }
 
-    private static boolean hasImplicitBindingConnector(TransitionUsage transition, Feature source, Feature target) {
+    /**
+     * Checks whether a transition already has an implicit binding between the given features.
+     *
+     * @param transition
+     *            the transition to inspect
+     * @param source
+     *            the source feature
+     * @param target
+     *            the target feature
+     * @return whether the binding connector exists
+     */
+    private boolean hasImplicitBindingConnector(TransitionUsage transition, Feature source, Feature target) {
         boolean[] found = { false };
         TypeUtil.forEachImplicitBindingConnectorOf(transition, (connector, membershipKind) -> {
             List<Feature> relatedFeatures = connector.getRelatedFeature();
@@ -96,13 +124,27 @@ public final class TransitionLinkCompleter {
         return found[0];
     }
 
-    private static Succession getOwnedSuccession(TransitionUsage transition) {
+    /**
+     * Finds the succession owned by a transition.
+     *
+     * @param transition
+     *            the transition to inspect
+     * @return the owned succession, or null
+     */
+    private Succession getOwnedSuccession(TransitionUsage transition) {
         return transition.getOwnedRelationship().stream().map(Relationship::getOwnedRelatedElement)
                 .flatMap(List::stream).filter(Succession.class::isInstance).map(Succession.class::cast)
                 .findFirst().orElse(null);
     }
 
-    private static Feature getTransitionLinkFeature(TransitionUsage transition) {
+    /**
+     * Finds the transition-link feature among the owned memberships.
+     *
+     * @param transition
+     *            the transition to inspect
+     * @return the transition-link feature, or null
+     */
+    private Feature getTransitionLinkFeature(TransitionUsage transition) {
         for (Relationship relationship : transition.getOwnedRelationship()) {
             if (relationship instanceof FeatureMembership
                     && !(relationship instanceof TransitionFeatureMembership
@@ -121,7 +163,7 @@ public final class TransitionLinkCompleter {
      * Reads the source membership directly instead of calling {@link TransitionUsage#getSource()}. The derived getter triggers additional-member completion and would therefore re-enter this
      * completer.
      */
-    private static Feature getSourceWithoutDeriving(TransitionUsage transition) {
+    private Feature getSourceWithoutDeriving(TransitionUsage transition) {
         for (Relationship relationship : transition.getOwnedRelationship()) {
             if (relationship instanceof Membership membership
                     && !(membership instanceof FeatureMembership)) {

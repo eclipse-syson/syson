@@ -68,6 +68,16 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
 
     private final CompletionType completionType;
 
+    private final UsageMultiplicityCompleter usageMultiplicityCompleter = new UsageMultiplicityCompleter();
+
+    private final ExpressionResultParameterCompleter expressionResultParameterCompleter = new ExpressionResultParameterCompleter();
+
+    private final FeatureChainSourceTargetCompleter featureChainSourceTargetCompleter = new FeatureChainSourceTargetCompleter();
+
+    private final TransitionSourceCompleter transitionSourceCompleter = new TransitionSourceCompleter();
+
+    private final TransitionLinkCompleter transitionLinkCompleter = new TransitionLinkCompleter();
+
     /**
      * Creates a service that completes every additional-member category.
      * <p>
@@ -107,7 +117,7 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
         // The generic Usage case applies the end-only rule and stops supertype
         // processing because no broader additional-member rule is applicable.
         if (this.completesPreLinkMembers()) {
-            UsageMultiplicityCompleter.completeEndMultiplicity(object);
+            this.usageMultiplicityCompleter.completeEndMultiplicity(object);
         }
         return STOP_SUPERTYPE_PROCESSING;
     }
@@ -141,7 +151,7 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
         // Connection usages deliberately use the generic end-only policy instead of
         // the default ItemUsage multiplicity rule.
         if (this.completesPreLinkMembers()) {
-            UsageMultiplicityCompleter.completeEndMultiplicity(object);
+            this.usageMultiplicityCompleter.completeEndMultiplicity(object);
         }
         return STOP_SUPERTYPE_PROCESSING;
     }
@@ -175,7 +185,7 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
         // Stop switch inheritance to avoid invoking result preparation twice.
         if (this.completesPreLinkMembers()) {
             this.caseInvocationExpression(object);
-            FeatureChainSourceTargetCompleter.completeSourceTarget(object);
+            this.featureChainSourceTargetCompleter.completeSourceTarget(object);
         }
         return STOP_SUPERTYPE_PROCESSING;
     }
@@ -186,10 +196,10 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
         // completion does not include generic Usage multiplicity completion, so a
         // non-null result stops supertype processing.
         if (this.completesPreLinkMembers()) {
-            TransitionSourceCompleter.completeSource(object);
+            this.transitionSourceCompleter.completeSource(object);
         }
         if (this.completesPostLinkMembers()) {
-            TransitionLinkCompleter.completeTransitionLinks(object);
+            this.transitionLinkCompleter.completeTransitionLinks(object);
         }
         return STOP_SUPERTYPE_PROCESSING;
     }
@@ -203,7 +213,7 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
     private void completeDefaultMultiplicity(Usage usage) {
         // Mirrors the pilot parser post-processors (ST6RI-947): subsetting targets are not consulted (ST6RI-774).
         if (this.completesPreLinkMembers()) {
-            UsageMultiplicityCompleter.completeDefaultMultiplicity(usage);
+            this.usageMultiplicityCompleter.completeDefaultMultiplicity(usage);
         }
     }
 
@@ -215,7 +225,7 @@ public class AdditionalMemberCompletionService extends SysMLSwitch<Boolean> {
      */
     private void completeResultParameter(Expression expression) {
         if (this.completesPreLinkMembers()) {
-            ExpressionResultParameterCompleter.completeResultParameter(expression);
+            this.expressionResultParameterCompleter.completeResultParameter(expression);
         }
     }
 

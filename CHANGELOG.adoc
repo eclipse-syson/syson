@@ -8,6 +8,12 @@
 
 === Breaking changes
 
+- [linker] Replace static helper methods in `syson-sysml-linker` with instance methods.
+Call `ParserUtils#getStringValue(String)` and `ParserUtils#stripSlashes(String)` on a `ParserUtils` instance.
+Create instances of `ExpressionResultParameterCompleter`, `FeatureChainSourceTargetCompleter`, `TransitionLinkCompleter`, `TransitionSourceCompleter`, and `UsageMultiplicityCompleter` using their public no-argument constructors before calling their completion methods.
+Replace `QualifiedName.getQualifiedNameForDiagnostics(membership)` with `new QualifiedName(membership)`.
+Call `SysMLLinker#getStatisticsNbPasses()` on the linker instance whose passes are being measured; the counter now accumulates passes for that instance instead of being shared by all linkers.
+
 === Dependency update
 
 === Bug fixes

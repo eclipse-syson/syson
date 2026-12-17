@@ -68,7 +68,7 @@ public class QualifiedName {
      *            the {@link String} representation of the qualified name
      */
     public QualifiedName(String qualifiedName) {
-        String[] tmpSegments = splitSegments(qualifiedName);
+        String[] tmpSegments = this.splitSegments(qualifiedName);
 
         if (tmpSegments[0].startsWith(CONJUGATED)) {
             this.conjugated = true;
@@ -85,11 +85,50 @@ public class QualifiedName {
             this.segments = tmpSegments;
         }
         // un-escape each segment to match model names
+        ParserUtils parserUtils = new ParserUtils();
         for (int i = 0; i < this.segments.length; i++) {
             if (this.segments[i].startsWith("'") && this.segments[i].endsWith("'")) {
-                this.segments[i] = ParserUtils.getStringValue(this.segments[i]);
+                this.segments[i] = parserUtils.getStringValue(this.segments[i]);
             }
         }
+    }
+
+    /**
+     * Creates the containment global qualified name used to identify a membership in diagnostics.
+     *
+     * @param membership
+     *            the {@link Membership}
+     */
+    public QualifiedName(Membership membership) {
+        List<String> nameSegments = new ArrayList<>();
+
+        Membership currentMembership = membership;
+        while (currentMembership != null) {
+            if (currentMembership.getMemberName() != null) {
+                nameSegments.add(currentMembership.getMemberName());
+            } else if (currentMembership.getMemberShortName() != null) {
+                nameSegments.add(currentMembership.getMemberShortName());
+            } else {
+                nameSegments.add("<" + currentMembership.getElementId() + ">");
+            }
+
+            if (currentMembership.eContainer() != null) {
+                EObject grandParent = currentMembership.eContainer().eContainer();
+                if (grandParent instanceof Membership grandParentMembership) {
+                    currentMembership = grandParentMembership;
+                } else {
+                    currentMembership = null;
+                }
+
+            } else {
+                currentMembership = null;
+            }
+        }
+        Collections.reverse(nameSegments);
+
+        this.segments = nameSegments.toArray(String[]::new);
+        this.conjugated = false;
+        this.global = true;
     }
 
     /**
@@ -111,8 +150,8 @@ public class QualifiedName {
      *            the qualified name to split
      * @return the array of segments
      */
-    private static String[] splitSegments(String qualifiedName) {
-        List<String> segments = new ArrayList<>();
+    private String[] splitSegments(String qualifiedName) {
+        List<String> nameSegments = new ArrayList<>();
         int segmentStart = 0;
         int index = 0;
         boolean quoted = false;
@@ -121,7 +160,7 @@ public class QualifiedName {
             if (quoted && character == '\\') {
                 index += 2;
             } else if (!quoted && qualifiedName.startsWith(SEPARATOR, index)) {
-                segments.add(qualifiedName.substring(segmentStart, index));
+                nameSegments.add(qualifiedName.substring(segmentStart, index));
                 index += SEPARATOR.length();
                 segmentStart = index;
             } else {
@@ -131,8 +170,8 @@ public class QualifiedName {
                 index++;
             }
         }
-        segments.add(qualifiedName.substring(segmentStart));
-        return segments.toArray(String[]::new);
+        nameSegments.add(qualifiedName.substring(segmentStart));
+        return nameSegments.toArray(String[]::new);
     }
 
     /**
@@ -318,43 +357,6 @@ public class QualifiedName {
         }
 
         return res.toString();
-    }
-
-    /**
-     * Gets the containment global {@link QualifiedName} for the given {@link Membership}.
-     *
-     * @param membership
-     *            the {@link Membership}
-     * @return the containment global {@link QualifiedName} for the given {@link Membership}
-     */
-    public static QualifiedName getQualifiedNameForDiagnostics(Membership membership) {
-        List<String> segments = new ArrayList<>();
-
-        Membership currentMembership = membership;
-        while (currentMembership != null) {
-            if (currentMembership.getMemberName() != null) {
-                segments.add(currentMembership.getMemberName());
-            } else if (currentMembership.getMemberShortName() != null) {
-                segments.add(currentMembership.getMemberShortName());
-            } else {
-                segments.add("<" + currentMembership.getElementId() + ">");
-            }
-
-            if (currentMembership.eContainer() != null) {
-                EObject grandParent = currentMembership.eContainer().eContainer();
-                if (grandParent instanceof Membership grandParentMembership) {
-                    currentMembership = grandParentMembership;
-                } else {
-                    currentMembership = null;
-                }
-
-            } else {
-                currentMembership = null;
-            }
-        }
-        Collections.reverse(segments);
-
-        return new QualifiedName(segments.toArray(new String[segments.size()]), false, true);
     }
 
 }

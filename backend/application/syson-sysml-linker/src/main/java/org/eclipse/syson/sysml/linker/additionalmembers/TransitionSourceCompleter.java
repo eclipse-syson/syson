@@ -41,16 +41,22 @@ import org.omg.sysml.lang.sysml.Type;
  */
 public final class TransitionSourceCompleter {
 
-    private TransitionSourceCompleter() {
-        // Utility class.
+    /**
+     * Creates a completer.
+     */
+    public TransitionSourceCompleter() {
+        // Stateless completer.
     }
 
     /**
      * Completes the source membership if it is absent or empty.
+     *
+     * @param transition
+     *            the transition to complete
      */
-    public static void completeSource(TransitionUsage transition) {
-        List<Membership> memberships = ownedMemberships(transition);
-        Feature source = getPreviousFeature(transition);
+    public void completeSource(TransitionUsage transition) {
+        List<Membership> memberships = this.ownedMemberships(transition);
+        Feature source = this.getPreviousFeature(transition);
         if (memberships.isEmpty() || memberships.get(0) instanceof ParameterMembership) {
             Membership membership = SysMLFactory.eINSTANCE.createMembership();
             membership.setMemberElement(source);
@@ -60,19 +66,27 @@ public final class TransitionSourceCompleter {
         }
     }
 
-    private static List<Membership> ownedMemberships(TransitionUsage transition) {
+    /**
+     * Gets the memberships stored directly in a transition.
+     *
+     * @param transition
+     *            the transition to inspect
+     * @return the owned memberships in containment order
+     */
+    private List<Membership> ownedMemberships(TransitionUsage transition) {
         return transition.getOwnedRelationship().stream().filter(Membership.class::isInstance)
                 .map(Membership.class::cast).toList();
     }
 
-    /** Gets the {@link Feature} preceding a transition. */
     /**
+     * Gets the {@link Feature} preceding a transition.
+     *
      * @param transition
      *            the {@link TransitionUsage}
      * @return the {@link Feature} preceding a transition
      */
-    private static Feature getPreviousFeature(TransitionUsage transition) {
-        Type owner = getOwningType(transition);
+    private Feature getPreviousFeature(TransitionUsage transition) {
+        Type owner = this.getOwningType(transition);
         Feature previousFeature = null;
         if (owner != null) {
             Relationship owningRelationship = transition.getOwningRelationship();
@@ -81,7 +95,7 @@ public final class TransitionSourceCompleter {
                 Relationship relationship = relationships.get(index);
                 if (relationship instanceof Membership membership) {
                     Object member = membership.eGet(SysMLPackage.Literals.MEMBERSHIP__MEMBER_ELEMENT, false);
-                    if (member instanceof Feature previous && isValidPreviousFeature(previous)) {
+                    if (member instanceof Feature previous && this.isValidPreviousFeature(previous)) {
                         previousFeature = previous;
                     }
                 }
@@ -97,16 +111,16 @@ public final class TransitionSourceCompleter {
      *            the {@link Feature}
      * @return <code>true</code> if a feature can precede a transition, <code>false</code> otherwise
      */
-    private static boolean isValidPreviousFeature(Feature feature) {
-        boolean valid = !isProxy(feature);
+    private boolean isValidPreviousFeature(Feature feature) {
+        boolean valid = !this.isProxy(feature);
         if (valid) {
-            valid = !isParameter(feature);
+            valid = !this.isParameter(feature);
         }
         if (valid) {
             valid = !(feature instanceof TransitionUsage);
         }
         if (valid && feature instanceof Connector) {
-            valid = isMessageConnection(feature);
+            valid = this.isMessageConnection(feature);
         }
         return valid;
     }
@@ -118,7 +132,7 @@ public final class TransitionSourceCompleter {
      *            the {@link Feature}
      * @return the type that owns the given {@link Feature}
      */
-    private static Type getOwningType(Feature feature) {
+    private Type getOwningType(Feature feature) {
         Relationship owningRelationship = feature.getOwningRelationship();
         Element owner = null;
         if (owningRelationship != null) {
@@ -138,8 +152,8 @@ public final class TransitionSourceCompleter {
      *            the {@link Feature}
      * @return <code>true</code> if the given {@link Feature} is a parameter, <code>false</code> otherwise
      */
-    private static boolean isParameter(Feature feature) {
-        Type owningType = getOwningType(feature);
+    private boolean isParameter(Feature feature) {
+        Type owningType = this.getOwningType(feature);
         return (owningType instanceof Behavior || owningType instanceof Step) && feature.getDirection() != null;
     }
 
@@ -150,7 +164,7 @@ public final class TransitionSourceCompleter {
      *            the {@link Feature}
      * @return <code>true</code> if the given {@link Feature} is a message connection, <code>false</code> otherwise
      */
-    private static boolean isMessageConnection(Feature feature) {
+    private boolean isMessageConnection(Feature feature) {
         return feature instanceof FlowUsage && feature.getOwnedFeature().stream().noneMatch(Feature::isEnd);
     }
 
@@ -161,7 +175,7 @@ public final class TransitionSourceCompleter {
      *            the {@link Feature}
      * @return <code>true</code> if the given {@link Feature} is an unresolved proxy, <code>false</code> otherwise
      */
-    private static boolean isProxy(Feature feature) {
+    private boolean isProxy(Feature feature) {
         return feature instanceof InternalEObject internal && internal.eIsProxy();
     }
 }
