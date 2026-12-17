@@ -12,9 +12,9 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -28,8 +28,8 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.AttributeUsage;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
@@ -51,7 +51,7 @@ import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
  */
 public class SysMLLinkerConcurrentModificationTests {
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLPackage.eINSTANCE.getName();

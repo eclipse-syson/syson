@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 
 import org.eclipse.emf.ecore.util.EcoreUtil;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.BeforeAll;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.Membership;
@@ -39,7 +39,7 @@ public abstract class AbstractSysMLIndexAdapterTests {
      */
     protected Namespace namespace;
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLPackage.eINSTANCE.getName(); // make sure SysmlPackage is initialized
