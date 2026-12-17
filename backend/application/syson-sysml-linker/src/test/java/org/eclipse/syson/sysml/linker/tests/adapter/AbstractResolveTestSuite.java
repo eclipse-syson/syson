@@ -12,7 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests.adapter;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -51,12 +51,10 @@ import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
 import org.eclipse.syson.sysml.linker.tests.util.IdStabilizer;
 import org.eclipse.syson.sysml.linker.tests.util.TestUtils;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.SysMLPackage;
 import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
@@ -69,7 +67,6 @@ import org.slf4j.LoggerFactory;
  *
  * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
  */
-@RunWith(Parameterized.class)
 public abstract class AbstractResolveTestSuite {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AbstractResolveTestSuite.class);
@@ -136,14 +133,14 @@ public abstract class AbstractResolveTestSuite {
         this.loadStandardLib = loadStandardLib;
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLPackage.eINSTANCE.getName(); // make sure SysmlPackage is initialized
         SysMLLibraryUtil.setModelLibraryDirectory(LIBRARY_LOADER.getStandardLibraryPath().toString());
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws IOException {
         File sysMLFolder = this.getSysMLFolder();
         this.resourceSet = new ResourceSetImpl();
@@ -338,7 +335,7 @@ public abstract class AbstractResolveTestSuite {
                 } else {
                     URI actualModelURI = this.getActualModelURI(resource.getURI());
                     TestUtils.setContent(URIConverter.INSTANCE, actualModelURI, StandardCharsets.UTF_8.name(), actualModelString);
-                    Assert.fail(expectedModelURI + " doesn't exist.");
+                    Assertions.fail(expectedModelURI + " doesn't exist.");
                 }
                 LOGGER.info("END - checkResolvedModel on {} in {} ms", expectedModelURI, System.currentTimeMillis() - startTime);
 
@@ -363,7 +360,7 @@ public abstract class AbstractResolveTestSuite {
         } else {
             URI actualModelURI = this.getActualDanglingLinksURI(testURI);
             TestUtils.setContent(URIConverter.INSTANCE, actualModelURI, StandardCharsets.UTF_8.name(), actualDanglingLinksString);
-            Assert.fail(expectedDanglingLinksURI + " doesn't exist.");
+            Assertions.fail(expectedDanglingLinksURI + " doesn't exist.");
         }
         LOGGER.info("END - checkDanglindLinks on {}", expectedDanglingLinksURI);
 
@@ -402,7 +399,7 @@ public abstract class AbstractResolveTestSuite {
         } else {
             URI actualDiagnosticlURI = this.getActualDiagnosticLinksURI(testURI);
             TestUtils.setContent(URIConverter.INSTANCE, actualDiagnosticlURI, StandardCharsets.UTF_8.name(), actualDiagnosticString);
-            Assert.fail(expectedDiagnosticURI + " doesn't exist.");
+            Assertions.fail(expectedDiagnosticURI + " doesn't exist.");
         }
         LOGGER.info("END - checkDiagnostic on {}", expectedDiagnosticURI);
 

@@ -12,8 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests.parser;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -58,11 +58,9 @@ import org.eclipse.syson.sysml.parser.EMFFragmentHelper;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Namespace;
 import org.omg.sysml.lang.sysml.SysMLPackage;
@@ -76,7 +74,6 @@ import org.slf4j.LoggerFactory;
  *
  * @author Arthur Daussy
  */
-@RunWith(Parameterized.class)
 public abstract class AbstractParsedResolveTestSuite {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AbstractParsedResolveTestSuite.class);
@@ -156,14 +153,14 @@ public abstract class AbstractParsedResolveTestSuite {
         this.loadStandardLib = loadStandardLib;
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLPackage.eINSTANCE.getName();
         SysMLLibraryUtil.setModelLibraryDirectory(LIBRARY_LOADER.getStandardLibraryPath().toString());
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws IOException {
         File sysMLFolder = this.getSysMLFolder();
         this.resourceSet = new ResourceSetImpl();

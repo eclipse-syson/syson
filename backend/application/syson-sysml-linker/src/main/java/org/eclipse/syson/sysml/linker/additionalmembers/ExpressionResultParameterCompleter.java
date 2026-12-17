@@ -26,14 +26,20 @@ import org.omg.sysml.util.TypeUtil;
  */
 public final class ExpressionResultParameterCompleter {
 
-    private ExpressionResultParameterCompleter() {
-        // Utility class.
+    /**
+     * Creates a completer.
+     */
+    public ExpressionResultParameterCompleter() {
+        // Stateless completer.
     }
 
     /**
      * Completes the result parameter if it is absent.
+     *
+     * @param expression
+     *            the expression to complete
      */
-    public static void completeResultParameter(Type expression) {
+    public void completeResultParameter(Type expression) {
         if (expression.getOwnedRelationship().stream()
                 .noneMatch(ReturnParameterMembership.class::isInstance)) {
             TypeUtil.addResultParameterTo(expression);

@@ -436,7 +436,7 @@ public final class DiagnosticBuilder {
      * @return the qualified name used to identify an object in diagnostics
      */
     private QualifiedName getDiagnosticQualifiedName(EObject object) {
-        return QualifiedName.getQualifiedNameForDiagnostics(this.getContaining(Membership.class, object));
+        return new QualifiedName(this.getContaining(Membership.class, object));
     }
 
     /**

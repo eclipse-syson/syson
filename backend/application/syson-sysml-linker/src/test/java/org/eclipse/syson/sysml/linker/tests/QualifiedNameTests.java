@@ -12,12 +12,15 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.eclipse.syson.sysml.linker.QualifiedName;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.omg.sysml.lang.sysml.Membership;
+import org.omg.sysml.lang.sysml.Namespace;
+import org.omg.sysml.lang.sysml.SysMLFactory;
 
 /**
  * Checks qualified name segments and prefixes.
@@ -25,6 +28,45 @@ import org.junit.Test;
  * @author cbrun
  */
 public class QualifiedNameTests {
+
+    /**
+     * Checks that diagnostic names preserve decoded segments and their containment order.
+     */
+    @Test
+    public void buildsDiagnosticNamesFromMembershipContainment() {
+        Namespace root = SysMLFactory.eINSTANCE.createNamespace();
+        Namespace parent = SysMLFactory.eINSTANCE.createNamespace();
+        parent.setDeclaredName("a::b");
+        Membership parentMembership = SysMLFactory.eINSTANCE.createOwningMembership();
+        parentMembership.getOwnedRelatedElement().add(parent);
+        root.getOwnedRelationship().add(parentMembership);
+
+        Namespace child = SysMLFactory.eINSTANCE.createNamespace();
+        child.setDeclaredName("c::d");
+        Membership childMembership = SysMLFactory.eINSTANCE.createOwningMembership();
+        childMembership.getOwnedRelatedElement().add(child);
+        parent.getOwnedRelationship().add(childMembership);
+
+        QualifiedName name = new QualifiedName(childMembership);
+
+        assertTrue(name.isGlobal());
+        assertFalse(name.isConjugated());
+        assertEquals("a::b", name.getFirstSegment());
+        assertEquals("c::d", name.getLastSegment());
+        assertEquals("$::'a::b'::'c::d'", name.toString());
+    }
+
+    /**
+     * Checks the diagnostic name used when an object has no containing membership.
+     */
+    @Test
+    public void buildsAnEmptyGlobalDiagnosticNameWithoutAMembership() {
+        QualifiedName name = new QualifiedName((Membership) null);
+
+        assertTrue(name.isGlobal());
+        assertTrue(name.isEmpty());
+        assertEquals("$", name.toString());
+    }
 
     @Test
     public void keepsColonsInsideAnUnrestrictedName() {
