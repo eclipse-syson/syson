@@ -1,2 +1,2 @@
-/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;elements
-/@ownedRelatedElement.0/@ownedRelationship.1;type;Type;0;TranslationOrRotation
+1;14;1;22;/@ownedRelatedElement.0/@ownedRelationship.0;type;Type;0;elements
+1;25;1;46;/@ownedRelatedElement.0/@ownedRelationship.1;type;Type;0;TranslationOrRotation

@@ -176,7 +176,7 @@ public class SysMLLinkerConcurrentModificationTests {
             EObject owner, EReference reference, String qualifiedName) {
         linksToResolve.computeIfAbsent(owner, unused -> new LinkedHashMap<>())
                 .computeIfAbsent(reference, unused -> new LinkedHashSet<>())
-                .add(new QualifiedName(qualifiedName));
+                .add(new QualifiedName(qualifiedName, -1, -1));
     }
 
     private static OwningMembership addOwnedMember(Namespace namespace, Feature member) {

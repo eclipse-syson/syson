@@ -1,2 +1,2 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;Other
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;0;attribute1
+2;17;2;22;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;Other
+5;8;5;18;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;0;attribute1

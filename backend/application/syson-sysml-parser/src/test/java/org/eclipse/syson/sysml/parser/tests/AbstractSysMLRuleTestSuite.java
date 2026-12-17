@@ -46,6 +46,7 @@ import org.eclipse.emf.ecore.resource.URIConverter;
 import org.eclipse.emf.ecore.xmi.XMLResource;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.syson.sysml.parser.DanglingLink;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.adapter.ICommentBodyAdapter;
@@ -347,8 +348,10 @@ public abstract class AbstractSysMLRuleTestSuite {
         for (DanglingLink link : danglingLinks) {
             String uriFragment = this.getURIFragment(link.context());
             int index = 0;
-            for (String target : link.targets()) {
-                res.append(String.format("%s;%s;%s;%s;%s\n", uriFragment, link.reference().getName(), link.eClass().getName(), index++, target));
+            for (var target : link.targetOccurrences()) {
+                Position position = target.position();
+                res.append(String.format("%s;%s;%s;%s;%s;%s;%s;%s;%s\n", position.line(), position.charPositionInLine(), position.endLine(), position.endCharPositionInLine(), uriFragment,
+                        link.reference().getName(), link.eClass().getName(), index++, target.name()));
             }
         }
 

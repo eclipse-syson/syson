@@ -1,2 +1,2 @@
-/@ownedRelationship.0;type;Metaclass;0;Rationale
-/@ownedRelationship.1;annotatedElement;Element;0;engineTradeOffAnalysis::vehicle_b_engine4cyl
+1;1;1;10;/@ownedRelationship.0;type;Metaclass;0;Rationale
+1;17;1;61;/@ownedRelationship.1;annotatedElement;Element;0;engineTradeOffAnalysis::vehicle_b_engine4cyl

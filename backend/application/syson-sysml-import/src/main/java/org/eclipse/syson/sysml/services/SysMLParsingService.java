@@ -25,6 +25,7 @@ import java.util.Set;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.Token;
+import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -40,10 +41,12 @@ import org.eclipse.syson.sysml.Namespace;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.eclipse.syson.sysml.linker.AdditionalMemberCompletionService;
+import org.eclipse.syson.sysml.linker.LinkTargetCollector;
 import org.eclipse.syson.sysml.linker.MapBasedReferenceSetChecker;
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
 import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
@@ -105,7 +108,7 @@ public class SysMLParsingService {
      * @return the syntax errors of the text, located by line and column when the parser locates them
      */
     public List<Message> checkSyntax(String text) {
-        List<Message> messages = new ArrayList<>();
+        Set<Message> messages = new LinkedHashSet<>();
         try {
             this.parse(text, messages);
         } catch (IllegalArgumentException | IllegalStateException | NullPointerException exception) {
@@ -115,7 +118,7 @@ public class SysMLParsingService {
     }
 
     private SysMLParsingResult parseAndLink(List<Resource> context, Element parent, InputStream input, boolean requireCleanSyntax) {
-        List<Message> messages = new ArrayList<>();
+        Set<Message> messages = new LinkedHashSet<>();
         Map<Namespace, Set<Namespace>> importsToAdd = new LinkedHashMap<>();
         Namespace result = null;
         try {
@@ -140,10 +143,10 @@ public class SysMLParsingService {
      * Parses a text into an unlinked model, collecting its syntax errors.
      *
      * @param text the SysML text
-     * @param messages the collected diagnostics, including the absence of a parsed namespace
+     * @param messages the ordered set of diagnostics, including the absence of a parsed namespace
      * @return the parser result
      */
-    private ISysMLParseResult<?> parse(String text, List<Message> messages) {
+    private ISysMLParseResult<?> parse(String text, Set<Message> messages) {
         ISysMLParseResult<?> parsed = new SysMLModelParser().parseRootNamespace(new SysMLImportLexer(CharStreams.fromString(text)));
         this.addDiagnostics(parsed.diagnostic(), messages);
         if (!(parsed.model() instanceof org.omg.sysml.lang.sysml.Namespace)) {
@@ -186,12 +189,12 @@ public class SysMLParsingService {
      * @param parent the original insertion context
      * @param root the parsed namespace
      * @param parsed the parser result
-     * @param messages the collected diagnostics
+     * @param messages the ordered set of diagnostics
      * @param importsToAdd the imports to commit to original namespaces if the caller accepts the result
      * @return a detached SysON namespace containing the imported content
      */
     private Namespace linkAndConvert(List<Resource> context, Element parent, org.omg.sysml.lang.sysml.Namespace root,
-            ISysMLParseResult<?> parsed, List<Message> messages, Map<Namespace, Set<Namespace>> importsToAdd) {
+            ISysMLParseResult<?> parsed, Set<Message> messages, Map<Namespace, Set<Namespace>> importsToAdd) {
         ResourceSet workspace = new ResourceSetImpl();
         workspace.getPackageRegistry().put(SysMLPackage.eNS_URI, SysMLPackage.eINSTANCE);
         // Standard library types never change during a parse: compute their implicit specializations once.
@@ -221,13 +224,7 @@ public class SysMLParsingService {
             relationships = this.attachToContext(mirrorParent, relationships);
         }
 
-        Map<EObject, Map<EReference, Set<QualifiedName>>> toResolve = new LinkedHashMap<>();
-        for (var link : parsed.danglingLinks()) {
-            for (String name : link.targets()) {
-                toResolve.computeIfAbsent(link.context(), key -> new LinkedHashMap<>())
-                        .computeIfAbsent(link.reference(), key -> new LinkedHashSet<>()).add(new QualifiedName(name));
-            }
-        }
+        var toResolve = new LinkTargetCollector().collect(parsed.danglingLinks());
         var completion = new StructuralModelCompletionService(new MapBasedReferenceSetChecker(toResolve));
         List<org.omg.sysml.lang.sysml.Element> imported = this.getElements(relationships);
         imported.forEach(completion::complete);
@@ -235,16 +232,14 @@ public class SysMLParsingService {
         linker.resolveAll();
         List<NamespaceImport> addedImports = this.addSIImports(linker.getNotResolved(), workspace);
         if (!addedImports.isEmpty()) {
+            // These assignments are terminal and will not be attempted by the SI retry.
+            linker.getAssignmentDiagnostics().forEach(diagnostic -> this.addDiagnostics(diagnostic, messages));
             linker = new SysMLLinker(workspace, linker.getNotResolved());
             linker.resolveAll();
         }
-        if (linker.getNotResolved().isEmpty()) {
-            this.addDiagnostics(linker.getDiagnostic(), messages);
-        } else {
-            linker.getNotResolved().forEach((owner, references) -> references.forEach((reference, names) -> names.forEach(name ->
-                    messages.add(new Message("Unable to resolve name '" + name + "' for reference '" + reference.getName() + "' on element '["
-                            + owner.eClass().getName() + "] " + this.getDisplayName(owner) + "'", MessageLevel.WARNING)))));
-        }
+        linker.getAssignmentDiagnostics().forEach(diagnostic -> this.addDiagnostics(diagnostic, messages));
+        linker.getNotResolved().forEach((owner, references) -> references.forEach((reference, names) -> names.forEach(name ->
+                this.addUnresolvedWarnings(owner, reference, name, messages))));
         var additionalMembers = new AdditionalMemberCompletionService();
         this.getElements(relationships).forEach(additionalMembers::complete);
 
@@ -271,6 +266,22 @@ public class SysMLParsingService {
     }
 
     /**
+     * Reports each source occurrence of a target that remained unresolved after linking.
+     *
+     * @param owner the object containing the unresolved reference
+     * @param reference the reference that could not be resolved
+     * @param name the unresolved name and its source positions
+     * @param messages the ordered set of diagnostic messages
+     */
+    private void addUnresolvedWarnings(EObject owner, EReference reference, QualifiedName name, Set<Message> messages) {
+        String message = "Unable to resolve name '" + name + "' for reference '" + reference.getName() + "' on element '["
+                + owner.eClass().getName() + "] " + this.getDisplayName(owner) + "'";
+        for (var position : name.getSourcePositions()) {
+            this.addDiagnostics(new BasicDiagnostic(Diagnostic.WARNING, null, 0, message, new Object[] { position }), messages);
+        }
+    }
+
+    /**
      * Retries ordinary unresolved names against SI, adding imports only for compatible library targets.
      * All changes remain in the isolated workspace until the caller commits the converted result.
      *
@@ -289,7 +300,7 @@ public class SysMLParsingService {
                 for (var referenceEntry : entry.getValue().entrySet()) {
                     for (QualifiedName name : referenceEntry.getValue()) {
                         if (!name.isGlobal()) {
-                            var resolved = lookup.resolve(namespaces.getFirst(), new QualifiedName("SI::" + name));
+                            var resolved = lookup.resolve(namespaces.getFirst(), new QualifiedName("SI::" + name, -1, -1));
                             if (resolved.isPresent()) {
                                 Membership membership = resolved.get();
                                 var target = lookup.getMemberElement(membership);
@@ -395,26 +406,39 @@ public class SysMLParsingService {
     }
 
     /**
-     * Reports user-facing diagnostics once, retaining available parser line and column information.
+     * Reports user-facing diagnostics once, retaining available source locations.
      *
      * @param diagnostic the parse or link diagnostic
      * @param messages the destination messages
      */
-    private void addDiagnostics(Diagnostic diagnostic, List<Message> messages) {
+    private void addDiagnostics(Diagnostic diagnostic, Set<Message> messages) {
         if (diagnostic.getChildren().isEmpty()) {
             if (diagnostic.getSeverity() >= Diagnostic.WARNING && diagnostic.getMessage() != null) {
-                String location = "";
-                if (diagnostic.getData().size() >= 2 && diagnostic.getData().get(0) instanceof Integer line && diagnostic.getData().get(1) instanceof Integer column) {
-                    location = "line " + line + ":" + column + ": ";
-                }
-                Message message = new Message(location + diagnostic.getMessage(), this.getMessageLevel(diagnostic));
-                if (!messages.contains(message)) {
-                    messages.add(message);
-                }
+                messages.add(new Message(this.getDiagnosticLocation(diagnostic.getData()) + diagnostic.getMessage(), this.getMessageLevel(diagnostic)));
             }
         } else {
             diagnostic.getChildren().forEach(child -> this.addDiagnostics(child, messages));
         }
+    }
+
+    /**
+     * Formats parser coordinates or a linker range for display in the textual editor.
+     *
+     * @param data the diagnostic data containing the location
+     * @return the location prefix, or an empty string when no location is available
+     */
+    private String getDiagnosticLocation(List<?> data) {
+        String location = "";
+        if (data.size() >= 2 && data.get(0) instanceof Integer line && data.get(1) instanceof Integer column) {
+            location = "line " + line + ":" + column + ": ";
+        } else if (!data.isEmpty() && data.getLast() instanceof Position position && position.line() > 0 && position.charPositionInLine() >= 0) {
+            location = "line " + position.line() + ":" + position.charPositionInLine();
+            if (position.endLine() > 0 && position.endCharPositionInLine() >= 0) {
+                location += "-" + position.endLine() + ":" + position.endCharPositionInLine();
+            }
+            location += ": ";
+        }
+        return location;
     }
 
     /**

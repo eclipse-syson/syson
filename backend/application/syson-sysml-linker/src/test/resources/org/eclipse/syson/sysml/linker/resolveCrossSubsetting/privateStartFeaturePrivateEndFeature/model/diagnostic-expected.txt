@@ -1,5 +1,5 @@
 ERROR - null
-  ERROR - Can't resolve $::B1::aEnd's reference chainingFeature to myA.
+  ERROR - 10:34 - Can't resolve $::B1::aEnd's reference chainingFeature to myA.
     INFO - Namespace $::B1::bEnd can't resolve myA locally.
     INFO - Namespace $::B can't resolve myA locally.
     INFO - Namespace $::B can't resolved myA via specializations.
@@ -9,8 +9,8 @@ ERROR - null
     INFO - Namespace $::B1::bEnd can't resolved myA via imports.
     INFO - Namespace $::B1::bEnd can't resolved myA via specializations.
     INFO - Namespace $::B1::bEnd can't resolved myA via imports.
-    ERROR - Can't resolve $::B1::aEnd's reference chainingFeature to myA.
-  ERROR - Can't resolve $::B1::bEnd's reference chainingFeature to myB.
+    ERROR - 10:34 - Can't resolve $::B1::aEnd's reference chainingFeature to myA.
+  ERROR - 11:34 - Can't resolve $::B1::bEnd's reference chainingFeature to myB.
     INFO - Namespace $::B1::aEnd can't resolve myB locally.
     INFO - Namespace $::A can't resolve myB locally.
     INFO - Namespace $::A can't resolved myB via specializations.
@@ -20,4 +20,4 @@ ERROR - null
     INFO - Namespace $::B1::aEnd can't resolved myB via imports.
     INFO - Namespace $::B1::aEnd can't resolved myB via specializations.
     INFO - Namespace $::B1::aEnd can't resolved myB via imports.
-    ERROR - Can't resolve $::B1::bEnd's reference chainingFeature to myB.
+    ERROR - 11:34 - Can't resolve $::B1::bEnd's reference chainingFeature to myB.

@@ -1,1 +1,1 @@
-/;annotatedElement;Element;0;annotation
+1;0;1;10;/;annotatedElement;Element;0;annotation

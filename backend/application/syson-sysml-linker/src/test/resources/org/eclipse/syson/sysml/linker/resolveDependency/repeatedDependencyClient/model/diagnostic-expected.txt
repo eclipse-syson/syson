@@ -1,0 +1,23 @@
+ERROR - null
+  ERROR - 3:20 - Can't resolve $::P::<a5449fe1-b12a-3e47-9ddd-9c5f45b62cda>'s reference client to Missing.
+    INFO - Namespace $::P can't resolve Missing locally.
+    INFO - Namespace $::P can't resolved Missing via specializations.
+    INFO - Namespace $::P can't resolved Missing via imports.
+    INFO - Namespace $ can't resolve Missing locally.
+    INFO - Namespace $ can't resolved Missing via specializations.
+    INFO - Namespace $ can't resolved Missing via imports.
+    INFO - Namespace $ can't resolve Missing locally.
+    INFO - Namespace $ can't resolved Missing via specializations.
+    INFO - Namespace $ can't resolved Missing via imports.
+    ERROR - 3:20 - Can't resolve $::P::<a5449fe1-b12a-3e47-9ddd-9c5f45b62cda>'s reference client to Missing.
+  ERROR - 3:29 - Can't resolve $::P::<a5449fe1-b12a-3e47-9ddd-9c5f45b62cda>'s reference client to Missing.
+    INFO - Namespace $::P can't resolve Missing locally.
+    INFO - Namespace $::P can't resolved Missing via specializations.
+    INFO - Namespace $::P can't resolved Missing via imports.
+    INFO - Namespace $ can't resolve Missing locally.
+    INFO - Namespace $ can't resolved Missing via specializations.
+    INFO - Namespace $ can't resolved Missing via imports.
+    INFO - Namespace $ can't resolve Missing locally.
+    INFO - Namespace $ can't resolved Missing via specializations.
+    INFO - Namespace $ can't resolved Missing via imports.
+    ERROR - 3:29 - Can't resolve $::P::<a5449fe1-b12a-3e47-9ddd-9c5f45b62cda>'s reference client to Missing.

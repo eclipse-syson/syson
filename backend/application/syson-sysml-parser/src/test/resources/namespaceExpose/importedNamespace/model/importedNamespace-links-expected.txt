@@ -1,1 +1,1 @@
-/;importedNamespace;Namespace;0;namespace1::namespace2
+1;7;1;29;/;importedNamespace;Namespace;0;namespace1::namespace2

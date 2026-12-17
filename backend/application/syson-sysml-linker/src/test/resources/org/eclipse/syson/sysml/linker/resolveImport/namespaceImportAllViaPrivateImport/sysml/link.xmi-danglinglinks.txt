@@ -1,3 +1,3 @@
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;$::definitions
-/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;$::other
-/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;0;part1
+6;17;6;31;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;$::definitions
+10;21;10;29;/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;0;$::other
+11;15;11;20;/@ownedRelationship.2/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;type;0;part1

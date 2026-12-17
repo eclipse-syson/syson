@@ -16,13 +16,16 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.eclipse.emf.common.notify.Notifier;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Membership;
 import org.omg.sysml.lang.sysml.Namespace;
@@ -67,9 +70,18 @@ public final class DiagnosticBuilder {
 
     private static final String NOT_RESOLVED_IMPORT_MSG = "Namespace %s can't resolved %s via imports.";
 
-    private final List<Diagnostic> diagnostics = new ArrayList<>();
+    private final List<DiagnosticEntry> diagnostics = new ArrayList<>();
 
     private final Deque<List<Diagnostic>> diagnosticStack = new ArrayDeque<>();
+
+    /**
+     * An ordered root entry that can be expanded on demand or retained as a terminal assignment error.
+     *
+     * @param append the operation that adds this entry to the root diagnostic
+     * @param assignment the assignment error, or {@code null} for a lookup diagnostic
+     */
+    private record DiagnosticEntry(Consumer<BasicDiagnostic> append, Diagnostic assignment) {
+    }
 
     /**
      * Creates an empty diagnostic builder.
@@ -101,12 +113,31 @@ public final class DiagnosticBuilder {
     }
 
     /**
+     * Discards lookup diagnostics before another resolution pass, retaining rejected assignments.
+     */
+    void clearResolutionAttempts() {
+        this.diagnostics.removeIf(entry -> entry.assignment() == null);
+        this.diagnosticStack.clear();
+    }
+
+    /**
      * Builds the root {@link Diagnostic}.
      *
      * @return the root {@link Diagnostic}
      */
     public Diagnostic buildDiagnostic() {
-        return new BasicDiagnostic(null, 0, this.diagnostics, null, null);
+        var root = new BasicDiagnostic(null, 0, null, null);
+        this.diagnostics.forEach(entry -> entry.append().accept(root));
+        return root;
+    }
+
+    /**
+     * Returns the rejected assignments without building the detailed lookup traces.
+     *
+     * @return the assignment diagnostics
+     */
+    List<Diagnostic> getAssignmentDiagnostics() {
+        return this.diagnostics.stream().map(DiagnosticEntry::assignment).filter(Objects::nonNull).toList();
     }
 
     /**
@@ -122,7 +153,9 @@ public final class DiagnosticBuilder {
     public void addMissingContext(EObject owner, EReference reference, QualifiedName qualifiedName) {
         QualifiedName contextName = this.getDiagnosticQualifiedName(owner);
         String message = String.format(CANT_FIND_START_CONTEXT_MSG, contextName, reference.getName(), qualifiedName);
-        this.addRootDiagnostic(Diagnostic.ERROR, message, owner, reference, qualifiedName);
+        for (var position : qualifiedName.getSourcePositions()) {
+            this.addRootDiagnostic(Diagnostic.ERROR, message, owner, reference, qualifiedName.withSourcePositions(List.of(position)));
+        }
     }
 
     /**
@@ -138,10 +171,18 @@ public final class DiagnosticBuilder {
      */
     public void addUnresolvedReference(EObject owner, EReference reference, QualifiedName qualifiedName) {
         QualifiedName contextName = this.getDiagnosticQualifiedName(owner);
-        String message = String.format(CANT_RESOLVE_MSG, contextName, reference.getName(), qualifiedName);
-        Object[] data = new Object[] { owner, reference, qualifiedName };
-        this.getDiagnosticContext().add(new BasicDiagnostic(Diagnostic.ERROR, null, 0, message, data));
-        this.diagnostics.add(new BasicDiagnostic(null, 0, this.getDiagnosticContext(), message, data));
+        String description = String.format(CANT_RESOLVE_MSG, contextName, reference.getName(), qualifiedName);
+        // Keep one snapshot per lookup. Import warnings only need the unresolved names and their positions.
+        List<Diagnostic> trace = List.copyOf(this.getDiagnosticContext());
+        this.diagnostics.add(new DiagnosticEntry(root -> {
+            for (var position : qualifiedName.getSourcePositions()) {
+                String message = this.getLocationPrefix(position) + description;
+                Object[] data = new Object[] { owner, reference, qualifiedName.withSourcePositions(List.of(position)) };
+                var occurrence = new BasicDiagnostic(null, 0, trace, message, data);
+                occurrence.add(new BasicDiagnostic(Diagnostic.ERROR, null, 0, message, data));
+                root.add(occurrence);
+            }
+        }, null));
     }
 
     /**
@@ -155,10 +196,40 @@ public final class DiagnosticBuilder {
      *            the rejected value
      */
     public void addUnassignableValue(EObject owner, EReference reference, Element value) {
+        this.addUnassignableValue(owner, reference, value, List.of());
+    }
+
+    /**
+     * Reports a rejected assignment at every source occurrence of the rejected target.
+     *
+     * @param owner the reference owner
+     * @param reference the reference
+     * @param value the rejected value
+     * @param names the source names that resolved to the rejected value
+     */
+    void addUnassignableValue(EObject owner, EReference reference, Element value, List<QualifiedName> names) {
         QualifiedName valueName = this.getDiagnosticQualifiedName(value);
         QualifiedName contextName = this.getDiagnosticQualifiedName(owner);
         String message = String.format(CANT_BE_ASSIGNED_MSG, valueName, this.getType(value), contextName, reference.getName(), reference.getEType().getName());
-        this.addRootDiagnostic(Diagnostic.ERROR, message, owner, reference, value);
+        if (names.isEmpty()) {
+            this.addAssignmentDiagnostic(message, owner, reference, value);
+        }
+        for (QualifiedName name : names) {
+            for (Position position : name.getSourcePositions()) {
+                this.addAssignmentDiagnostic(message, owner, reference, value, position);
+            }
+        }
+    }
+
+    /**
+     * Records a terminal assignment error in the ordered diagnostics.
+     *
+     * @param message the assignment error message
+     * @param data the reference owner, reference, rejected target, and optional source position
+     */
+    private void addAssignmentDiagnostic(String message, Object... data) {
+        Diagnostic diagnostic = new BasicDiagnostic(Diagnostic.ERROR, null, 0, message, data);
+        this.diagnostics.add(new DiagnosticEntry(root -> root.add(diagnostic), diagnostic));
     }
 
     /**
@@ -330,8 +401,24 @@ public final class DiagnosticBuilder {
      */
     public void addUnresolvedRedefinitionViaContainingFeature(EObject owner, EReference reference, QualifiedName qualifiedName) {
         QualifiedName contextName = this.getDiagnosticQualifiedName(owner);
-        String message = String.format(CANT_RESOLVE_MSG_VIA_FEATURE_NOT_IN_CONTAINING_TYPE, contextName, reference.getName(), qualifiedName);
-        this.addRootDiagnostic(Diagnostic.ERROR, message, owner, reference, qualifiedName);
+        String description = String.format(CANT_RESOLVE_MSG_VIA_FEATURE_NOT_IN_CONTAINING_TYPE, contextName, reference.getName(), qualifiedName);
+        for (var position : qualifiedName.getSourcePositions()) {
+            String message = this.getLocationPrefix(position) + description;
+            this.addRootDiagnostic(Diagnostic.ERROR, message, owner, reference, qualifiedName.withSourcePositions(List.of(position)));
+        }
+    }
+
+    /**
+     * Formats the source coordinates for the start of a diagnostic message when available.
+     *
+     * @param position the source range of the unresolved occurrence
+     * @return the location prefix, or an empty string when the start is unavailable
+     */
+    private String getLocationPrefix(Position position) {
+        if (position.line() > 0 && position.charPositionInLine() >= 0) {
+            return position.line() + ":" + position.charPositionInLine() + " - ";
+        }
+        return "";
     }
 
     /**
@@ -386,7 +473,8 @@ public final class DiagnosticBuilder {
      *            any data that needs to be attached
      */
     private void addRootDiagnostic(int severity, String message, Object... data) {
-        this.diagnostics.add(new BasicDiagnostic(severity, null, 0, message, data));
+        Diagnostic diagnostic = new BasicDiagnostic(severity, null, 0, message, data);
+        this.diagnostics.add(new DiagnosticEntry(root -> root.add(diagnostic), null));
     }
 
     /**
@@ -416,7 +504,7 @@ public final class DiagnosticBuilder {
     private void addContextAndRootDiagnostic(int severity, String message, Object... data) {
         Diagnostic diagnostic = new BasicDiagnostic(severity, null, 0, message, data);
         this.getDiagnosticContext().add(diagnostic);
-        this.diagnostics.add(diagnostic);
+        this.diagnostics.add(new DiagnosticEntry(root -> root.add(diagnostic), null));
     }
 
     /**

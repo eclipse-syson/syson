@@ -242,6 +242,32 @@ public class SysMLParsingServiceTests {
     }
 
     /**
+     * Repeated dependency clients have distinct warning locations when unresolved and one model reference when resolved.
+     */
+    @Test
+    public void reportsEachUnresolvedClientOccurrence() {
+        var result = this.parse(new ResourceSetImpl(), null, """
+                package P {
+                    part p;
+                    dependency from Missing, p,
+                        Missing, p to p;
+                }
+                """);
+
+        assertThat(result.messages()).satisfiesExactly(
+                first -> {
+                    assertThat(first.body()).startsWith("line 3:20-3:27: Unable to resolve name 'Missing' for reference 'client'");
+                    assertThat(first.level()).isEqualTo(MessageLevel.WARNING);
+                },
+                second -> {
+                    assertThat(second.body()).startsWith("line 4:8-4:15: Unable to resolve name 'Missing' for reference 'client'");
+                    assertThat(second.level()).isEqualTo(MessageLevel.WARNING);
+                });
+        assertThat(this.all(result.root(), Dependency.class)).singleElement().satisfies(dependency ->
+                assertThat(dependency.getClient()).extracting(Element::getDeclaredName).containsExactly("p"));
+    }
+
+    /**
      * A target succession following explicit successions is invalid and must not be silently accepted.
      */
     @DisplayName("GIVEN a misplaced then after explicit successions, WHEN importing an action, THEN recovery reports a syntax diagnostic")
@@ -647,6 +673,51 @@ public class SysMLParsingServiceTests {
         assertThat(draft.messages()).singleElement().satisfies(message -> assertThat(message.body()).startsWith("line 2:"));
         assertThat(imported.root()).isNotNull();
         assertThat(imported.messages()).anyMatch(message -> message.body().contains("Unable to resolve name 'Missing'"));
+    }
+
+    /**
+     * A draft with a name that resolves to the wrong metaclass reports the full target range.
+     */
+    @Test
+    public void reportsRejectedTypingInDraft() {
+        String text = "package P { package Wrong {} part x : Wrong; }";
+        var draft = this.parsingService.parseDocumentDraft(this.context(), new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(draft.messages()).singleElement().satisfies(message -> {
+            assertThat(message.body()).startsWith("line 1:38-1:43: ").contains("Wrong (type Package) can't be assigned");
+            assertThat(message.level()).isEqualTo(MessageLevel.ERROR);
+        });
+        assertThat(this.all(draft.root(), FeatureTyping.class)).singleElement().satisfies(typing -> assertThat(typing.getType()).isNull());
+    }
+
+    /**
+     * Retrying a library name reports earlier rejected assignments alongside names that remain missing.
+     */
+    @Test
+    public void reportsRejectedAndMissingTargetsAfterDraftRetry() {
+        var context = this.context();
+        this.addDocument(context, "SI", "library package SI { part def Available; }");
+        String text = """
+                package P {
+                    package Wrong {}
+                    part x : Wrong;
+                    part y : Missing;
+                    part z : Available;
+                }
+                """;
+        var draft = this.parsingService.parseDocumentDraft(context, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(draft.messages()).satisfiesExactly(
+                rejected -> {
+                    assertThat(rejected.body()).startsWith("line 3:13-3:18: ").contains("Wrong (type Package) can't be assigned");
+                    assertThat(rejected.level()).isEqualTo(MessageLevel.ERROR);
+                },
+                missing -> {
+                    assertThat(missing.body()).startsWith("line 4:13-4:20: Unable to resolve name 'Missing'");
+                    assertThat(missing.level()).isEqualTo(MessageLevel.WARNING);
+                });
+        assertThat(this.all(draft.root(), FeatureTyping.class)).extracting(FeatureTyping::getType).filteredOn(type -> type != null)
+                .singleElement().satisfies(type -> assertThat(type.getDeclaredName()).isEqualTo("Available"));
     }
 
     /**

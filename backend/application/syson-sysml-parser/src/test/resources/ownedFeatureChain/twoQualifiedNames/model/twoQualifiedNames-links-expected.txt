@@ -1,2 +1,2 @@
-/@ownedRelationship.0;chainingFeature;Feature;0;namespace1::namespace2
-/@ownedRelationship.1;chainingFeature;Feature;0;namespace3::namespace4
+1;0;1;22;/@ownedRelationship.0;chainingFeature;Feature;0;namespace1::namespace2
+1;23;1;45;/@ownedRelationship.1;chainingFeature;Feature;0;namespace3::namespace4

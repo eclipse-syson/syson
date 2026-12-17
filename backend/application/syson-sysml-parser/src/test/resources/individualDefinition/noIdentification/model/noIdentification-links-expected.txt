@@ -1,1 +1,1 @@
-/@ownedRelationship.1;superclassifier;Classifier;0;namespace1::namespace2
+1;18;1;40;/@ownedRelationship.1;superclassifier;Classifier;0;namespace1::namespace2

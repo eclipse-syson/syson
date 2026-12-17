@@ -1,5 +1,5 @@
 ERROR - null
-  ERROR - Can't resolve $::current::part2's reference type to importAlias::part111.
+  ERROR - 12:15 - Can't resolve $::current::part2's reference type to importAlias::part111.
     INFO - Namespace $::current::part2 can't resolve importAlias::part111 locally.
     INFO - Namespace $::current::part2 can't resolved importAlias::part111 via specializations.
     INFO - Namespace $::current::part2 can't resolved importAlias::part111 via imports.
@@ -15,4 +15,4 @@ ERROR - null
     INFO - Namespace $ can't resolve importAlias::part111 locally.
     INFO - Namespace $ can't resolved importAlias::part111 via specializations.
     INFO - Namespace $ can't resolved importAlias::part111 via imports.
-    ERROR - Can't resolve $::current::part2's reference type to importAlias::part111.
+    ERROR - 12:15 - Can't resolve $::current::part2's reference type to importAlias::part111.

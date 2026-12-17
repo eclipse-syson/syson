@@ -406,6 +406,87 @@ test.describe('explorer', () => {
     await expect(editor.locator('.view-line').filter({ hasText: 'part other;' })).toHaveText('part other;/* caret */;');
   });
 
+  test('Navigate to unresolved references from the diagnostics list and with F8', async ({ page }) => {
+    test.setTimeout(60000);
+    test.skip(
+      process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true',
+      'Requires an instance with the textual editor enabled'
+    );
+
+    const explorer = new PlaywrightExplorer(page);
+    await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
+    await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+    const editor = page.locator('.monaco-editor');
+    await editor.locator('.view-lines').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    const draftLines = [
+      'package Package1 {',
+      '  view view1 : StandardViewDefinitions::GeneralView;',
+      '  package Types { part def Driver; }',
+      '  part driver : Types::Pilot;',
+      '  part backup : Types::Pilot;',
+      '}',
+    ];
+    // Enter line breaks with Monaco's keyboard commands and replace any auto-indent to keep columns exact.
+    for (const [index, line] of draftLines.entries()) {
+      if (index > 0) {
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Shift+Home');
+      }
+      await page.keyboard.insertText(line);
+    }
+
+    const status = page.getByRole('group', { name: 'Textual editor status' });
+    await expect(status.getByText('2 problems', { exact: true })).toBeVisible();
+    const underlines = editor.locator('.squiggly-error');
+    await expect(underlines).toHaveCount(2);
+
+    // Measure the end column before the semicolon so the underline must reach past `Types` through `Pilot`.
+    const caret = editor.locator('.cursors-layer .cursor');
+    const caretColumnOffset = () =>
+      caret.evaluate((element) => {
+        const { left, paddingLeft } = getComputedStyle(element);
+        return parseFloat(left) + parseFloat(paddingLeft);
+      });
+    await page.keyboard.press('ControlOrMeta+End');
+    for (const index of [1, 0]) {
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowLeft');
+      await expect(editor.locator('.active-line-number')).toHaveText(String(4 + index));
+      const underlineEnd = await underlines.nth(index).evaluate((element) => {
+        const { left, width } = getComputedStyle(element);
+        return parseFloat(left) + parseFloat(width);
+      });
+      await expect.poll(async () => Math.abs((await caretColumnOffset()) - underlineEnd)).toBeLessThan(2);
+    }
+
+    await page.getByRole('button', { name: 'View diagnostics' }).click();
+    const diagnostics = page.getByRole('dialog', { name: 'Draft diagnostics' });
+    const firstProblem = /^line 4:17: Unable to resolve name 'Types::Pilot'/;
+    const secondProblem = /^line 5:17: Unable to resolve name 'Types::Pilot'/;
+    await expect(diagnostics.getByRole('button', { name: firstProblem })).toBeVisible();
+    await diagnostics.getByRole('button', { name: secondProblem }).click();
+
+    const message = editor.locator('.marker-widget').getByRole('alert');
+    await expect(diagnostics).toBeHidden();
+    await expect(editor.locator('.active-line-number')).toHaveText('5');
+    await expect(message).toHaveText(secondProblem);
+    await expect(message).toBeInViewport();
+    await expect(editor.getByRole('textbox', { name: 'SysML v2 text' })).toBeFocused();
+
+    await page.keyboard.press('F8');
+    await expect(editor.locator('.active-line-number')).toHaveText('4');
+    await expect(message).toHaveText(firstProblem);
+    await page.keyboard.press('Escape');
+
+    // Inserting before the first segment verifies the caret landed at the start of the qualified name.
+    await page.keyboard.insertText('/* caret */');
+    await expect(editor.locator('.view-line').filter({ hasText: 'part driver' })).toHaveText(
+      'part driver : /* caret */Types::Pilot;'
+    );
+  });
+
   test('Open the clicked diagnostic when two marker ranges touch', async ({ page }) => {
     test.setTimeout(60000);
     test.skip(process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true', 'Requires an instance with the textual editor enabled');
@@ -436,6 +517,101 @@ test.describe('explorer', () => {
     await page.keyboard.insertText('/* caret */');
     await expect(editor.locator('.view-line')).toHaveText('package P { part a : :/* caret */; }');
   });
+
+  for (const { description, draftLines, diagnostic, endColumn } of [
+    {
+      description: 'spans both lines of a Unicode target',
+      draftLines: ["  part '🚀x' : P::'First", "  🚀x';"],
+      diagnostic: 'line 1:14-2:5: Unable to resolve name',
+      endColumn: 7,
+    },
+    {
+      description: 'ends after the word when only the start is reported',
+      draftLines: ["  part '🚀x' : Missing;"],
+      diagnostic: 'line 1:14: Unable to resolve name',
+      endColumn: 23,
+    },
+    {
+      description: 'extends one column when only the start is reported and there is no word',
+      draftLines: ["  part '🚀x' : ;"],
+      diagnostic: 'line 1:14: Unable to resolve name',
+      endColumn: 17,
+    },
+  ]) {
+    test(`A draft diagnostic marker ${description}`, async ({ page }) => {
+      test.setTimeout(60000);
+      test.skip(
+        process.env.SYSON_TEXTUAL_EDITOR_ENABLED !== 'true',
+        'Requires an instance with the textual editor enabled'
+      );
+
+      // Supply the exact backend coordinates so the rendered marker exercises Monaco's conversion and fallback.
+      const draftText = draftLines.join('\n');
+      await page.route('**/api/graphql', async (route) => {
+        const request = route.request().postDataJSON();
+        if (request?.operationName === 'validateTextualDraft' && request.variables?.text === draftText) {
+          await route.fulfill({
+            json: { data: { viewer: { editingContext: { textualDraftDiagnostics: [diagnostic] } } } },
+          });
+        } else {
+          await route.continue();
+        }
+      });
+
+      const explorer = new PlaywrightExplorer(page);
+      await explorer.document('SysMLv2.sysml').getByTestId('SysMLv2.sysml-more').click();
+      await page.getByTestId('palette-tool-section').getByRole('menuitem', { name: 'Open in Textual Editor' }).click();
+      const editor = page.locator('.monaco-editor');
+      await editor.locator('.view-lines').click();
+      await page.keyboard.press('ControlOrMeta+a');
+      for (const [index, line] of draftLines.entries()) {
+        if (index > 0) {
+          await page.keyboard.press('Enter');
+          await page.keyboard.press('Shift+Home');
+        }
+        await page.keyboard.insertText(line);
+      }
+
+      const status = page.getByRole('group', { name: 'Textual editor status' });
+      await expect(status.getByText('1 problem', { exact: true })).toBeVisible();
+      const underlines = editor.locator('.squiggly-error');
+      await expect(underlines).toHaveCount(draftLines.length);
+
+      // A collapsed DOM range measures the expected UTF-16 column in the rendered text, across token spans.
+      const columnLeft = (lineNumber: number, column: number) =>
+        editor
+          .locator('.view-line')
+          .nth(lineNumber - 1)
+          .evaluate((line, column) => {
+            const textNodes = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+            let offset = column - 1;
+            for (let node = textNodes.nextNode(); node; node = textNodes.nextNode()) {
+              const length = node.textContent?.length ?? 0;
+              if (offset <= length) {
+                const range = document.createRange();
+                range.setStart(node, offset);
+                range.collapse(true);
+                return range.getBoundingClientRect().left;
+              }
+              offset -= length;
+            }
+            throw new Error(`The rendered line has no column ${column}`);
+          }, column);
+
+      const start = await columnLeft(1, 16);
+      const end = await columnLeft(draftLines.length, endColumn);
+      await expect
+        .poll(async () =>
+          Math.abs((await underlines.first().evaluate((element) => element.getBoundingClientRect().left)) - start)
+        )
+        .toBeLessThan(2);
+      await expect
+        .poll(async () =>
+          Math.abs((await underlines.last().evaluate((element) => element.getBoundingClientRect().right)) - end)
+        )
+        .toBeLessThan(2);
+    });
+  }
 
   test('Navigate draft problems and close the message when its problem is cleared', async ({ page }) => {
     test.setTimeout(90000);
@@ -917,8 +1093,8 @@ test.describe('explorer', () => {
     await replaceText('package P {');
     await page.keyboard.press('Control+s');
     await expect(page.getByText('Save queued', { exact: true })).toBeVisible();
-    const syntaxMarker = editor.locator('.squiggly-error');
-    await expect(syntaxMarker.first()).toBeVisible({ timeout: 15000 });
+    const underlines = editor.locator('.squiggly-error');
+    await expect(underlines.first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Save queued', { exact: true })).toHaveCount(0);
     await expect(save).toBeVisible();
     await expect(save).toBeDisabled();
@@ -930,7 +1106,7 @@ test.describe('explorer', () => {
     await replaceText('package P { part x : MissingType; }');
     await checkProblem(/MissingType/);
     await expect(save).toBeDisabled();
-    await expect(syntaxMarker).toHaveCount(0);
+    await expect(underlines).toHaveCount(1);
     await replaceText('package P { part def T; part x : T; }');
     const validationStatus = status.getByText('Draft syntax and references are valid.', { exact: true });
     await expect(validationStatus).toBeVisible({ timeout: 15000 });

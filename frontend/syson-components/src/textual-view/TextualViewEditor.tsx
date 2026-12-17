@@ -25,7 +25,7 @@ import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker&in
 import { JSX, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { registerSysMLLanguage, SYSML_LANGUAGE_ID } from './registerSysMLLanguage';
 import { TextualDraft, TextualElementRange, TextualViewEditorProps } from './TextualViewEditor.types';
-import { parseDiagnostic } from './textualDiagnostic';
+import { createDiagnosticRangeResolver, parseDiagnostic } from './textualDiagnostic';
 
 globalThis.MonacoEnvironment ??= { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
@@ -243,25 +243,21 @@ export const TextualViewEditor = ({
     const openDiagnostic =
       messageLines && parseDiagnostic(Array.from(messageLines, (line) => line.textContent).join('\n'))?.description;
     const markers: monaco.editor.IMarkerData[] = [];
+    const getDiagnosticRange = createDiagnosticRangeResolver(model);
     let matches = 0;
     let sameDiagnostic = false;
     for (const message of Array.isArray(diagnostics) ? diagnostics : []) {
       const diagnostic = parseDiagnostic(message);
       if (diagnostic) {
-        const { line, offset, description, label } = diagnostic;
-        if (line < 1 || line > model.getLineCount()) {
+        const range = getDiagnosticRange(diagnostic);
+        if (!range) {
           continue;
         }
-        // ANTLR counts code points, whereas Monaco columns count UTF-16 code units.
-        const prefix = Array.from(model.getLineContent(line)).slice(0, offset).join('');
-        const column = prefix.length + 1;
+        const { description, label } = diagnostic;
         const marker = {
+          ...range,
           message: label,
           severity: monaco.MarkerSeverity.Error,
-          startLineNumber: line,
-          startColumn: column,
-          endLineNumber: line,
-          endColumn: model.getWordAtPosition({ lineNumber: line, column })?.endColumn ?? column + 1,
         };
         markers.push(marker);
         if (position && monaco.Range.containsPosition(marker, position)) {

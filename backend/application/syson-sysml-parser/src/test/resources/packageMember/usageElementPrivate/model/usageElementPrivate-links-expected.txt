@@ -1,3 +1,3 @@
-/@ownedRelatedElement.0/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;meta1
-/@ownedRelatedElement.0/@ownedRelationship.1;referencedFeature;Feature;0;elements
-/@ownedRelatedElement.0/@ownedRelationship.2;type;Type;0;TranslationOrRotation
+1;9;1;14;/@ownedRelatedElement.0/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;type;Metaclass;0;meta1
+1;19;1;27;/@ownedRelatedElement.0/@ownedRelationship.1;referencedFeature;Feature;0;elements
+1;30;1;51;/@ownedRelatedElement.0/@ownedRelationship.2;type;Type;0;TranslationOrRotation

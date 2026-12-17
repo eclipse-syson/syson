@@ -24,30 +24,39 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 import org.eclipse.syson.sysml.linker.ContextNamespaceProvider;
+import org.eclipse.syson.sysml.linker.LinkTargetCollector;
 import org.eclipse.syson.sysml.linker.MapBasedReferenceSetChecker;
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
 import org.eclipse.syson.sysml.linker.tests.adapter.LibraryLoader;
 import org.eclipse.syson.sysml.parser.DanglingLink;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
+import org.eclipse.syson.sysml.parser.DanglingLink.Target;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.omg.sysml.lang.sysml.ConstructorExpression;
+import org.omg.sysml.lang.sysml.Dependency;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.Namespace;
 import org.omg.sysml.lang.sysml.ParameterMembership;
 import org.omg.sysml.lang.sysml.ReturnParameterMembership;
+import org.omg.sysml.lang.sysml.SysMLPackage;
 import org.omg.sysml.lang.sysml.TransitionFeatureMembership;
 import org.omg.sysml.lang.sysml.Type;
 import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
@@ -64,6 +73,104 @@ public class SysMLLinkerContextResolutionTests {
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLLibraryUtil.setModelLibraryDirectory(new LibraryLoader().getStandardLibraryPath().toString());
+    }
+
+    /**
+     * Reordering parsed clients preserves each range, and a client can lack a range independently of the others.
+     * Later changes to the caller's list leave the constructed links intact.
+     */
+    @Test
+    public void collectsReorderedAndPartiallyLocatedClients() throws IOException {
+        String source = "dependency from A, B to C;";
+        var parsed = new SysMLModelParser().parseDependency(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertEquals(Diagnostic.OK, parsed.diagnostic().getSeverity());
+        var client = SysMLPackage.eINSTANCE.getDependency_Client();
+        var clients = parsed.danglingLinks().stream().filter(link -> link.reference() == client).findFirst().orElseThrow();
+        var reordered = new ArrayList<>(clients.targetOccurrences().reversed());
+        var located = new DanglingLink(clients.context(), client, reordered, clients.eClass());
+        reordered.set(0, new Target("B"));
+        var partiallyLocated = new DanglingLink(clients.context(), client, reordered, clients.eClass());
+        reordered.clear();
+
+        var collector = new LinkTargetCollector();
+        var fullyLocatedNames = List.copyOf(collector.collect(List.of(located)).get(clients.context()).get(client));
+        assertEquals(List.of("B", "A"), fullyLocatedNames.stream().map(QualifiedName::toString).toList());
+        assertEquals(List.of(new Position(1, 19, 1, 20)), fullyLocatedNames.getFirst().getSourcePositions());
+        assertEquals(List.of(new Position(1, 16, 1, 17)), fullyLocatedNames.getLast().getSourcePositions());
+
+        var partiallyLocatedNames = List.copyOf(collector.collect(List.of(partiallyLocated)).get(clients.context()).get(client));
+        assertEquals(List.of("B", "A"), partiallyLocatedNames.stream().map(QualifiedName::toString).toList());
+        assertEquals(List.of(new Position(-1, -1)), partiallyLocatedNames.getFirst().getSourcePositions());
+        assertEquals(List.of(new Position(1, 16, 1, 17)), partiallyLocatedNames.getLast().getSourcePositions());
+    }
+
+    /**
+     * Repeated missing dependency clients share a lookup but each produces a diagnostic with its own full range.
+     */
+    @Test
+    public void reportsEachUnresolvedClientOccurrence() throws IOException {
+        String source = """
+                package Test {
+                    dependency from Missing,
+                        Missing to Supplier;
+                }
+                """;
+        var parsed = new SysMLModelParser().parseRootNamespace(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertEquals(Diagnostic.OK, parsed.diagnostic().getSeverity());
+        var resource = new XMIResourceFactoryImpl().createResource(URI.createURI("test.xmi"));
+        resource.getContents().add(parsed.model());
+        var linker = new SysMLLinker(resource, new LinkTargetCollector().collect(parsed.danglingLinks()));
+        linker.resolveAll();
+
+        EReference client = SysMLPackage.eINSTANCE.getDependency_Client();
+        List<QualifiedName> unresolvedClients = linker.getNotResolved().values().stream()
+                .flatMap(references -> references.getOrDefault(client, Set.of()).stream()).toList();
+        var positions = List.of(new Position(2, 20, 2, 27), new Position(3, 8, 3, 15));
+        assertEquals(1, unresolvedClients.size());
+        assertEquals(positions, unresolvedClients.getFirst().getSourcePositions());
+
+        var diagnostics = linker.getDiagnostic().getChildren().stream()
+                .filter(diagnostic -> diagnostic.getData().size() == 3 && diagnostic.getData().get(1) == client)
+                .toList();
+        assertEquals(List.of("2:20", "3:8"), diagnostics.stream().map(diagnostic -> diagnostic.getMessage().split(" - ", 2)[0]).toList());
+        assertEquals(positions, diagnostics.stream().map(diagnostic -> (QualifiedName) diagnostic.getData().get(2))
+                .flatMap(name -> name.getSourcePositions().stream()).toList());
+    }
+
+    /**
+     * A local dependency client resolves independently of an unresolved global client with the same name.
+     * Only the global client produces a diagnostic, regardless of source order.
+     *
+     * @param clients the dependency clients in source order
+     * @param globalColumn the zero-based start column of the global client
+     * @throws IOException if the source cannot be read
+     */
+    @ParameterizedTest
+    @CsvSource(value = { "$::p, p | 20", "p, $::p | 23" }, delimiter = '|')
+    public void reportsOnlyTheUnresolvedGlobalClient(String clients, int globalColumn) throws IOException {
+        String source = """
+                package Test {
+                    part p;
+                    dependency from %s to p;
+                }
+                """.formatted(clients);
+        var parsed = new SysMLModelParser().parseRootNamespace(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertEquals(Diagnostic.OK, parsed.diagnostic().getSeverity());
+        var resource = new XMIResourceFactoryImpl().createResource(URI.createURI("test.xmi"));
+        resource.getContents().add(parsed.model());
+        var linker = new SysMLLinker(resource, new LinkTargetCollector().collect(parsed.danglingLinks()));
+        linker.resolveAll();
+
+        EReference client = SysMLPackage.eINSTANCE.getDependency_Client();
+        var diagnostics = linker.getDiagnostic().getChildren();
+        assertEquals(1, diagnostics.size(), () -> diagnostics.toString());
+        var data = diagnostics.getFirst().getData();
+        assertSame(client, data.get(1));
+        var unresolved = (QualifiedName) data.get(2);
+        assertEquals("$::p", unresolved.toString());
+        assertEquals(List.of(new Position(3, globalColumn, 3, globalColumn + "$::p".length())), unresolved.getSourcePositions());
+        var dependency = (Dependency) data.getFirst();
+        assertEquals(List.of("p"), dependency.getClient().stream().map(Element::getDeclaredName).toList());
     }
 
     /**
@@ -148,7 +255,7 @@ public class SysMLLinkerContextResolutionTests {
                     }
                 }
                 """);
-        Element send = model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::a::snd")).orElseThrow());
+        Element send = model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::a::snd", -1, -1)).orElseThrow());
         var payload = send.getOwnedRelationship().stream()
                 .filter(ParameterMembership.class::isInstance).map(ParameterMembership.class::cast)
                 .map(ParameterMembership::getOwnedMemberParameter).findFirst().orElseThrow();
@@ -260,7 +367,7 @@ public class SysMLLinkerContextResolutionTests {
                     attribute value = samples#(1);
                 }
                 """);
-        var value = model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::value")).orElseThrow());
+        var value = model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::value", -1, -1)).orElseThrow());
         assertNull(new ContextNamespaceProvider(model.linker()).getResultContext((Feature) value));
     }
 
@@ -285,7 +392,7 @@ public class SysMLLinkerContextResolutionTests {
                     attribute condition = s.t.guard;
                 }
                 """);
-        Namespace transition = (Namespace) model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::s::t")).orElseThrow());
+        Namespace transition = (Namespace) model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::s::t", -1, -1)).orElseThrow());
         for (var relationship : transition.getOwnedRelationship()) {
             if (relationship instanceof TransitionFeatureMembership membership) {
                 String name = switch (membership.getKind()) {
@@ -341,7 +448,7 @@ public class SysMLLinkerContextResolutionTests {
                     }
                 }
                 """);
-        Type connector = (Type) model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::c")).orElseThrow());
+        Type connector = (Type) model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName("Test::c", -1, -1)).orElseThrow());
         this.assertTargets(model, "source", connector.getOwnedEndFeature().get(0), 1);
         this.assertTargets(model, "target", connector.getOwnedEndFeature().get(1), 1);
     }
@@ -394,7 +501,7 @@ public class SysMLLinkerContextResolutionTests {
     }
 
     private void assertTargets(LinkedModel model, String name, String expectedName, int count) {
-        var expected = model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName(expectedName)).orElseThrow());
+        var expected = model.linker().getMemberElement(model.linker().resolve(model.root(), new QualifiedName(expectedName, -1, -1)).orElseThrow());
         this.assertTargets(model, name, expected, count);
     }
 
@@ -420,7 +527,7 @@ public class SysMLLinkerContextResolutionTests {
         for (DanglingLink link : parsed.danglingLinks()) {
             for (String name : link.targets()) {
                 links.computeIfAbsent(link.context(), key -> new LinkedHashMap<>())
-                        .computeIfAbsent(link.reference(), key -> new LinkedHashSet<>()).add(new QualifiedName(name));
+                        .computeIfAbsent(link.reference(), key -> new LinkedHashSet<>()).add(new QualifiedName(name, -1, -1));
             }
         }
         var elements = new ArrayList<Element>();

@@ -28,7 +28,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -47,10 +46,14 @@ import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.XMIResource;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 import org.eclipse.syson.sysml.linker.AdditionalMemberCompletionService;
+import org.eclipse.syson.sysml.linker.LinkTargetCollector;
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
 import org.eclipse.syson.sysml.linker.tests.util.IdStabilizer;
 import org.eclipse.syson.sysml.linker.tests.util.TestUtils;
+import org.eclipse.syson.sysml.parser.DanglingLink;
+import org.eclipse.syson.sysml.parser.DanglingLink.Position;
+import org.eclipse.syson.sysml.parser.DanglingLink.Target;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -240,21 +243,25 @@ public abstract class AbstractResolveTestSuite {
     }
 
     private Map<EObject, Map<EReference, Set<QualifiedName>>> getLinkToResolve(EObject root, URI linkURI) throws IOException {
-        Map<EObject, Map<EReference, Set<QualifiedName>>> res = new LinkedHashMap<>();
+        List<DanglingLink> links = new ArrayList<>();
 
         try (InputStream is = URIConverter.INSTANCE.createInputStream(linkURI); BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                String[] fields = line.split(";");
-                EObject context = this.getEObject(root, fields[0]);
-                EReference reference = (EReference) context.eClass().getEStructuralFeature(fields[1]);
-                // TODO use index int index = Integer.valueOf(fields[2]);
-                QualifiedName qualifiedName = new QualifiedName(fields[3]);
-                res.computeIfAbsent(context, c -> new LinkedHashMap<>()).computeIfAbsent(reference, r -> new LinkedHashSet<>()).add(qualifiedName);
+                String[] fields = line.split(";", 8);
+                int startLineNumber = Integer.valueOf(fields[0]);
+                int startColumnNumber = Integer.valueOf(fields[1]);
+                int endLineNumber = Integer.valueOf(fields[2]);
+                int endColumnNumber = Integer.valueOf(fields[3]);
+                EObject context = this.getEObject(root, fields[4]);
+                EReference reference = (EReference) context.eClass().getEStructuralFeature(fields[5]);
+                // TODO use index int index = Integer.valueOf(fields[6]);
+                var position = new Position(startLineNumber, startColumnNumber, endLineNumber, endColumnNumber);
+                links.add(new DanglingLink(context, reference, List.of(new Target(fields[7], position)), reference.getEReferenceType()));
             }
         }
 
-        return res;
+        return new LinkTargetCollector().collect(links);
     }
 
     /**
@@ -375,7 +382,10 @@ public abstract class AbstractResolveTestSuite {
                 String refName = referenceEntry.getKey().getName();
                 int index = 0;
                 for (QualifiedName qualifiedName : referenceEntry.getValue()) {
-                    res.append(String.format("%s;%s;%s;%s\n", uriFragment, refName, index++, qualifiedName.toString()));
+                    for (var position : qualifiedName.getSourcePositions()) {
+                        res.append(String.format("%s;%s;%s;%s;%s;%s;%s;%s\n", position.line(), position.charPositionInLine(), position.endLine(),
+                                position.endCharPositionInLine(), uriFragment, refName, index++, qualifiedName));
+                    }
                 }
             }
         }

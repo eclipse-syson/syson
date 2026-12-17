@@ -1,4 +1,4 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;referencedFeature;Feature;0;namespace7::namespace8
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;Feature;0;namespace9
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;referencedFeature;Feature;0;namespace10::namespace11
-/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;Feature;0;namespace12
+1;5;1;27;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;referencedFeature;Feature;0;namespace7::namespace8
+1;28;1;38;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;Feature;0;namespace9
+1;42;1;66;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;referencedFeature;Feature;0;namespace10::namespace11
+1;67;1;78;/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.1/@ownedRelatedElement.0/@ownedRelationship.0;redefinedFeature;Feature;0;namespace12

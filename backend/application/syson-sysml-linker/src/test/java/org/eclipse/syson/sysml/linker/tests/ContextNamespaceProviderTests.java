@@ -225,7 +225,7 @@ public class ContextNamespaceProviderTests {
         var redefinition = SysMLFactory.eINSTANCE.createRedefinition();
         redefining.getOwnedRelationship().add(redefinition);
         Map<EObject, Map<EReference, Set<QualifiedName>>> links = new LinkedHashMap<>();
-        links.put(redefinition, new LinkedHashMap<>(Map.of(SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature(), Set.of(new QualifiedName("pub")))));
+        links.put(redefinition, new LinkedHashMap<>(Map.of(SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature(), Set.of(new QualifiedName("pub", -1, -1)))));
         SysMLLinker linker = new SysMLLinker(root, links);
 
         assertSame(alias, new ContextNamespaceProvider(linker).getContextNamespace(redefinition, SysMLPackage.eINSTANCE.getRedefinition_RedefinedFeature()));

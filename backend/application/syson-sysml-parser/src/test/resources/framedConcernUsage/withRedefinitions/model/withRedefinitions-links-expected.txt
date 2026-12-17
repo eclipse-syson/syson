@@ -1,5 +1,5 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;chainingFeature;Feature;0;namespace1::namespace2
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1;chainingFeature;Feature;0;namespace3::namespace4
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2;chainingFeature;Feature;0;namespace5::namespace6
-/@ownedRelationship.1;redefinedFeature;Feature;0;elements
-/@ownedRelationship.2;type;Type;0;TranslationOrRotation
+1;0;1;22;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.0;chainingFeature;Feature;0;namespace1::namespace2
+1;23;1;45;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1;chainingFeature;Feature;0;namespace3::namespace4
+1;46;1;68;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2;chainingFeature;Feature;0;namespace5::namespace6
+1;73;1;81;/@ownedRelationship.1;redefinedFeature;Feature;0;elements
+1;84;1;105;/@ownedRelationship.2;type;Type;0;TranslationOrRotation

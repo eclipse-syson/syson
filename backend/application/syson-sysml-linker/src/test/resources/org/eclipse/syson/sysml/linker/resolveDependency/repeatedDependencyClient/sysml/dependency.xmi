@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sysml:Namespace xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sysml="https://www.omg.org/spec/SysML/20250201" xmi:id="9d027248-2fe1-3153-8fb0-aea3abebf74e" elementId="9d027248-2fe1-3153-8fb0-aea3abebf74e">
+  <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="a6279f89-c5e5-36c1-9408-ffbe77217b6b" elementId="a6279f89-c5e5-36c1-9408-ffbe77217b6b">
+    <ownedRelatedElement xsi:type="sysml:Package" xmi:id="0c1d1c0b-da2f-377b-b043-355e086f68b7" declaredName="P" elementId="0c1d1c0b-da2f-377b-b043-355e086f68b7">
+      <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="34a6cfb3-73b9-3b35-9cdd-b1449acc1616" elementId="34a6cfb3-73b9-3b35-9cdd-b1449acc1616">
+        <ownedRelatedElement xsi:type="sysml:PartUsage" xmi:id="03c605fd-c1d1-3859-a9c1-f6f4a97f1c1d" declaredName="p" elementId="03c605fd-c1d1-3859-a9c1-f6f4a97f1c1d"/>
+      </ownedRelationship>
+      <ownedRelationship xsi:type="sysml:OwningMembership" xmi:id="a5449fe1-b12a-3e47-9ddd-9c5f45b62cda" elementId="a5449fe1-b12a-3e47-9ddd-9c5f45b62cda">
+        <ownedRelatedElement xsi:type="sysml:Dependency" xmi:id="f7daec80-268f-3338-93d5-5368e554c5f3" elementId="f7daec80-268f-3338-93d5-5368e554c5f3"/>
+      </ownedRelationship>
+    </ownedRelatedElement>
+  </ownedRelationship>
+</sysml:Namespace>

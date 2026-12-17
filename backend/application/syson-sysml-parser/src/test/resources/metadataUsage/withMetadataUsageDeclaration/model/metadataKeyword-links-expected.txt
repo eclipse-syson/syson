@@ -1,2 +1,2 @@
-/@ownedRelationship.0;type;Metaclass;0;Issue
-/@ownedRelationship.1;annotatedElement;Element;0;engineToTransmissionInterface
+1;39;1;44;/@ownedRelationship.0;type;Metaclass;0;Issue
+1;51;1;80;/@ownedRelationship.1;annotatedElement;Element;0;engineToTransmissionInterface

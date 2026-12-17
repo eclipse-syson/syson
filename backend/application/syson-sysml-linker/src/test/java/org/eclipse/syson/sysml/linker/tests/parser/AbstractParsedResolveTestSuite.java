@@ -30,7 +30,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -48,12 +47,12 @@ import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.XMIResource;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 import org.eclipse.syson.sysml.linker.AdditionalMemberCompletionService;
+import org.eclipse.syson.sysml.linker.LinkTargetCollector;
 import org.eclipse.syson.sysml.linker.MapBasedReferenceSetChecker;
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
 import org.eclipse.syson.sysml.linker.tests.adapter.LibraryLoader;
 import org.eclipse.syson.sysml.linker.tests.util.TestUtils;
-import org.eclipse.syson.sysml.parser.DanglingLink;
 import org.eclipse.syson.sysml.parser.EMFFragmentHelper;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
@@ -176,6 +175,7 @@ public abstract class AbstractParsedResolveTestSuite {
 
         Map<EObject, Map<EReference, Set<QualifiedName>>> toResolve = new LinkedHashMap<>();
         SysMLModelParser parser = new SysMLModelParser();
+        LinkTargetCollector targetCollector = new LinkTargetCollector();
         for (File sysMLFile : this.getSysMLFiles(sysMLFolder)) {
             ISysMLParseResult<Namespace> result;
             try (InputStream inputStream = Files.newInputStream(sysMLFile.toPath())) {
@@ -189,7 +189,7 @@ public abstract class AbstractParsedResolveTestSuite {
             if (resource instanceof XMIResource xmiResource) {
                 this.assignStableIDs(xmiResource, this.getStableSysMLPath(resource.getURI()));
             }
-            this.addLinksToResolve(toResolve, result.danglingLinks());
+            toResolve.putAll(targetCollector.collect(result.danglingLinks()));
             this.completeStructuralModel(result.model(), toResolve);
         }
 
@@ -261,16 +261,6 @@ public abstract class AbstractParsedResolveTestSuite {
     private void assertNoParseError(File sysMLFile, ISysMLParseResult<?> result) {
         if (result.diagnostic().getSeverity() == Diagnostic.ERROR || result.model() == null) {
             fail("Parsing error on " + sysMLFile + "\n" + this.getDiagnosticLinksString(result.diagnostic(), ""));
-        }
-    }
-
-    private void addLinksToResolve(Map<EObject, Map<EReference, Set<QualifiedName>>> toResolve, Set<DanglingLink> danglingLinks) {
-        for (DanglingLink link : danglingLinks) {
-            for (String target : link.targets()) {
-                toResolve.computeIfAbsent(link.context(), context -> new LinkedHashMap<>())
-                        .computeIfAbsent(link.reference(), reference -> new LinkedHashSet<>())
-                        .add(new QualifiedName(target));
-            }
         }
     }
 
@@ -395,7 +385,10 @@ public abstract class AbstractParsedResolveTestSuite {
                 String refName = referenceEntry.getKey().getName();
                 int index = 0;
                 for (QualifiedName qualifiedName : referenceEntry.getValue()) {
-                    res.append(String.format("%s;%s;%s;%s\n", uriFragment, refName, index++, qualifiedName.toString()));
+                    for (var position : qualifiedName.getSourcePositions()) {
+                        res.append(String.format("%s;%s;%s;%s;%s;%s;%s;%s\n", position.line(), position.charPositionInLine(), position.endLine(),
+                                position.endCharPositionInLine(), uriFragment, refName, index++, qualifiedName));
+                    }
                 }
             }
         }

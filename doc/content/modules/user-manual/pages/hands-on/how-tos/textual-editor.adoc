@@ -119,11 +119,11 @@ The diagnostics popup closes, the caret moves to the problem in the text, and th
 . Fix the text.
 Here, the `;` missing at the end of line 7 is added.
 . Click `View diagnostics` again to read the remaining problems.
-Problems other than syntax errors are not underlined in the text.
 Here, no element named `Pilot` exists.
 +
 image::hands-on-textual-editor-draft-diagnostics.png[Unknown name]
 +
+. You can click the diagnostic to jump to the error in the text. 
 . Fix the text.
 Here, `Pilot` is replaced by `Driver`.
 

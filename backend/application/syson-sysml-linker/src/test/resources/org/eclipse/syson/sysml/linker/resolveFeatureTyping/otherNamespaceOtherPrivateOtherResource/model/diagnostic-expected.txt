@@ -1,5 +1,5 @@
 ERROR - null
-  ERROR - Can't resolve $::grandfather::father::current::part5's reference type to other::part1.
+  ERROR - 12:19 - Can't resolve $::grandfather::father::current::part5's reference type to other::part1.
     INFO - Namespace $::grandfather::father::current::part5 can't resolve other::part1 locally.
     INFO - Namespace $::grandfather::father::current::part5 can't resolved other::part1 via specializations.
     INFO - Namespace $::grandfather::father::current::part5 can't resolved other::part1 via imports.
@@ -21,4 +21,4 @@ ERROR - null
     INFO - Namespace $ can't resolve other::part1 locally.
     INFO - Namespace $ can't resolved other::part1 via specializations.
     INFO - Namespace $ can't resolved other::part1 via imports.
-    ERROR - Can't resolve $::grandfather::father::current::part5's reference type to other::part1.
+    ERROR - 12:19 - Can't resolve $::grandfather::father::current::part5's reference type to other::part1.

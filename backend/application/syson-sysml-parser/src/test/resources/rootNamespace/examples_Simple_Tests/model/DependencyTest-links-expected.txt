@@ -1,8 +1,8 @@
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1;importedNamespace;Namespace;0;System
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0;supplier;Element;0;'Service Layer'
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0;client;Element;0;'Application Layer'
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.3/@ownedRelatedElement.0;supplier;Element;0;'Data Layer'
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.3/@ownedRelatedElement.0;client;Element;0;'Service Layer'
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.7/@ownedRelatedElement.0;supplier;Element;0;x
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.7/@ownedRelatedElement.0;supplier;Element;1;y
-/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.7/@ownedRelatedElement.0;client;Element;0;z
+9;16;9;22;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.1;importedNamespace;Namespace;0;System
+11;44;11;59;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0;supplier;Element;0;'Service Layer'
+11;21;11;40;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.2/@ownedRelatedElement.0;client;Element;0;'Application Layer'
+12;36;12;48;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.3/@ownedRelatedElement.0;supplier;Element;0;'Data Layer'
+12;17;12;32;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.3/@ownedRelatedElement.0;client;Element;0;'Service Layer'
+18;17;18;18;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.7/@ownedRelatedElement.0;supplier;Element;0;x
+18;20;18;21;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.7/@ownedRelatedElement.0;supplier;Element;1;y
+18;12;18;13;/@ownedRelationship.0/@ownedRelatedElement.0/@ownedRelationship.7/@ownedRelatedElement.0;client;Element;0;z

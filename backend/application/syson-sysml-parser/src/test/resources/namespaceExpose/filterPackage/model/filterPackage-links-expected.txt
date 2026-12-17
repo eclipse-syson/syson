@@ -1,1 +1,1 @@
-/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;Namespace;0;namespace1::namespace2
+1;7;1;29;/@ownedRelatedElement.0/@ownedRelationship.0;importedNamespace;Namespace;0;namespace1::namespace2
