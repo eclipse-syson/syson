@@ -1215,11 +1215,13 @@ test.describe('explorer', () => {
     const lineNumber = await activeLine.innerText();
     const other = await browser.newPage();
     try {
-      await other.goto(page.url());
+      // Open a fresh workbench without restoring the textual editor and its view1 selection from the URL.
+      await other.goto(new URL(`/projects/${projectId}/edit`, page.url()).href);
       const otherExplorer = new PlaywrightExplorer(other);
       await otherExplorer.expandDocument('SysMLv2.sysml');
-      await otherExplorer.select('RenamedLocally');
       const otherName = other.getByTestId('input-Declared Name');
+      await otherExplorer.select('RenamedLocally');
+      await expect(otherName).toHaveValue('RenamedLocally');
       await otherName.fill('RenamedRemotely');
       await otherName.press('Tab');
       await expect(lines).toContainText('package RenamedRemotely', { timeout: 10000 });

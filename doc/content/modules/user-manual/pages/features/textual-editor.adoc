@@ -37,7 +37,7 @@ Wrapping changes only the display: the text, source line numbers, and diagnostic
 The xref:hands-on/how-tos/textual-editor.adoc[textual editor how-tos] explain how to:
 
 * xref:hands-on/how-tos/textual-editor.adoc#open-model[Open a model in the textual editor].
-* xref:hands-on/how-tos/textual-editor.adoc#show-element[Show an element in the textual editor].
+* xref:hands-on/how-tos/textual-editor.adoc#show-element[Show an element from the Explorer or a diagram in the textual editor].
 * xref:hands-on/how-tos/textual-editor.adoc#select-element[Select the element under the caret].
 * xref:hands-on/how-tos/textual-editor.adoc#search-text[Search in the current document].
 * xref:hands-on/how-tos/textual-editor.adoc#edit-text[Edit the text] and xref:hands-on/how-tos/textual-editor.adoc#fix-problems[fix the problems of a draft].
