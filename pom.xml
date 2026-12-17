@@ -81,7 +81,7 @@
 			<dependency>
 				<groupId>org.eclipse.emf.compare</groupId>
 				<artifactId>org.eclipse.emf.compare</artifactId>
-				<version>3.5.3-20261028.160018-3</version>
+				<version>3.3.29</version>
 			</dependency>
 			<dependency>
 				<groupId>org.antlr</groupId>

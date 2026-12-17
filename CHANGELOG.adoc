@@ -78,7 +78,7 @@ The internal `InsertTextualSysMLv2ModalState`, `NewObjectAsTextReportState`, and
 - [releng] Update to https://github.com/ObeoNetwork/react-trello/releases/tag/v2.5.2[@obeonetwork/react-trello 2.5.2]
 - [releng] Update to https://github.com/ObeoNetwork/gantt-task-react/releases/tag/v0.7.2[@obeonetwork/gantt-task-react 0.7.2]
 - [releng] Remove useless `@types/react-router-dom` from dependencies
-- [releng] Add a dependency to https://github.com/eclipse-emf-compare/emf-compare[EMF Compare 3.5.3-SNAPSHOT] (build `3.5.3-20261028.160018-3`) for its content-based matching of EObjects, used by the new `syson-sysml-sync` module.
+- [releng] Add a dependency to https://github.com/eclipse-emf-compare/emf-compare[EMF Compare 3.3.29] for its content-based matching of EObjects, used by the new `syson-sysml-sync` module.
 - https://github.com/eclipse-syson/syson/issues/2635[#2635] [releng] Align ANTLR generator and runtime versions on 4.13.2 and regenerate the SysML parser.
 - [releng] Update to https://github.com/ObeoNetwork/SysML-v2-Pilot-Implementation[ObeoNetwork/SysML-v2-Pilot-Implementation fork 0.64.0].
 - [releng] Add a dependency to https://github.com/microsoft/monaco-editor[Monaco Editor 0.55.1] for the experimental textual editor.
