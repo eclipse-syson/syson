@@ -34,9 +34,17 @@ import org.eclipse.syson.sysml.SysmlPackage;
  *
  * @author cbrun
  */
-final class SysMLContentHasher extends ContentHasher {
+public final class SysMLContentHasher extends ContentHasher {
 
-    SysMLContentHasher(final WeightProvider.Descriptor.Registry weights) {
+    private final SysMLFeatureFilter featureFilter = new SysMLFeatureFilter();
+
+    /**
+     * Creates a content hasher using the supplied feature-weight registry.
+     *
+     * @param weights
+     *            the SysML feature weights
+     */
+    public SysMLContentHasher(final WeightProvider.Descriptor.Registry weights) {
         super(weights);
     }
 
@@ -45,8 +53,8 @@ final class SysMLContentHasher extends ContentHasher {
      */
     @Override
     protected List<EStructuralFeature> featuresOf(final EClass type) {
-        final Set<EObject> computed = SysMLFeatureFilter.derivedRedefinitions(type);
-        computed.addAll(SysMLFeatureFilter.redefinedByReferences(type));
+        final Set<EObject> computed = this.featureFilter.derivedRedefinitions(type);
+        computed.addAll(this.featureFilter.redefinedByReferences(type));
         return super.featuresOf(type).stream()
                 .filter(feature -> !computed.contains(feature))
                 .filter(feature -> feature != SysmlPackage.eINSTANCE.getElement_ElementId())

@@ -29,6 +29,10 @@ Methods of `AtomicTokenScanner`, `ReferenceNameSyntax`, `SysMLTextSyntax`, `Sour
 `ExpressionReferenceCollector#atomicReferences(...)` and `ExpressionReferenceCollector#resolveQuotedTargets(...)` are now instance methods; use `ReferenceCandidateQueries` for these operations when no configured collector is available.
 `CommentRenderer#writeFollowingNotes(...)` and `CommentRenderer#terminatedCommentText(...)` are now instance methods; use `SourceNoteRenderer` when replaying source notes without a configured comment renderer.
 `DefinitionAndUsageRenderer#hasKnownReadBackContext(Usage)` is now an instance method; the same query is available on `StoredModel` without constructing a renderer.
+- [sync] Rename `SysMLDraftParser` to `ISysMLDraftParser` in `org.eclipse.syson.sysml.sync`.
+Update imports, custom parser implementations, and explicitly typed callbacks; `SysMLTextualDraftMerger` now accepts `ISysMLDraftParser` in its constructor.
+Replace `SysMLWeightProvider.registry()` with `new SysMLWeightProvider().registry()`; the registry returns the provider instance on which it was created.
+`SysMLFeatureFilter#derivedRedefinitions(EClass)` and `SysMLFeatureFilter#redefinedByReferences(EClass)` are now instance methods; create a `SysMLFeatureFilter` using its public no-argument constructor before calling them.
 
 === Dependency update
 
@@ -37,6 +41,7 @@ Methods of `AtomicTokenScanner`, `ReferenceNameSyntax`, `SysMLTextSyntax`, `Sour
 === Improvements
 
 - [serializer] Add shared architecture and coding-rule checks to the serializer module.
+- [sync] Add shared architecture and coding-rule checks to the synchronization module and replace Guava iterator filtering with lazy JDK filtering.
 
 === New features
 

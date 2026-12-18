@@ -31,22 +31,26 @@ import org.eclipse.syson.sysml.Element;
  *
  * @author cbrun
  */
-final class SysMLEqualityHelperFactory extends DefaultEqualityHelperFactory {
+public final class SysMLEqualityHelperFactory extends DefaultEqualityHelperFactory {
 
     @Override
     public IEqualityHelper createEqualityHelper() {
         return new EqualityHelper(EqualityHelper.createDefaultCache(this.getCacheBuilder())) {
             @Override
             protected boolean matchingURIs(EObject object1, EObject object2) {
-                return super.matchingURIs(object1, object2) || isSameElement(object1, object2);
+                return super.matchingURIs(object1, object2) || SysMLEqualityHelperFactory.this.isSameElement(object1, object2);
             }
         };
     }
 
     /**
      * Tells whether two objects are versions of the same SysML element, having the same metaclass and identifier.
+     *
+     * @param object1 the first object
+     * @param object2 the second object
+     * @return whether the objects identify the same SysML element
      */
-    static boolean isSameElement(EObject object1, EObject object2) {
+    private boolean isSameElement(EObject object1, EObject object2) {
         boolean same = false;
         if (object1 instanceof Element element1 && object2 instanceof Element element2 && element1.eClass() == element2.eClass()) {
             same = element1.getElementId() != null && Objects.equals(element1.getElementId(), element2.getElementId());

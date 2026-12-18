@@ -42,7 +42,7 @@ import org.eclipse.syson.sysml.util.ElementUtil;
  *
  * @author cbrun
  */
-final class SysMLExternalReferences {
+public final class SysMLExternalReferences {
 
     private final ResourceSet current;
 
@@ -56,7 +56,7 @@ final class SysMLExternalReferences {
      * @param current
      *            the resource set of the current documents, or {@code null} when they are in none.
      */
-    SysMLExternalReferences(ResourceSet current, ResourceSet origin) {
+    public SysMLExternalReferences(ResourceSet current, ResourceSet origin) {
         this.origin = origin;
         this.current = current;
     }
