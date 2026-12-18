@@ -83,6 +83,8 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
 import org.omg.sysml.lang.sysml.TransitionFeatureKind;
 import org.omg.sysml.lang.sysml.TriggerKind;
 import org.omg.sysml.lang.sysml.VisibilityKind;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * ANTLR parser base class that builds SysON EMF objects directly from grammar actions.
@@ -95,6 +97,10 @@ import org.omg.sysml.lang.sysml.VisibilityKind;
  * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
  */
 public abstract class AbstractSysMLEMFParser extends Parser {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractSysMLEMFParser.class);
+
+    private final ParserUtils parserUtils = new ParserUtils();
 
     /**
      * The error message for misplaced 'accept'.
@@ -702,7 +708,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      * @return <code>true</code> if there is a result, <code>false</code> otherwise
      */
     public boolean hasResult() {
-        return !this.operandStack.isEmpty() && this.operandStack.peekLast() != AbstractContext.MISSING_LITERAL;
+        return !this.operandStack.isEmpty() && this.operandStack.peekLast() != ObjectContext.MISSING_LITERAL;
     }
 
     /**
@@ -713,7 +719,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      *            the completed parser-rule context
      */
     public void end(ParserRuleContext ctx) {
-        if (this.contextStack.isEmpty() || !(this.contextStack.getLast() instanceof AbstractContext objectContext)
+        if (this.contextStack.isEmpty() || !(this.contextStack.getLast() instanceof ObjectContext objectContext)
                 || objectContext.getRuleContext() != ctx) {
             this.internalDiagnostics.add(new BasicDiagnostic(Diagnostic.ERROR, null, 0,
                     "Object context does not belong to the completed parser rule", new Object[] { ctx }));
@@ -724,7 +730,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
 
         boolean hadSyntaxErrors = this.contextsWithSyntaxErrors.remove(objectContext);
         // A restarted context already has an object, even when its body records no operations.
-        boolean emptyFailedResult = hadSyntaxErrors && objectContext instanceof StartContext && !objectContext.hasDeferredOperations();
+        boolean emptyFailedResult = hadSyntaxErrors && objectContext.isNewObject() && !objectContext.hasDeferredOperations();
         EObject eObject = this.contextStack.removeLast().createEObject();
         if (emptyFailedResult) {
             this.emptyRecoveryResults.add(eObject);
@@ -762,7 +768,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
             this.contextsWithSyntaxErrors.add(this.contextStack.getLast());
         }
         try {
-            while (!this.contextStack.isEmpty() && this.contextStack.getLast() instanceof AbstractContext objectContext
+            while (!this.contextStack.isEmpty() && this.contextStack.getLast() instanceof ObjectContext objectContext
                     && objectContext.getRuleContext() == ruleContext) {
                 this.end(ruleContext);
             }
@@ -946,7 +952,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
             sourceLiteral = start.getInputStream().getText(Interval.of(start.getStartIndex(), stop.getStopIndex()));
         }
         try {
-            eObject.eAdapters().add(NumericLiteralFormatAdapter.parse(literalText, sourceLiteral));
+            eObject.eAdapters().add(new NumericLiteralFormatAdapter(literalText, sourceLiteral));
             this.attachedCommentTokenIndexes.addAll(noteIndexes);
             this.textAdapted.add(eObject);
         } catch (IllegalArgumentException exception) {
@@ -1208,7 +1214,21 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      *            the {@link EClass}
      */
     protected void start(ParserRuleContext ruleContext, EClass eCls) {
-        this.contextStack.addLast(new StartContext(ruleContext, eCls, this.operandStack, this.danglingLinks, this.textAdapted, this.getInternalDiagnostics(), this.sysMLFactory));
+        this.contextStack.addLast(new ObjectContext(ruleContext, this.operandStack, this.danglingLinks, this.textAdapted, this.getInternalDiagnostics(), () -> this.createContextObject(eCls), true));
+    }
+
+    /**
+     * Creates a context object with the defaults of the appropriate metamodel factory.
+     *
+     * @param eClass
+     *            the class to instantiate
+     * @return the new object
+     */
+    private EObject createContextObject(EClass eClass) {
+        if (eClass.getEPackage() == SysMLPackage.eINSTANCE) {
+            return this.sysMLFactory.create(eClass);
+        }
+        return EcoreUtil.create(eClass);
     }
 
     /**
@@ -1219,7 +1239,8 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      */
     protected void restart(ParserRuleContext ruleContext) {
         try {
-            this.contextStack.addLast(new RestartContext(ruleContext, this.operandStack, this.danglingLinks, this.textAdapted, this.getInternalDiagnostics()));
+            EObject eObject = (EObject) this.operandStack.removeLast();
+            this.contextStack.addLast(new ObjectContext(ruleContext, this.operandStack, this.danglingLinks, this.textAdapted, this.getInternalDiagnostics(), () -> eObject, false));
         } catch (Exception e) {
             BasicDiagnostic diagnostic = new BasicDiagnostic(Diagnostic.ERROR, null, 0, e.getMessage(), new Object[] { e });
             this.getInternalDiagnostics().add(diagnostic);
@@ -1295,7 +1316,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     private void addExpressionOperand(boolean input) {
         try {
             Object operand = this.operandStack.removeLast();
-            Expression expression = operand == AbstractContext.MISSING_LITERAL ? null : (Expression) operand;
+            Expression expression = operand == ObjectContext.MISSING_LITERAL ? null : (Expression) operand;
             ParameterMembership parameterMembership = this.sysMLFactory.createParameterMembership();
             parameterMembership.setVisibility(VisibilityKind.PRIVATE);
 
@@ -1313,7 +1334,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
 
             this.add(this.element_OwnedRelationship(), parameterMembership);
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.error("Unable to add an expression operand", e);
         }
     }
 
@@ -1349,7 +1370,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      */
     protected void setStringValue(EAttribute attribute, Token token) {
         if (token.getTokenIndex() != -1) {
-            this.set(attribute, ParserUtils.getStringValue(token.getText()));
+            this.set(attribute, this.parserUtils.getStringValue(token.getText()));
         }
     }
 
@@ -1361,7 +1382,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
      * @return the {@link String} value from the given escaped value
      */
     protected String stringValue(String value) {
-        return ParserUtils.getStringValue(value);
+        return this.parserUtils.getStringValue(value);
     }
 
     /**
@@ -1396,7 +1417,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
             } catch (IllegalArgumentException e) {
                 this.contextStack.removeLast();
                 ctx.children = null;
-                this.operandStack.addLast(AbstractContext.MISSING_LITERAL);
+                this.operandStack.addLast(ObjectContext.MISSING_LITERAL);
                 String message = "Unable to set " + attribute.getEContainingClass().getName() + "." + attribute.getName()
                         + " to " + text;
                 super.notifyErrorListeners(ctx.start, message, null);
@@ -1418,7 +1439,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     protected void setCommentBody(EAttribute attribute, Token token) {
         if (token.getTokenIndex() != -1) {
             this.contextStack.getLast().attach(new CommentBodyAdapter(token.getText()));
-            this.set(attribute, ParserUtils.processCommentBody(token.getText()));
+            this.set(attribute, this.parserUtils.processCommentBody(token.getText()));
         }
     }
 

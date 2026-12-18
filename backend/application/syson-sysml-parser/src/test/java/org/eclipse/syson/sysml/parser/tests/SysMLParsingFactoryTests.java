@@ -12,11 +12,11 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -29,7 +29,7 @@ import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.SysMLParsingFactoryImpl;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.AttributeUsage;
 import org.omg.sysml.lang.sysml.PartUsage;
 import org.omg.sysml.lang.sysml.SysMLFactory;
@@ -68,7 +68,7 @@ public class SysMLParsingFactoryTests {
             if (classifier instanceof EClass eClass && !eClass.isAbstract() && SysMLPackage.Literals.USAGE.isSuperTypeOf(eClass)) {
                 Usage usage = (Usage) parsingFactory.create(eClass);
                 boolean expectedComposite = NON_COMPOSITE_USAGE_TYPES.stream().noneMatch(type -> type.isSuperTypeOf(eClass));
-                assertEquals(eClass.getName(), expectedComposite, usage.isComposite());
+                assertEquals(expectedComposite, usage.isComposite(), eClass.getName());
             }
         }
     }
@@ -105,6 +105,6 @@ public class SysMLParsingFactoryTests {
 
     private static void assertSuccessful(ISysMLParseResult<?> result) {
         assertNotNull(result.model());
-        assertTrue(result.diagnostic().toString(), result.diagnostic().getSeverity() < Diagnostic.ERROR);
+        assertTrue(result.diagnostic().getSeverity() < Diagnostic.ERROR, result.diagnostic().toString());
     }
 }

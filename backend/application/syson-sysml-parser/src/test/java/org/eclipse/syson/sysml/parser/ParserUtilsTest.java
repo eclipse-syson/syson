@@ -12,10 +12,10 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests {@link ParserUtils}.
@@ -24,12 +24,14 @@ import org.junit.Test;
  */
 public class ParserUtilsTest {
 
+    private final ParserUtils parserUtils = new ParserUtils();
+
     /**
      * Verifies that the delimiter-separating space is removed from inline comments.
      */
     @Test
     public void removesInlineCommentDelimiterSeparatingSpace() {
-        assertEquals("text ", ParserUtils.processCommentBody("/* text */"));
+        assertEquals("text ", this.parserUtils.processCommentBody("/* text */"));
     }
 
     /**
@@ -37,7 +39,7 @@ public class ParserUtilsTest {
      */
     @Test
     public void preservesInlineWhitespaceBeforeDelimiterSeparatingSpace() {
-        assertEquals("text \t  ", ParserUtils.processCommentBody("/* text \t  */"));
+        assertEquals("text \t  ", this.parserUtils.processCommentBody("/* text \t  */"));
     }
 
     /**
@@ -45,7 +47,7 @@ public class ParserUtilsTest {
      */
     @Test
     public void preservesInlineTrailingTab() {
-        assertEquals("text\t", ParserUtils.processCommentBody("/* text\t*/"));
+        assertEquals("text\t", this.parserUtils.processCommentBody("/* text\t*/"));
     }
 
     /**
@@ -53,7 +55,7 @@ public class ParserUtilsTest {
      */
     @Test
     public void preservesMultilineCommentTrailingWhitespace() {
-        assertEquals("first\nsecond ", ParserUtils.processCommentBody("/* first\n * second */"));
+        assertEquals("first\nsecond ", this.parserUtils.processCommentBody("/* first\n * second */"));
     }
 
     /**
@@ -61,7 +63,7 @@ public class ParserUtilsTest {
      */
     @Test
     public void preservesCrLfMultilineCommentTrailingWhitespace() {
-        assertEquals("first\nsecond ", ParserUtils.processCommentBody("/* first\r\n * second */"));
+        assertEquals("first\nsecond ", this.parserUtils.processCommentBody("/* first\r\n * second */"));
     }
 
     /**
@@ -69,7 +71,7 @@ public class ParserUtilsTest {
      */
     @Test
     public void preservesNullCommentBody() {
-        assertNull(ParserUtils.processCommentBody(null));
+        assertNull(this.parserUtils.processCommentBody(null));
     }
 
 }

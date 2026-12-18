@@ -52,13 +52,13 @@ public class SysMLModelParser {
      *
      * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
      */
-    private interface ParseOperation {
+    private interface IParseOperation {
         void parse(SysMLParser parser);
     }
 
     /**
      * Parses the given {@link InputStream} with the given {@link Charset} and delegating to the given
-     * {@link ParseOperation}. The {@link ParseOperation} is used to delegate to a given parser rule.
+     * {@link IParseOperation}. The {@link IParseOperation} is used to delegate to a given parser rule.
      *
      * @param <T>
      *            the kind of {@link ISysMLParseResult}
@@ -67,12 +67,12 @@ public class SysMLModelParser {
      * @param charset
      *            the {@link Charset} to use for reading the {@link InputStream}
      * @param parseOperation
-     *            the {@link ParseOperation} that delegates to a parser rule
+     *            the {@link IParseOperation} that delegates to a parser rule
      * @return the {@link ISysMLParseResult}
      * @throws IOException
      *             if the {@link InputStream} can't be read
      */
-    private <T> ISysMLParseResult<T> parse(InputStream is, Charset charset, ParseOperation parseOperation) throws IOException {
+    private <T> ISysMLParseResult<T> parse(InputStream is, Charset charset, IParseOperation parseOperation) throws IOException {
         return this.parse(new SysMLLexer(CharStreams.fromStream(is, charset)), parseOperation);
     }
 
@@ -87,7 +87,7 @@ public class SysMLModelParser {
      *            the selected grammar rule
      * @return the parsed model and diagnostics
      */
-    private <T> SysMLParseResult<T> parse(SysMLLexer lexer, ParseOperation parseOperation) {
+    private <T> SysMLParseResult<T> parse(SysMLLexer lexer, IParseOperation parseOperation) {
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         SysMLParser parser = new SysMLParser(tokens);
         parser.setBuildParseTree(false);

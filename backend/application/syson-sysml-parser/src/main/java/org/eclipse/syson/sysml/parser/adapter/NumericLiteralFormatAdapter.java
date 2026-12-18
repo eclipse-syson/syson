@@ -69,53 +69,54 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
      */
     public NumericLiteralFormatAdapter(String integerDigits, boolean decimalPoint, String fractionalDigits,
             String exponentMarker, String exponentSign, String exponentDigits) {
-        this(integerDigits, decimalPoint, fractionalDigits, exponentMarker, exponentSign, exponentDigits, null);
-    }
-
-    private NumericLiteralFormatAdapter(String integerDigits, boolean decimalPoint, String fractionalDigits,
-            String exponentMarker, String exponentSign, String exponentDigits, String sourceLiteral) {
         this.integerDigits = integerDigits;
         this.decimalPoint = decimalPoint;
         this.fractionalDigits = fractionalDigits;
         this.exponentMarker = exponentMarker;
         this.exponentSign = exponentSign;
         this.exponentDigits = exponentDigits;
-        this.sourceLiteral = sourceLiteral;
+        this.sourceLiteral = null;
     }
 
     /**
-     * Parses a numeric literal token into structured formatting parts.
+     * Creates an adapter by parsing a numeric literal token into structured formatting parts.
      *
      * @param literalText
      *            the numeric literal token text
-     * @return the adapter
      */
-    public static NumericLiteralFormatAdapter parse(String literalText) {
-        return parse(literalText, null);
+    public NumericLiteralFormatAdapter(String literalText) {
+        this(literalText, null);
     }
 
     /**
-     * Parses the numeric text and records its source spelling when it contains notes.
+     * Creates an adapter by parsing numeric text and recording its source spelling when it contains notes.
      *
      * @param literalText
      *            the numeric text
      * @param sourceLiteral
      *            the source spelling with notes, or {@code null} if there are none
-     * @return the adapter
      */
-    public static NumericLiteralFormatAdapter parse(String literalText, String sourceLiteral) {
+    public NumericLiteralFormatAdapter(String literalText, String sourceLiteral) {
         Matcher matcher = NUMERIC_LITERAL.matcher(literalText);
         if (!matcher.matches()) {
             throw new IllegalArgumentException("Unsupported numeric literal format: " + literalText);
         }
-        return new NumericLiteralFormatAdapter(nullToEmpty(matcher.group("integer")),
-                matcher.group("decimal") != null || matcher.group("decimalOnly") != null,
-                firstNonNull(matcher.group("fraction"), matcher.group("fractionOnly")),
-                nullToEmpty(matcher.group("marker")),
-                nullToEmpty(matcher.group("sign")), nullToEmpty(matcher.group("exponent")), sourceLiteral);
+        this.integerDigits = this.nullToEmpty(matcher.group("integer"));
+        this.decimalPoint = matcher.group("decimal") != null || matcher.group("decimalOnly") != null;
+        this.fractionalDigits = this.firstNonNull(matcher.group("fraction"), matcher.group("fractionOnly"));
+        this.exponentMarker = this.nullToEmpty(matcher.group("marker"));
+        this.exponentSign = this.nullToEmpty(matcher.group("sign"));
+        this.exponentDigits = this.nullToEmpty(matcher.group("exponent"));
+        this.sourceLiteral = sourceLiteral;
     }
 
-    private static String nullToEmpty(String value) {
+    /**
+     * Returns an empty string when the supplied formatting part is absent.
+     *
+     * @param value the optional formatting part
+     * @return the formatting part or an empty string
+     */
+    private String nullToEmpty(String value) {
         String result = value;
         if (result == null) {
             result = "";
@@ -123,10 +124,17 @@ public class NumericLiteralFormatAdapter extends AbstractTextAdapter implements 
         return result;
     }
 
-    private static String firstNonNull(String first, String second) {
+    /**
+     * Returns the first available fractional part.
+     *
+     * @param first the fraction following integer digits
+     * @param second the fraction without integer digits
+     * @return the first available fraction or an empty string
+     */
+    private String firstNonNull(String first, String second) {
         String result = first;
         if (result == null) {
-            result = nullToEmpty(second);
+            result = this.nullToEmpty(second);
         }
         return result;
     }

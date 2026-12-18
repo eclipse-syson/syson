@@ -12,14 +12,14 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.FeatureDirectionKind;
 import org.omg.sysml.lang.sysml.ReturnParameterMembership;
@@ -37,7 +37,7 @@ public class ReturnParameterDirectionTests {
 
     private final StructuralModelCompletionService service = new StructuralModelCompletionService();
 
-    @BeforeClass
+    @BeforeAll
     public static void setUp() {
         SysMLLogicStandaloneSetup.doSetup();
     }

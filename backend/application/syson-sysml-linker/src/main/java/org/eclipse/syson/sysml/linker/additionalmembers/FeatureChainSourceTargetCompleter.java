@@ -22,6 +22,8 @@ import org.omg.sysml.lang.sysml.FeatureChainExpression;
  */
 public final class FeatureChainSourceTargetCompleter {
 
+    private final org.eclipse.syson.sysml.parser.internal.FeatureChainSourceTargetCompleter delegate = new org.eclipse.syson.sysml.parser.internal.FeatureChainSourceTargetCompleter();
+
     /**
      * Creates a completer.
      */
@@ -36,6 +38,6 @@ public final class FeatureChainSourceTargetCompleter {
      *            the feature-chain expression to complete
      */
     public void completeSourceTarget(FeatureChainExpression expression) {
-        org.eclipse.syson.sysml.parser.internal.FeatureChainSourceTargetCompleter.completeSourceTarget(expression);
+        this.delegate.completeSourceTarget(expression);
     }
 }

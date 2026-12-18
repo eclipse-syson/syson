@@ -23,7 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.eclipse.emf.common.util.BasicDiagnostic;
@@ -38,11 +40,11 @@ import org.eclipse.syson.sysml.parser.adapter.CommentAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 
 /**
- * Context to build an {@link EObject}.
+ * Builds an {@link EObject} using a supplied creation or restart operation.
  *
  * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
  */
-public abstract class AbstractContext implements IEObjectContext {
+public class ObjectContext implements IEObjectContext {
 
     /**
      * Operand consumed by the parent when a numeric literal could not be converted.
@@ -50,11 +52,11 @@ public abstract class AbstractContext implements IEObjectContext {
     static final Object MISSING_LITERAL = new Object();
 
     /**
-     * Operator interface used to implement set, add, ...
+     * IOperator interface used to implement set, add, ...
      *
      * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
      */
-    private interface Operator {
+    private interface IOperator {
 
         /**
          * Executes the operator.
@@ -78,15 +80,25 @@ public abstract class AbstractContext implements IEObjectContext {
     }
 
     /**
-     * The {@link Operator} stack.
+     * The {@link IOperator} stack.
      *
      */
-    private final Deque<Operator> operatorStack = new ArrayDeque<>();
+    private final Deque<IOperator> operatorStack = new ArrayDeque<>();
 
     /**
      * The {@link ParserRuleContext} that initiated this context.
      */
     private final ParserRuleContext ruleContext;
+
+    private final Supplier<EObject> eObjectProvider;
+
+    /**
+     * Whether this context creates a new object ({@code true}) or resumes an existing operand ({@code false}).
+     * Error recovery uses this distinction to mark a newly created object as an empty recovery result when parsing
+     * fails before any deferred operations are recorded, while preserving an existing object resumed by this context.
+     * The supplier determines which object is returned; this flag only describes the context's role in recovery.
+     */
+    private final boolean newObject;
 
     /**
      * The operand stack.
@@ -121,9 +133,15 @@ public abstract class AbstractContext implements IEObjectContext {
      *            {@link Set} of {@link EObject} with {@link ITextAdapter}
      * @param internalDiagnostics
      *            the internal {@link Diagnostic} {@link List}
+     * @param eObjectProvider
+     *            creates the object or returns the object being restarted
+     * @param newObject
+     *            whether this context creates a new object
      */
-    public AbstractContext(ParserRuleContext ruleContext, Deque<Object> operandStack, List<DanglingLink> danglingLinks, Set<EObject> textAdapted, List<Diagnostic> internalDiagnostics) {
+    public ObjectContext(ParserRuleContext ruleContext, Deque<Object> operandStack, List<DanglingLink> danglingLinks, Set<EObject> textAdapted, List<Diagnostic> internalDiagnostics, Supplier<EObject> eObjectProvider, boolean newObject) {
         this.ruleContext = ruleContext;
+        this.eObjectProvider = Objects.requireNonNull(eObjectProvider);
+        this.newObject = newObject;
         this.operandStack = operandStack;
         this.danglingLinks = danglingLinks;
         this.textAdapted = textAdapted;
@@ -150,11 +168,14 @@ public abstract class AbstractContext implements IEObjectContext {
 
     // Any EMF setter or notification listener can fail; all failures must undo the transaction.
     @SuppressWarnings("checkstyle:IllegalCatch")
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public EObject createEObject() {
-        EObject res = this.getEObject();
+        EObject res = this.eObjectProvider.get();
 
-        Iterator<Operator> it = this.operatorStack.descendingIterator();
+        Iterator<IOperator> it = this.operatorStack.descendingIterator();
         Map<EStructuralFeature, List<Object>> manySettingsHolder = new HashMap<>();
         Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder = new LinkedHashMap<>();
         while (it.hasNext()) {
@@ -192,28 +213,43 @@ public abstract class AbstractContext implements IEObjectContext {
     }
 
     /**
-     * Gets the resulting {@link EObject}.
+     * Tells whether this context creates an object rather than restarting an existing operand.
      *
-     * @return the resulting {@link EObject}
+     * @return whether the object is new
      */
-    protected abstract EObject getEObject();
+    public boolean isNewObject() {
+        return this.newObject;
+    }
 
     /**
-     * Pushes the given {@link Operator}.
+     * Pushes the given {@link IOperator}.
      *
      * @param operator
-     *            the {@link Operator}
+     *            the {@link IOperator}
      */
-    private void pushOperator(Operator operator) {
+    private void pushOperator(IOperator operator) {
         this.operatorStack.addLast(operator);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void set(EStructuralFeature feature) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.set(feature, stack, eObject);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.set(feature, stack, eObject);
         this.pushOperator(operator);
     }
 
+    /**
+     * Assigns a stored value to a feature.
+     *
+     * @param feature
+     *            the feature to populate
+     * @param stack
+     *            the operand stack containing the pending value
+     * @param eObject
+     *            the object being built
+     */
     private void set(EStructuralFeature feature, Deque<Object> stack, EObject eObject) {
         Object value = stack.removeLast();
         if (value != MISSING_LITERAL) {
@@ -221,22 +257,48 @@ public abstract class AbstractContext implements IEObjectContext {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void set(EStructuralFeature feature, Object value) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.set(feature, value, eObject);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.set(feature, value, eObject);
         this.pushOperator(operator);
     }
 
+    /**
+     * Assigns a stored value to a feature.
+     *
+     * @param feature
+     *            the feature to populate
+     * @param value
+     *            the value or unresolved name to record
+     * @param eObject
+     *            the object being built
+     */
     private void set(EStructuralFeature feature, Object value, EObject eObject) {
         eObject.eSet(feature, value);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void add(EStructuralFeature feature) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.add(feature, stack, manySettingsHolder);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.add(feature, stack, manySettingsHolder);
         this.pushOperator(operator);
     }
 
+    /**
+     * Collects a value for a many-valued feature.
+     *
+     * @param feature
+     *            the feature to populate
+     * @param stack
+     *            the operand stack containing the pending value
+     * @param manySettingsHolder
+     *            pending values grouped by many-valued feature
+     */
     private void add(EStructuralFeature feature, Deque<Object> stack, Map<EStructuralFeature, List<Object>> manySettingsHolder) {
         Object value = stack.removeLast();
         if (value != MISSING_LITERAL) {
@@ -244,72 +306,166 @@ public abstract class AbstractContext implements IEObjectContext {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void add(EStructuralFeature feature, Object value) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.add(feature, value, manySettingsHolder);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.add(feature, value, manySettingsHolder);
         this.pushOperator(operator);
     }
 
+    /**
+     * Collects a value for a many-valued feature.
+     *
+     * @param feature
+     *            the feature to populate
+     * @param value
+     *            the value or unresolved name to record
+     * @param manySettingsHolder
+     *            pending values grouped by many-valued feature
+     */
     private void add(EStructuralFeature feature, Object value, Map<EStructuralFeature, List<Object>> manySettingsHolder) {
         manySettingsHolder.computeIfAbsent(feature, f -> new LinkedList<>()).add(0, value);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void setLink(EReference reference, EClass eClass) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.setLink(reference, eClass, stack, eObject, pendingLinks);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.setLink(reference, eClass, stack, eObject, pendingLinks);
         this.pushOperator(operator);
     }
 
+    /**
+     * Records a single unresolved reference.
+     *
+     * @param reference
+     *            the reference to populate
+     * @param eClass
+     *            the expected target class
+     * @param stack
+     *            the operand stack containing the pending value
+     * @param eObject
+     *            the object being built
+     * @param pendingLinks
+     *            the unresolved references collected during parsing
+     */
     private void setLink(EReference reference, EClass eClass, Deque<Object> stack, EObject eObject, List<DanglingLink> pendingLinks) {
         String value = (String) stack.removeLast();
         pendingLinks.add(new DanglingLink(eObject, reference, eClass, Collections.singletonList(value)));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void setLink(EReference reference, EClass eClass, String value) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.setLink(reference, eClass, value, eObject, pendingLinks);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.setLink(reference, eClass, value, eObject, pendingLinks);
         this.pushOperator(operator);
     }
 
+    /**
+     * Records a single unresolved reference.
+     *
+     * @param reference
+     *            the reference to populate
+     * @param eClass
+     *            the expected target class
+     * @param value
+     *            the value or unresolved name to record
+     * @param eObject
+     *            the object being built
+     * @param pendingLinks
+     *            the unresolved references collected during parsing
+     */
     private void setLink(EReference reference, EClass eClass, String value, EObject eObject, List<DanglingLink> pendingLinks) {
         pendingLinks.add(new DanglingLink(eObject, reference, eClass, Collections.singletonList(value)));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void addLink(EReference reference, EClass eClass) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.addLink(reference, eClass, stack, manyLinkSettingsHolder);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.addLink(reference, eClass, stack, manyLinkSettingsHolder);
         this.pushOperator(operator);
     }
 
+    /**
+     * Collects names for a many-valued unresolved reference.
+     *
+     * @param reference
+     *            the reference to populate
+     * @param eClass
+     *            the expected target class
+     * @param stack
+     *            the operand stack containing the pending value
+     * @param manyLinkSettingsHolder
+     *            pending names grouped by reference and target class
+     */
     private void addLink(EReference reference, EClass eClass, Deque<Object> stack, Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder) {
         String value = (String) stack.removeLast();
         manyLinkSettingsHolder.computeIfAbsent(reference, f -> new LinkedHashMap<>()).computeIfAbsent(eClass, eCls -> new LinkedList<>()).add(0, value);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void addLink(EReference reference, EClass eClass, String value) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.addLink(reference, eClass, value, manyLinkSettingsHolder);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.addLink(reference, eClass, value, manyLinkSettingsHolder);
         this.pushOperator(operator);
     }
 
+    /**
+     * Collects names for a many-valued unresolved reference.
+     *
+     * @param reference
+     *            the reference to populate
+     * @param eClass
+     *            the expected target class
+     * @param value
+     *            the value or unresolved name to record
+     * @param manyLinkSettingsHolder
+     *            pending names grouped by reference and target class
+     */
     private void addLink(EReference reference, EClass eClass, String value, Map<EReference, Map<EClass, List<String>>> manyLinkSettingsHolder) {
         manyLinkSettingsHolder.computeIfAbsent(reference, f -> new LinkedHashMap<>()).computeIfAbsent(eClass, eCls -> new LinkedList<>()).add(0, value);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void attach(ITextAdapter adapter) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.attach(eObject, adaptedElements, adapter);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> this.attach(eObject, adaptedElements, adapter);
         this.pushOperator(operator);
     }
 
+    /**
+     * Attaches syntax metadata to the object.
+     *
+     * @param eObject
+     *            the object being built
+     * @param adaptedElements
+     *            the objects carrying syntax adapters
+     * @param adapter
+     *            the syntax adapter to attach
+     * @return the attached adapter
+     */
     private Object attach(EObject eObject, Set<EObject> adaptedElements, ITextAdapter adapter) {
         adaptedElements.add(eObject);
         return eObject.eAdapters().add(adapter);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void attachCommentAdapter(CommentAdapter adapter) {
-        Operator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> eObject.eAdapters().add(adapter);
+        IOperator operator = (eObject, stack, manySettingsHolder, pendingLinks, manyLinkSettingsHolder, adaptedElements) -> eObject.eAdapters().add(adapter);
         this.pushOperator(operator);
     }
 

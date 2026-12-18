@@ -15,7 +15,7 @@ package org.eclipse.syson.sysml.parser.tests;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.eclipse.syson.sysml.parser.adapter.NumericLiteralFormatAdapter;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.LiteralInteger;
 import org.omg.sysml.lang.sysml.LiteralRational;
 import org.omg.sysml.lang.sysml.SysMLFactory;
@@ -32,7 +32,7 @@ public class NumericLiteralFormatAdapterTests {
     public void retainsIntegerFormattingWhenValueIsUnchanged() {
         LiteralInteger literal = SysMLFactory.eINSTANCE.createLiteralInteger();
         literal.setValue(1);
-        NumericLiteralFormatAdapter adapter = NumericLiteralFormatAdapter.parse("001");
+        NumericLiteralFormatAdapter adapter = new NumericLiteralFormatAdapter("001");
         literal.eAdapters().add(adapter);
 
         literal.setValue(1);
@@ -47,7 +47,7 @@ public class NumericLiteralFormatAdapterTests {
     public void retainsRationalFormattingWhenValueIsUnchanged() {
         LiteralRational literal = SysMLFactory.eINSTANCE.createLiteralRational();
         literal.setValue(1.0);
-        NumericLiteralFormatAdapter adapter = NumericLiteralFormatAdapter.parse("1.00e0");
+        NumericLiteralFormatAdapter adapter = new NumericLiteralFormatAdapter("1.00e0");
         literal.eAdapters().add(adapter);
 
         literal.setValue(1.0);
@@ -60,7 +60,7 @@ public class NumericLiteralFormatAdapterTests {
     @Test
     public void removesAdapterWhenIntegerValueChanges() {
         LiteralInteger literal = SysMLFactory.eINSTANCE.createLiteralInteger();
-        NumericLiteralFormatAdapter adapter = NumericLiteralFormatAdapter.parse("1");
+        NumericLiteralFormatAdapter adapter = new NumericLiteralFormatAdapter("1");
         literal.eAdapters().add(adapter);
 
         assertThat(adapter.getTarget()).isSameAs(literal);
@@ -74,7 +74,7 @@ public class NumericLiteralFormatAdapterTests {
     @Test
     public void removesAdapterWhenRationalValueChanges() {
         LiteralRational literal = SysMLFactory.eINSTANCE.createLiteralRational();
-        NumericLiteralFormatAdapter adapter = NumericLiteralFormatAdapter.parse("1.0");
+        NumericLiteralFormatAdapter adapter = new NumericLiteralFormatAdapter("1.0");
         literal.eAdapters().add(adapter);
 
         assertThat(adapter.getTarget()).isSameAs(literal);

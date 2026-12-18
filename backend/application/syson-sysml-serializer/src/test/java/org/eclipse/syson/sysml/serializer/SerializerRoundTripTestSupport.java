@@ -400,7 +400,7 @@ public final class SerializerRoundTripTestSupport {
         if (root != null) {
             root.eAllContents().forEachRemaining(object -> {
                 if (object instanceof final Usage usage && DefinitionAndUsageRenderer.hasKnownReadBackContext(usage)
-                        && StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage)) {
+                        && new StructuralModelCompletionService().isNonCompositeWhateverItsPrefix(usage)) {
                     usage.setIsComposite(false);
                 }
             });
