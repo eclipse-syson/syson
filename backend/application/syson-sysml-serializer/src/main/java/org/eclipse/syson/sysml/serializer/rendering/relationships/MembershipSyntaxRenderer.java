@@ -15,7 +15,7 @@ package org.eclipse.syson.sysml.serializer.rendering.relationships;
 import java.util.List;
 import java.util.Objects;
 
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
@@ -23,7 +23,7 @@ import org.eclipse.syson.sysml.serializer.model.ModelReference;
 import org.eclipse.syson.sysml.serializer.model.NestedTargetSearch;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.actions.ActionRenderer;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
@@ -49,11 +49,13 @@ public final class MembershipSyntaxRenderer {
 
     private static final String ANNOTATED_ELEMENT_REFERENCE = "annotatedElement";
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final ActionRenderer actionRenderer;
 
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -89,7 +91,7 @@ public final class MembershipSyntaxRenderer {
      */
     public MembershipSyntaxRenderer(final ActionRenderer actionRenderer,
             final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -140,7 +142,7 @@ public final class MembershipSyntaxRenderer {
                 && !metadataType.isBlank()
                 && this.navigation.bodyRelationships(metadataUsage).isEmpty();
         if (prefixForm) {
-            final TextOutput output = this.context.output().token(SysMLTokens.METADATA_KEYWORD_PREFIX);
+            final ITextOutput output = this.context.output().token(SysMLTokens.METADATA_KEYWORD_PREFIX);
             this.referenceWriter.writeReferenceText(output, metadataType, metadataUsage).newline();
         } else {
             this.dispatch.serializeElement(metadataUsage);
@@ -166,7 +168,7 @@ public final class MembershipSyntaxRenderer {
             return;
         }
         this.declarations.serializeLeadingComments(membership);
-        final TextOutput output = this.context.output().token(SysMLTokens.FRAME_KEYWORD).space();
+        final ITextOutput output = this.context.output().token(SysMLTokens.FRAME_KEYWORD).space();
         final Element targetElement = this.referenceResolver.directReferencedElementTargetElement(framedConcern);
         if (targetElement != null) {
             this.referenceWriter.writeReferencePath(output, target, targetElement);
@@ -195,7 +197,7 @@ public final class MembershipSyntaxRenderer {
 
     /** Writes the {@code entry}, {@code do} or {@code exit} subaction of a state subaction membership, then ends the line. */
     private void writeStateSubaction(final StateSubactionMembership membership) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.declarations.serializeMembershipVisibility(membership);
         output.token(membership.getKind().getName());
         final Element action = this.navigation.ownedRelatedElements(membership).stream().findFirst().orElse(null);
@@ -223,7 +225,7 @@ public final class MembershipSyntaxRenderer {
 
     /** Tells whether a subaction must use the full declaration: a model-built perform action that has a block body. */
     private boolean requiresFullActionDeclaration(final Element action) {
-        return action instanceof PerformActionUsage && !SourceSyntax.hasTextAdapter(action)
+        return action instanceof PerformActionUsage && !this.sourceSyntaxHelper.hasTextAdapter(action)
                 && this.syntax.shouldSerializeBlockBody(action);
     }
 
@@ -277,7 +279,7 @@ public final class MembershipSyntaxRenderer {
     private void serializeReferencedCaseFeature(final String keyword, final Relationship membership,
             final List<Element> relatedElements) {
         this.declarations.serializeMembershipVisibility(membership);
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String target = relatedElements.stream()
                 .map(this.referenceResolver::endpointPath)
                 .filter(path -> !path.isBlank())
@@ -353,7 +355,7 @@ public final class MembershipSyntaxRenderer {
             return;
         }
         this.declarations.serializeMembershipVisibility(membership);
-        final TextOutput output = this.context.output().token(SysMLTokens.VARIANT_KEYWORD).space();
+        final ITextOutput output = this.context.output().token(SysMLTokens.VARIANT_KEYWORD).space();
         this.referenceWriter.writeReferenceText(output, target, referenceContext);
         if (referencedVariant == null) {
             output.token(SysMLTokens.STATEMENT_TERMINATOR).newline();
@@ -378,7 +380,7 @@ public final class MembershipSyntaxRenderer {
                 .findFirst()
                 .ifPresent(condition -> {
                     this.declarations.serializeMembershipVisibility(membership);
-                    final TextOutput output = this.context.output().token(SysMLTokens.FILTER_KEYWORD).space();
+                    final ITextOutput output = this.context.output().token(SysMLTokens.FILTER_KEYWORD).space();
                     this.referenceWriter.writeExpression(output, condition)
                             .token(SysMLTokens.STATEMENT_TERMINATOR).newline();
                 });
@@ -401,7 +403,7 @@ public final class MembershipSyntaxRenderer {
             return;
         }
         this.declarations.serializeMembershipVisibility(membership);
-        final TextOutput output = this.context.output().token(SysMLTokens.RENDER_KEYWORD).space();
+        final ITextOutput output = this.context.output().token(SysMLTokens.RENDER_KEYWORD).space();
         final String target = this.referenceResolver.directReferencedElementTarget(rendering);
         if (target.isBlank() || !this.referenceResolver.declaredName(rendering).isBlank()) {
             this.dispatch.serializeElement(rendering);
@@ -414,7 +416,7 @@ public final class MembershipSyntaxRenderer {
 
     /** Ends a reference-form member with its explicit block body, or with {@code ;}. */
     private void writeBlockBodyOrTerminator(final Element member) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.syntax.shouldSerializeBlockBody(member)) {
             this.declarations.serializeBody(member);
             output.newline();

@@ -24,7 +24,7 @@ import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -52,6 +52,12 @@ import org.omg.sysml.lang.sysml.TriggerInvocationExpression;
 public final class ExpressionRenderer {
 
     private static final String METADATA_ACCESS_SUFFIX = ".metadata";
+
+    private final ExpressionPathSupport expressionPathSupportHelper = new ExpressionPathSupport();
+
+    private final OperatorPrecedence operatorPrecedenceHelper = new OperatorPrecedence();
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final ReferenceResolver referenceResolver;
 
@@ -126,9 +132,9 @@ public final class ExpressionRenderer {
     public String assignmentTargetSourceText(final Expression source) {
         final String text = this.expressionText(source);
         final boolean ungroupedFeatureChain = source instanceof FeatureChainExpression
-                && !ExpressionPathSupport.isEnclosedInParentheses(text);
-        if (ungroupedFeatureChain || OperatorPrecedence.mustParenthesizePostfixSource(source, text)) {
-            return ExpressionPathSupport.parenthesized(text);
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(text);
+        if (ungroupedFeatureChain || this.operatorPrecedenceHelper.mustParenthesizePostfixSource(source, text)) {
+            return this.expressionPathSupportHelper.parenthesized(text);
         }
         return text;
     }
@@ -181,8 +187,8 @@ public final class ExpressionRenderer {
         }
         if (expression != null
                 && this.adapters.hasTextAdapter(expression, ITextAdapter.PARENTHESIZED_EXPRESSION)
-                && !ExpressionPathSupport.isEnclosedInParentheses(text)) {
-            text = ExpressionPathSupport.parenthesized(text);
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(text)) {
+            text = this.expressionPathSupportHelper.parenthesized(text);
         }
         return text;
     }
@@ -262,7 +268,7 @@ public final class ExpressionRenderer {
      *            the expression
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> referenceOccurrences(
+    public List<ITextOutput.Reference> referenceOccurrences(
             final Expression expression) {
         return this.referenceCollector.collect(expression);
     }
@@ -276,7 +282,7 @@ public final class ExpressionRenderer {
      *            the rendered text
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> referenceOccurrences(final Element element,
+    public List<ITextOutput.Reference> referenceOccurrences(final Element element,
             final String text) {
         return this.referenceCollector.collect(element, text);
     }
@@ -293,7 +299,7 @@ public final class ExpressionRenderer {
      *            the target to link as well, or {@code null}
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> referenceOccurrences(final Element element,
+    public List<ITextOutput.Reference> referenceOccurrences(final Element element,
             final String text, final EObject fallbackTarget) {
         return this.referenceCollector.collect(element, text, fallbackTarget);
     }
@@ -322,8 +328,8 @@ public final class ExpressionRenderer {
      *            the candidate references
      * @return an immutable list in text order
      */
-    public List<TextOutput.Reference> visibleReferenceOccurrences(final String text,
-            final List<TextOutput.Reference> candidates) {
+    public List<ITextOutput.Reference> visibleReferenceOccurrences(final String text,
+            final List<ITextOutput.Reference> candidates) {
         return this.referenceCollector.visibleOccurrences(text, candidates);
     }
 
@@ -337,7 +343,7 @@ public final class ExpressionRenderer {
      *            the referenced object, or {@code null}
      * @return one occurrence per segment
      */
-    public List<TextOutput.Reference> atomicReferenceOccurrences(final String text,
+    public List<ITextOutput.Reference> atomicReferenceOccurrences(final String text,
             final EObject target) {
         return this.referenceCollector.atomicReferenceOccurrences(text,
                 target);
@@ -357,7 +363,7 @@ public final class ExpressionRenderer {
      *            the EMF reference holding {@code target}
      * @return one occurrence per segment
      */
-    public List<TextOutput.Reference> atomicReferenceOccurrences(final String text,
+    public List<ITextOutput.Reference> atomicReferenceOccurrences(final String text,
             final EObject target, final EObject referenceContext,
             final EReference reference) {
         return this.referenceCollector.atomicReferenceOccurrences(text,
@@ -395,7 +401,7 @@ public final class ExpressionRenderer {
         final String target = this.referenceResolver.firstDirectRelationshipTarget(
                 expression, SysMLPackage.eINSTANCE.getMembership());
         if (target.isBlank() || this.isImplicitMetadataReference(expression)
-                || SourceSyntax.isRootParserEntry(this.context.options(), expression,
+                || this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), expression,
                         ParserFragments.METADATA_REFERENCE)) {
             return target;
         }

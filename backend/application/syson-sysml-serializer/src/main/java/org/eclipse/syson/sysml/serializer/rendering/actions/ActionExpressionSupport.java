@@ -16,7 +16,7 @@ import java.util.List;
 
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Expression;
 
@@ -27,7 +27,7 @@ import org.omg.sysml.lang.sysml.Expression;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ActionExpressionSupport {
+public final class ActionExpressionSupport {
 
     private final ExpressionAndReferenceWriter referenceWriter;
 
@@ -41,7 +41,7 @@ final class ActionExpressionSupport {
      * @param navigation
      *            containment navigation used to reach feature values
      */
-    ActionExpressionSupport(final ExpressionAndReferenceWriter referenceWriter,
+    public ActionExpressionSupport(final ExpressionAndReferenceWriter referenceWriter,
             final ModelNavigation navigation) {
         this.referenceWriter = referenceWriter;
         this.navigation = navigation;
@@ -83,7 +83,7 @@ final class ActionExpressionSupport {
      * @param expression
      *            the expression the text was produced from, or {@code null}
      */
-    void writeParameterText(final TextOutput output, final String text,
+    void writeParameterText(final ITextOutput output, final String text,
             final Expression expression) {
         this.writeParameterText(output, text, expression, null);
     }
@@ -103,7 +103,7 @@ final class ActionExpressionSupport {
      * @param contextElement
      *            the fallback element for traceability, or {@code null}
      */
-    void writeParameterText(final TextOutput output, final String text,
+    void writeParameterText(final ITextOutput output, final String text,
             final Expression expression, final Element contextElement) {
         if (expression != null
                 && text.equals(this.referenceWriter.expressionText(expression))) {

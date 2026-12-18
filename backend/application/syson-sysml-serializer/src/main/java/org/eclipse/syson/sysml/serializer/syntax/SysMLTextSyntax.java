@@ -90,7 +90,7 @@ public final class SysMLTextSyntax {
             Map.entry("ViewpointDefinition", SysMLTokens.VIEWPOINT_DEFINITION),
             Map.entry("ViewpointUsage", SysMLTokens.VIEWPOINT_KEYWORD));
 
-    private SysMLTextSyntax() {
+    public SysMLTextSyntax() {
     }
 
     /**
@@ -102,13 +102,13 @@ public final class SysMLTextSyntax {
      *            the raw string, or {@code null}
      * @return the double-quoted literal
      */
-    public static String quote(final String value) {
+    public String quote(final String value) {
         final String text = Objects.requireNonNullElse(value, "");
         final StringBuilder literal = new StringBuilder(text.length() + 2).append(SysMLTokens.STRING_LITERAL_DELIMITER);
         // Runs of characters that need no escape are copied in bulk rather than one character at a time.
         int runStart = 0;
         for (int index = 0; index < text.length(); index++) {
-            final String escape = escapeSequence(text.charAt(index));
+            final String escape = this.escapeSequence(text.charAt(index));
             if (escape != null) {
                 literal.append(text, runStart, index).append(escape);
                 runStart = index + 1;
@@ -118,7 +118,7 @@ public final class SysMLTextSyntax {
     }
 
     /** Returns the {@code STRING_VALUE} escape of a character, or {@code null} when it is written as is. */
-    private static String escapeSequence(final char character) {
+    private String escapeSequence(final char character) {
         return switch (character) {
             case '\\' -> "\\\\";
             case '"' -> "\\\"";

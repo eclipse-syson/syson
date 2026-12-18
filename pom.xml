@@ -79,6 +79,111 @@
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-collaborative</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-annotations-spring</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-web-core-domain</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-capabilities</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.emf</groupId>
+				<artifactId>org.eclipse.emf.edit</artifactId>
+				<version>2.23.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-web-domain</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-core</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-events</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-graphql-api</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-web-application</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>org.eclipse.sirius.emfjson</artifactId>
+				<version>${sirius.emfjson.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-emf</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.sirius</groupId>
+				<artifactId>sirius-components-representations</artifactId>
+				<version>${sirius.web.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.liquibase</groupId>
+				<artifactId>liquibase-core</artifactId>
+				<version>4.33.0</version>
+			</dependency>
+			<dependency>
+				<groupId>com.fasterxml.uuid</groupId>
+				<artifactId>java-uuid-generator</artifactId>
+				<version>5.1.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.commons</groupId>
+				<artifactId>commons-text</artifactId>
+				<version>1.10.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.emf</groupId>
+				<artifactId>org.eclipse.emf.ecore.change</artifactId>
+				<version>2.17.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.emf</groupId>
+				<artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+				<version>2.46.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.emf</groupId>
+				<artifactId>org.eclipse.emf.common</artifactId>
+				<version>2.45.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.emf</groupId>
+				<artifactId>org.eclipse.emf.ecore</artifactId>
+				<version>2.42.0</version>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.emf</groupId>
+				<artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+				<version>2.40.0</version>
+			</dependency>
+			<dependency>
 				<groupId>org.eclipse.emf.compare</groupId>
 				<artifactId>org.eclipse.emf.compare</artifactId>
 				<version>3.5.3-20261028.160018-3</version>
@@ -271,21 +376,6 @@
 				<version>${syson.version}</version>
 			</dependency>
 			<dependency>
-				<groupId>org.omg.sysml</groupId>
-				<artifactId>org.omg.sysml.model</artifactId>
-				<version>${sysmlv2.pilot.implementation.obeo.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.omg.sysml</groupId>
-				<artifactId>org.omg.sysml.logic</artifactId>
-				<version>${sysmlv2.pilot.implementation.obeo.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.liquibase</groupId>
-				<artifactId>liquibase-core</artifactId>
-				<version>4.33.0</version>
-			</dependency>
-			<dependency>
 				<groupId>org.eclipse.syson</groupId>
 				<artifactId>syson-sysml-serializer</artifactId>
 				<version>${syson.version}</version>
@@ -295,12 +385,39 @@
 				<artifactId>syson-sysml-sync</artifactId>
 				<version>${syson.version}</version>
 			</dependency>
+			<dependency>
+				<groupId>org.omg.sysml</groupId>
+				<artifactId>org.omg.sysml.model</artifactId>
+				<version>${sysmlv2.pilot.implementation.obeo.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.omg.sysml</groupId>
+				<artifactId>org.omg.sysml.logic</artifactId>
+				<version>${sysmlv2.pilot.implementation.obeo.version}</version>
+			</dependency>
 		</dependencies>
 	</dependencyManagement>
 
 	<build>
 		<pluginManagement>
 			<plugins>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-pmd-plugin</artifactId>
+					<version>3.28.0</version>
+					<dependencies>
+						<dependency>
+							<groupId>net.sourceforge.pmd</groupId>
+							<artifactId>pmd-core</artifactId>
+							<version>7.26.0</version>
+						</dependency>
+						<dependency>
+							<groupId>net.sourceforge.pmd</groupId>
+							<artifactId>pmd-java</artifactId>
+							<version>7.26.0</version>
+						</dependency>
+					</dependencies>
+				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-enforcer-plugin</artifactId>

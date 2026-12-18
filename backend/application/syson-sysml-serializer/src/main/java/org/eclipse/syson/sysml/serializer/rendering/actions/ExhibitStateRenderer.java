@@ -30,6 +30,8 @@ import org.omg.sysml.lang.sysml.Element;
  */
 public final class ExhibitStateRenderer {
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
     private final ReferenceResolver referenceResolver;
@@ -77,7 +79,7 @@ public final class ExhibitStateRenderer {
      */
     public void serializeExhibitStateUsage(final Element exhibitStateUsage) {
         this.declarations.serializePrefixModifiers(exhibitStateUsage);
-        final boolean exhibitStateFragment = SourceSyntax.isRootParserEntry(this.context.options(), exhibitStateUsage,
+        final boolean exhibitStateFragment = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), exhibitStateUsage,
                 ParserFragments.EXHIBIT_STATE_USAGE);
         if (exhibitStateFragment) {
             this.declarations.serializeUserKeywords(exhibitStateUsage);

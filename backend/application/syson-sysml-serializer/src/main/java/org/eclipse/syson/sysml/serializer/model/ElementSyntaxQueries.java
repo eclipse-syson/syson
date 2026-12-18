@@ -63,6 +63,11 @@ public final class ElementSyntaxQueries {
 
     private static final String MULTIPLICITY_METACLASS_PREFIX = "Multiplicity";
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final SerializationContext context;
 
     private final ModelNavigation navigation;
@@ -148,7 +153,7 @@ public final class ElementSyntaxQueries {
      * body blocks keep theirs, except on end features.
      */
     public boolean shouldSerializeBlockBody(final Element element) {
-        final boolean explicitBlock = SourceSyntax.isRootParserEntry(this.context.options(), element, ParserFragments.ACTION_BODY_PARAMETER)
+        final boolean explicitBlock = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, ParserFragments.ACTION_BODY_PARAMETER)
                 || this.hasSerializableBody(element);
         final boolean nonEndBlock = !this.flags.isEnd(element)
                 && (this.adapters.hasTextAdapter(element, ITextAdapter.BODY_BLOCK) || this.flags.isParallel(element));
@@ -297,7 +302,7 @@ public final class ElementSyntaxQueries {
      */
     public boolean shouldRenderEndFeatureKeyword(final Element element) {
         if (element instanceof PortUsage) {
-            return this.adapters.hasTextAdapter(element, ITextAdapter.END_FEATURE_KEYWORD) || !SourceSyntax.hasTextAdapter(element);
+            return this.adapters.hasTextAdapter(element, ITextAdapter.END_FEATURE_KEYWORD) || !this.sourceSyntaxHelper.hasTextAdapter(element);
         }
         return element instanceof FlowEnd
                 || this.navigation.isOwnedByMetaclass(element, SysMLPackage.eINSTANCE.getFlowDefinition())
@@ -362,7 +367,7 @@ public final class ElementSyntaxQueries {
             return false;
         }
         final Membership membership = (Membership) relationship;
-        return isNonBlank(membership.getMemberName()) || isNonBlank(membership.getMemberShortName());
+        return this.isNonBlank(membership.getMemberName()) || this.isNonBlank(membership.getMemberShortName());
     }
 
     private boolean isImportOrAlias(final Relationship relationship) {
@@ -431,7 +436,7 @@ public final class ElementSyntaxQueries {
 
     /** Tells whether an element has neither a declared name nor a short name. */
     private boolean isUnidentified(final Element element) {
-        return this.referenceResolver.declaredName(element).isBlank() && !isNonBlank(StoredModel.shortName(element));
+        return this.referenceResolver.declaredName(element).isBlank() && !this.isNonBlank(this.storedModelHelper.shortName(element));
     }
 
     /** Tells whether an element owns an annotation written in the source, such as the {@code about} of a metadata. */
@@ -510,7 +515,7 @@ public final class ElementSyntaxQueries {
     public boolean needsRefKeywordToDeclare(final Element element) {
         return this.navigation.isMetaclass(element, SysMLPackage.eINSTANCE.getReferenceUsage())
                 && this.referenceResolver.declaredName(element).isBlank()
-                && !isNonBlank(StoredModel.shortName(element))
+                && !this.isNonBlank(this.storedModelHelper.shortName(element))
                 && !this.declaresFeatureClauses(element);
     }
 
@@ -520,7 +525,7 @@ public final class ElementSyntaxQueries {
                 || !this.multiplicities.multiplicityText(element, this.expressions::expressionText).isBlank();
     }
 
-    private static boolean isNonBlank(final String text) {
+    private boolean isNonBlank(final String text) {
         return text != null && !text.isBlank();
     }
 
@@ -532,7 +537,7 @@ public final class ElementSyntaxQueries {
      */
     private boolean hasExplicitReferenceDeclaration(final Element element) {
         return this.hasExplicitFeatureDeclaration(element)
-                || isNonBlank(StoredModel.shortName(element))
+                || this.isNonBlank(this.storedModelHelper.shortName(element))
                 || this.hasBodyWithoutReferencedTarget(element);
     }
 
@@ -547,7 +552,7 @@ public final class ElementSyntaxQueries {
         // A value settles the answer cheaply, as for the common `:>> x = v;`, before any target name is rendered; and
         // without a typing, subclassification or subsetting, no target name can exist.
         return !this.navigation.featureValues(element).isEmpty()
-                || this.navigation.ownedRelationships(element).stream().anyMatch(ElementSyntaxQueries::isSpecialization)
+                || this.navigation.ownedRelationships(element).stream().anyMatch(this::isSpecialization)
                         && this.hasSpecializationTargetName(element);
     }
 
@@ -562,7 +567,7 @@ public final class ElementSyntaxQueries {
     }
 
     /** Matches the relationships that {@link #hasNonMultiplicityStructuralSuffix(Element)} names: typings, subclassifications and subsettings (including redefinitions). */
-    private static boolean isSpecialization(final Relationship relationship) {
+    private boolean isSpecialization(final Relationship relationship) {
         return relationship instanceof FeatureTyping || relationship instanceof Subclassification || relationship instanceof Subsetting;
     }
 

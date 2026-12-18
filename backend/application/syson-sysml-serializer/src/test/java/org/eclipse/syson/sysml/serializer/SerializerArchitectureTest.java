@@ -44,7 +44,7 @@ class SerializerArchitectureTest {
             SERIALIZER_PACKAGE + ".model", SERIALIZER_PACKAGE + ".names", SERIALIZER_PACKAGE + ".output");
 
     private static final Set<String> RENDERING_SUPPORT_TYPES = Set.of(
-            ElementDispatch.class.getName(), SerializationContext.class.getName(),
+            IElementDispatch.class.getName(), SerializationContext.class.getName(),
             ElementSyntaxQueries.class.getName(), ExpressionAndReferenceWriter.class.getName());
 
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package ([\\w.]+);");

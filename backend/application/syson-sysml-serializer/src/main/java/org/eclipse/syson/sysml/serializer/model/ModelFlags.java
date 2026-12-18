@@ -49,6 +49,11 @@ public final class ModelFlags {
 
     private static final String LITERAL_METACLASS_PREFIX = "Literal";
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
     private final boolean preserveParsedSyntax;
 
     private final ParserAdapterQueries adapters;
@@ -78,27 +83,27 @@ public final class ModelFlags {
 
     /** Tells whether a feature needs the {@code nonunique} multiplicity property; non-features are never non-unique. */
     public boolean isNonUnique(final Element element) {
-        return element instanceof final Feature feature && !SafeEmfAccess.get(feature::isUnique, true);
+        return element instanceof final Feature feature && !this.safeEmfAccessHelper.get(feature::isUnique, true);
     }
 
     /** Tells whether a feature needs the {@code derived} prefix. */
     public boolean isDerived(final Element element) {
-        return element instanceof final Feature feature && SafeEmfAccess.get(feature::isDerived, false);
+        return element instanceof final Feature feature && this.safeEmfAccessHelper.get(feature::isDerived, false);
     }
 
     /** Tells whether a feature needs the {@code constant} prefix. */
     public boolean isConstant(final Element element) {
-        return element instanceof final Feature feature && SafeEmfAccess.get(feature::isConstant, false);
+        return element instanceof final Feature feature && this.safeEmfAccessHelper.get(feature::isConstant, false);
     }
 
     /** Tells whether a feature needs the {@code end} prefix. */
     public boolean isEnd(final Element element) {
-        return element instanceof final Feature feature && SafeEmfAccess.get(feature::isEnd, false);
+        return element instanceof final Feature feature && this.safeEmfAccessHelper.get(feature::isEnd, false);
     }
 
     /** Tells whether a feature is composite; non-composite usages may need an explicit {@code ref} prefix. */
     public boolean isComposite(final Element element) {
-        return element instanceof final Feature feature && SafeEmfAccess.get(feature::isComposite, false);
+        return element instanceof final Feature feature && this.safeEmfAccessHelper.get(feature::isComposite, false);
     }
 
     /** Tells whether a retained explicit ref prefix still agrees with the feature's composite flag. */
@@ -108,37 +113,37 @@ public final class ModelFlags {
 
     /** Tells whether a type needs the {@code abstract} prefix. */
     public boolean isAbstract(final Element element) {
-        return element instanceof final Type type && SafeEmfAccess.get(type::isAbstract, false);
+        return element instanceof final Type type && this.safeEmfAccessHelper.get(type::isAbstract, false);
     }
 
     /** Tells whether a definition or usage needs the {@code variation} prefix. */
     public boolean isVariation(final Element element) {
         boolean variation = false;
         if (element instanceof final Definition definition) {
-            variation = SafeEmfAccess.get(definition::isVariation, false);
+            variation = this.safeEmfAccessHelper.get(definition::isVariation, false);
         } else if (element instanceof final Usage usage) {
-            variation = SafeEmfAccess.get(usage::isVariation, false);
+            variation = this.safeEmfAccessHelper.get(usage::isVariation, false);
         }
         return variation;
     }
 
     /** Tells whether an invariant is negated, which is written {@code inv false}. */
     public boolean isNegated(final Element element) {
-        return element instanceof final Invariant invariant && SafeEmfAccess.get(invariant::isNegated, false);
+        return element instanceof final Invariant invariant && this.safeEmfAccessHelper.get(invariant::isNegated, false);
     }
 
     /** Tells whether a feature needs the {@code ordered} multiplicity property. */
     public boolean isOrdered(final Element element) {
-        return element instanceof final Feature feature && SafeEmfAccess.get(feature::isOrdered, false);
+        return element instanceof final Feature feature && this.safeEmfAccessHelper.get(feature::isOrdered, false);
     }
 
     /** Tells whether a state definition or usage needs the {@code parallel} keyword. */
     public boolean isParallel(final Element element) {
         boolean parallel = false;
         if (element instanceof final StateDefinition definition) {
-            parallel = SafeEmfAccess.get(definition::isParallel, false);
+            parallel = this.safeEmfAccessHelper.get(definition::isParallel, false);
         } else if (element instanceof final StateUsage usage) {
-            parallel = SafeEmfAccess.get(usage::isParallel, false);
+            parallel = this.safeEmfAccessHelper.get(usage::isParallel, false);
         }
         return parallel;
     }
@@ -160,9 +165,9 @@ public final class ModelFlags {
     public boolean isIndividual(final Element element) {
         boolean individual = false;
         if (element instanceof final OccurrenceDefinition definition) {
-            individual = SafeEmfAccess.get(definition::isIndividual, false);
+            individual = this.safeEmfAccessHelper.get(definition::isIndividual, false);
         } else if (element instanceof final OccurrenceUsage usage) {
-            individual = SafeEmfAccess.get(usage::isIndividual, false);
+            individual = this.safeEmfAccessHelper.get(usage::isIndividual, false);
         }
         return individual;
     }
@@ -183,19 +188,19 @@ public final class ModelFlags {
     public String direction(final Element element) {
         String direction = "";
         if (element instanceof final Feature feature) {
-            direction = SafeEmfAccess.get(() -> this.writtenDirection(feature), "");
+            direction = this.safeEmfAccessHelper.get(() -> this.writtenDirection(feature), "");
         }
         return direction;
     }
 
     /** Returns the derived member name of a membership (its alias name for aliases), or an empty string. */
     public String memberName(final Membership membership) {
-        return Objects.toString(StoredModel.memberName(membership), "");
+        return Objects.toString(this.storedModelHelper.memberName(membership), "");
     }
 
     /** Returns the derived member short name of a membership ({@code <id>} of an alias), or an empty string. */
     public String memberShortName(final Membership membership) {
-        return Objects.toString(StoredModel.memberShortName(membership), "");
+        return Objects.toString(this.storedModelHelper.memberShortName(membership), "");
     }
 
     /**

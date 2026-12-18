@@ -29,7 +29,7 @@ import org.eclipse.emf.ecore.EObject;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 @FunctionalInterface
-public interface HtmlReferenceLinkResolver {
+public interface IHtmlReferenceLinkResolver {
 
     /**
      * Returns the link to use for the given reference target. Called once per rendered reference occurrence, never

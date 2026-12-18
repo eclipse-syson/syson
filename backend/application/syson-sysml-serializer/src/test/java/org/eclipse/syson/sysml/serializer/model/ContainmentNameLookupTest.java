@@ -69,7 +69,7 @@ class ContainmentNameLookupTest {
 
         assertNull(shadowed.membership());
         assertTrue(shadowed.definite());
-        assertSame(named(root, "A"), StoredModel.memberElement(qualified.membership()));
+        assertSame(named(root, "A"), new StoredModel().memberElement(qualified.membership()));
     }
 
     /** A qualifier bound to a type cannot decide a missing member, which may be inherited. */

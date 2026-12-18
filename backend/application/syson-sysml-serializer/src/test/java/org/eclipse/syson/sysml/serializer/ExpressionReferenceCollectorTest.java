@@ -31,11 +31,12 @@ import org.eclipse.syson.sysml.parser.DanglingLink;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.serializer.expression.ExpressionReferenceCollector;
 import org.eclipse.syson.sysml.serializer.expression.ExpressionRenderer;
+import org.eclipse.syson.sysml.serializer.expression.ReferenceCandidateQueries;
 import org.eclipse.syson.sysml.serializer.model.DanglingReferenceIndex;
 import org.eclipse.syson.sysml.serializer.model.SerializerModelQueries;
 import org.eclipse.syson.sysml.serializer.names.NameRenderer;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.output.StringTextOutput;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.SysMLTextRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
@@ -75,11 +76,11 @@ class ExpressionReferenceCollectorTest {
         final var result = SerializerRoundTripTestSupport.parseDocument("attribute value = " + spelling + ";");
         final Element fallback = SysMLFactory.eINSTANCE.createFeature();
         fallback.setDeclaredName(KNOWN_NAME);
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.from(result.danglingLinks()));
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex(result.danglingLinks()));
 
-        final List<TextOutput.Reference> references = collector.collect(result.model(), spelling, fallback);
+        final List<ITextOutput.Reference> references = collector.collect(result.model(), spelling, fallback);
 
-        assertEquals(List.of(new TextOutput.Reference(spelling, fallback)), references);
+        assertEquals(List.of(new ITextOutput.Reference(spelling, fallback)), references);
     }
 
     /** A rendered path with no retained model reference must still expose the target known only to its caller. */
@@ -87,13 +88,13 @@ class ExpressionReferenceCollectorTest {
     void preservesCallerFallbackWithoutRetainedReference() {
         final Element fallback = SysMLFactory.eINSTANCE.createFeature();
         fallback.setDeclaredName(KNOWN_NAME);
-        final SerializationContext context = defaultContext(DanglingReferenceIndex.empty());
+        final SerializationContext context = defaultContext(new DanglingReferenceIndex());
         final ExpressionReferenceCollector collector = new ExpressionReferenceCollector(expression -> KNOWN_NAME,
                 new ReferenceResolver(context), context);
 
-        final List<TextOutput.Reference> references = collector.collect(SysMLFactory.eINSTANCE.createFeatureReferenceExpression(), KNOWN_NAME, fallback);
+        final List<ITextOutput.Reference> references = collector.collect(SysMLFactory.eINSTANCE.createFeatureReferenceExpression(), KNOWN_NAME, fallback);
 
-        assertEquals(List.of(new TextOutput.Reference(KNOWN_NAME, fallback)), references);
+        assertEquals(List.of(new ITextOutput.Reference(KNOWN_NAME, fallback)), references);
     }
 
     /** A fallback name matching only a prefix must not bind a different, longer scoped reference. */
@@ -102,11 +103,11 @@ class ExpressionReferenceCollectorTest {
         final var result = SerializerRoundTripTestSupport.parseDocument("attribute value = KnownExtra;");
         final Element fallback = SysMLFactory.eINSTANCE.createFeature();
         fallback.setDeclaredName(KNOWN_NAME);
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.from(result.danglingLinks()));
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex(result.danglingLinks()));
 
-        final List<TextOutput.Reference> references = collector.collect(result.model(), "KnownExtra", fallback);
+        final List<ITextOutput.Reference> references = collector.collect(result.model(), "KnownExtra", fallback);
 
-        assertEquals(List.of(new TextOutput.Reference("KnownExtra", null)), references);
+        assertEquals(List.of(new ITextOutput.Reference("KnownExtra", null)), references);
     }
 
     /** A caller fallback must not replace a locally resolved occurrence with another target bearing the same name. */
@@ -120,11 +121,11 @@ class ExpressionReferenceCollectorTest {
         for (final DanglingLink link : result.danglingLinks()) {
             link.context().eSet(link.reference(), resolved);
         }
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.from(result.danglingLinks()));
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex(result.danglingLinks()));
 
-        final List<TextOutput.Reference> references = collector.collect(result.model(), KNOWN_NAME, fallback);
+        final List<ITextOutput.Reference> references = collector.collect(result.model(), KNOWN_NAME, fallback);
 
-        assertEquals(List.of(new TextOutput.Reference(KNOWN_NAME, resolved)), references);
+        assertEquals(List.of(new ITextOutput.Reference(KNOWN_NAME, resolved)), references);
     }
 
     /** A model-wide name index must leave a spelling unbound when it denotes distinct targets in other contexts. */
@@ -136,8 +137,8 @@ class ExpressionReferenceCollectorTest {
             target.setDeclaredName(KNOWN_NAME);
             link.context().eSet(link.reference(), target);
         }
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.from(parsed.danglingLinks()));
-        final List<TextOutput.Reference> references = collector.collect(SysMLFactory.eINSTANCE.createFeature(), KNOWN_NAME);
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex(parsed.danglingLinks()));
+        final List<ITextOutput.Reference> references = collector.collect(SysMLFactory.eINSTANCE.createFeature(), KNOWN_NAME);
         assertEquals(List.of(), references);
     }
 
@@ -149,13 +150,13 @@ class ExpressionReferenceCollectorTest {
     void leavesAmbiguousQuotedCandidateUnbound() {
         final Element firstTarget = SysMLFactory.eINSTANCE.createPackage();
         final Element secondTarget = SysMLFactory.eINSTANCE.createPackage();
-        final List<TextOutput.Reference> candidates = List.of(
-                new TextOutput.Reference("'target'", null),
-                new TextOutput.Reference("target", firstTarget),
-                new TextOutput.Reference("'target'", secondTarget));
+        final List<ITextOutput.Reference> candidates = List.of(
+                new ITextOutput.Reference("'target'", null),
+                new ITextOutput.Reference("target", firstTarget),
+                new ITextOutput.Reference("'target'", secondTarget));
 
-        final List<TextOutput.Reference> resolved =
-                ExpressionReferenceCollector.resolveQuotedTargets(candidates);
+        final List<ITextOutput.Reference> resolved =
+                new ReferenceCandidateQueries().resolveQuotedTargets(candidates);
 
         assertEquals(null, resolved.get(0).target());
         assertSame(firstTarget, resolved.get(1).target());
@@ -168,16 +169,15 @@ class ExpressionReferenceCollectorTest {
     @Test
     void resolvesLargeCandidateSetWithinTimeLimit() {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
-        final List<TextOutput.Reference> candidates = new ArrayList<>();
+        final List<ITextOutput.Reference> candidates = new ArrayList<>();
         for (int index = 0; index < 10_000; index++) {
-            candidates.add(new TextOutput.Reference("'name" + index + "'",
+            candidates.add(new ITextOutput.Reference("'name" + index + "'",
                     null));
-            candidates.add(new TextOutput.Reference("name" + index, target));
+            candidates.add(new ITextOutput.Reference("name" + index, target));
         }
 
         assertTimeout(Duration.ofSeconds(2),
-                () -> ExpressionReferenceCollector
-                        .resolveQuotedTargets(candidates));
+                () -> new ReferenceCandidateQueries().resolveQuotedTargets(candidates));
     }
 
     /**
@@ -185,14 +185,14 @@ class ExpressionReferenceCollectorTest {
      */
     @Test
     void prefersLongestCandidateAtTheSamePosition() {
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.empty());
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex());
         final Element shortTarget = SysMLFactory.eINSTANCE.createPackage();
         final Element fullTarget = SysMLFactory.eINSTANCE.createPackage();
 
-        final List<TextOutput.Reference> references = collector
+        final List<ITextOutput.Reference> references = collector
                 .visibleOccurrences("[AuditProxy_000008]", List.of(
-                        new TextOutput.Reference("A", shortTarget),
-                        new TextOutput.Reference("AuditProxy_000008",
+                        new ITextOutput.Reference("A", shortTarget),
+                        new ITextOutput.Reference("AuditProxy_000008",
                                 fullTarget)));
 
         assertSame(fullTarget, references.get(0).target());
@@ -206,26 +206,26 @@ class ExpressionReferenceCollectorTest {
     void keepsQuotedSegmentsAndBindsOnlyTheFinalReferenceSegment() {
         final Element target = SysMLFactory.eINSTANCE.createFeature();
 
-        assertEquals(List.of(new TextOutput.Reference("Namespace", null),
-                new TextOutput.Reference("'Name.With.Dots'", target)),
-                ExpressionReferenceCollector.atomicReferences(
+        assertEquals(List.of(new ITextOutput.Reference("Namespace", null),
+                new ITextOutput.Reference("'Name.With.Dots'", target)),
+                new ReferenceCandidateQueries().atomicReferences(
                         "Namespace::'Name.With.Dots'", target));
-        assertEquals(List.of(new TextOutput.Reference("source", null),
-                new TextOutput.Reference("'Name.With.Dots'", target)),
-                ExpressionReferenceCollector.atomicReferences(
+        assertEquals(List.of(new ITextOutput.Reference("source", null),
+                new ITextOutput.Reference("'Name.With.Dots'", target)),
+                new ReferenceCandidateQueries().atomicReferences(
                         "source.'Name.With.Dots'", target));
-        assertEquals(List.of(new TextOutput.Reference("source", null),
-                new TextOutput.Reference("'qualified::name'", target)),
-                ExpressionReferenceCollector.atomicReferences(
+        assertEquals(List.of(new ITextOutput.Reference("source", null),
+                new ITextOutput.Reference("'qualified::name'", target)),
+                new ReferenceCandidateQueries().atomicReferences(
                         "source.'qualified::name'", target));
-        assertEquals(List.of(new TextOutput.Reference("source", null),
-                new TextOutput.Reference("value", target)),
-                ExpressionReferenceCollector.atomicReferences(
+        assertEquals(List.of(new ITextOutput.Reference("source", null),
+                new ITextOutput.Reference("value", target)),
+                new ReferenceCandidateQueries().atomicReferences(
                         "source.value", target));
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.empty());
-        assertEquals(List.of(new TextOutput.Reference("'Name.With.Dots'", target)),
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex());
+        assertEquals(List.of(new ITextOutput.Reference("'Name.With.Dots'", target)),
                 collector.visibleOccurrences("source.'Name.With.Dots'",
-                        List.of(new TextOutput.Reference("Namespace::'Name.With.Dots'", target))));
+                        List.of(new ITextOutput.Reference("Namespace::'Name.With.Dots'", target))));
     }
 
     /**
@@ -250,12 +250,12 @@ class ExpressionReferenceCollectorTest {
         final SerializationContext context = new SerializationContext(options,
                 new StringTextOutput(options.formatting()),
                 new NameRenderer(), new SerializerModelQueries(),
-                DanglingReferenceIndex.empty(),
+                new DanglingReferenceIndex(),
                 (owner, reference, name, target) ->
                     List.of(actualNamespace, sleigh));
         final ExpressionReferenceCollector collector = this.createReferenceCollector(context);
 
-        final List<TextOutput.Reference> references = collector
+        final List<ITextOutput.Reference> references = collector
                 .atomicReferenceOccurrences("Alias::Sleigh", sleigh, typing,
                         SysMLPackage.eINSTANCE.getFeatureTyping_Type());
 
@@ -273,10 +273,10 @@ class ExpressionReferenceCollectorTest {
         final OwningMembership membership = SysMLFactory.eINSTANCE.createOwningMembership();
         membership.setOwnedMemberElement(child);
         namespace.getOwnedRelationship().add(membership);
-        final ExpressionReferenceCollector collector = this.createReferenceCollector(DanglingReferenceIndex.empty());
+        final ExpressionReferenceCollector collector = this.createReferenceCollector(new DanglingReferenceIndex());
 
         for (final String path : List.of("A::A", "'A'::A", "A::'A'")) {
-            final List<TextOutput.Reference> references = collector.atomicReferenceOccurrences(path, child);
+            final List<ITextOutput.Reference> references = collector.atomicReferenceOccurrences(path, child);
 
             assertSame(namespace, references.get(0).target(), path);
             assertSame(child, references.get(1).target(), path);

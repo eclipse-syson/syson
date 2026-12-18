@@ -48,8 +48,11 @@ public final class SafeEmfAccess {
 
     private static final Map<EClass, Map<EReference, List<EReference>>> SPECIALIZATIONS = new ConcurrentHashMap<>();
 
-    private SafeEmfAccess() {
-        // Utility class.
+    /**
+     * Creates guarded access to stored EMF values.
+     */
+    public SafeEmfAccess() {
+        // Stateless helper.
     }
 
     /**
@@ -64,7 +67,7 @@ public final class SafeEmfAccess {
      * @return the access result, or {@code fallback} if it failed
      */
     @SuppressWarnings("checkstyle:IllegalCatch")
-    public static <T> T get(final Supplier<T> access, final T fallback) {
+    public <T> T get(final Supplier<T> access, final T fallback) {
         try {
             return access.get();
         } catch (final RuntimeException exception) {
@@ -95,46 +98,46 @@ public final class SafeEmfAccess {
      * @return the referenced objects, proxies included, in list order and without duplicates; a single value as a
      *         one-element list
      */
-    public static List<?> unresolvedValues(final EObject object, final EReference reference) {
+    public List<?> unresolvedValues(final EObject object, final EReference reference) {
         if (object == null || reference == null) {
             return List.of();
         }
         final Set<Object> values = Collections.newSetFromMap(new IdentityHashMap<>());
         final List<Object> ordered = new ArrayList<>();
-        collectValues(object, reference, values, ordered);
+        this.collectValues(object, reference, values, ordered);
         return ordered;
     }
 
-    private static void collectValues(final EObject object, final EReference reference, final Set<Object> values, final List<Object> ordered) {
-        final List<EReference> specializations = specializations(object.eClass(), reference);
+    private void collectValues(final EObject object, final EReference reference, final Set<Object> values, final List<Object> ordered) {
+        final List<EReference> specializations = this.specializations(object.eClass(), reference);
         // A many-valued reference with specializations is a computed union whose getter must not be called, unless it
         // is a containment: a containment list is always the stored one.
         final boolean readable = specializations.isEmpty() || !reference.isMany() || reference.isContainment();
-        if (isStored(reference) && readable) {
-            storedValues(object, reference).stream()
+        if (this.isStored(reference) && readable) {
+            this.storedValues(object, reference).stream()
                     .filter(values::add)
                     .forEach(ordered::add);
         }
         for (final EReference specialization : specializations) {
-            collectValues(object, specialization, values, ordered);
+            this.collectValues(object, specialization, values, ordered);
         }
-        if (!isStored(reference) && specializations.isEmpty()) {
-            collectContainedValues(object, reference, values, ordered);
+        if (!this.isStored(reference) && specializations.isEmpty()) {
+            this.collectContainedValues(object, reference, values, ordered);
         }
     }
 
     /** Reads a derived reference that only subsets containments from those containments, keeping its type. */
-    private static void collectContainedValues(final EObject object, final EReference reference, final Set<Object> values, final List<Object> ordered) {
-        for (final EReference containment : generalContainments(reference)) {
-            storedValues(object, containment).stream()
+    private void collectContainedValues(final EObject object, final EReference reference, final Set<Object> values, final List<Object> ordered) {
+        for (final EReference containment : this.generalContainments(reference)) {
+            this.storedValues(object, containment).stream()
                     .filter(reference.getEReferenceType()::isInstance)
                     .filter(values::add)
                     .forEach(ordered::add);
         }
     }
 
-    private static List<?> storedValues(final EObject object, final EReference reference) {
-        final Object value = get(() -> object.eGet(reference, false), null);
+    private List<?> storedValues(final EObject object, final EReference reference) {
+        final Object value = this.get(() -> object.eGet(reference, false), null);
         List<?> values = List.of();
         if (value instanceof final InternalEList<?> list) {
             values = list.basicList();
@@ -146,15 +149,15 @@ public final class SafeEmfAccess {
         return values;
     }
 
-    private static boolean isStored(final EReference reference) {
+    private boolean isStored(final EReference reference) {
         return !reference.isDerived() && !reference.isVolatile() && !reference.isTransient();
     }
 
     /** Lists the references of a metaclass that directly redefine or subset {@code reference}; a metaclass never changes. */
-    private static List<EReference> specializations(final EClass eClass, final EReference reference) {
+    private List<EReference> specializations(final EClass eClass, final EReference reference) {
         return SPECIALIZATIONS.computeIfAbsent(eClass, ignored -> new ConcurrentHashMap<>())
                 .computeIfAbsent(reference, ignored -> eClass.getEAllReferences().stream()
-                        .filter(candidate -> candidate != reference && generals(candidate).contains(reference))
+                        .filter(candidate -> candidate != reference && this.generals(candidate).contains(reference))
                         .toList());
     }
 
@@ -164,19 +167,19 @@ public final class SafeEmfAccess {
      * through {@code OwningMembership::ownedMemberElement}. A stored reference that is not a containment, such as
      * {@code Relationship::target}, leads to no containment, so its own generals are not searched.
      */
-    private static List<EReference> generalContainments(final EReference reference) {
+    private List<EReference> generalContainments(final EReference reference) {
         final List<EReference> containments = new ArrayList<>();
-        for (final EReference general : generals(reference)) {
+        for (final EReference general : this.generals(reference)) {
             if (general.isContainment()) {
                 containments.add(general);
-            } else if (!isStored(general)) {
-                containments.addAll(generalContainments(general));
+            } else if (!this.isStored(general)) {
+                containments.addAll(this.generalContainments(general));
             }
         }
         return containments;
     }
 
-    private static List<EReference> generals(final EReference reference) {
+    private List<EReference> generals(final EReference reference) {
         final List<EReference> generals = new ArrayList<>();
         for (final EAnnotation annotation : reference.getEAnnotations()) {
             if (REDEFINES.equals(annotation.getSource()) || SUBSETS.equals(annotation.getSource())) {

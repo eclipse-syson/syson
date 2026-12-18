@@ -40,6 +40,8 @@ public final class MultiplicityText {
 
     private static final String ZERO_LOWER_BOUND = "0";
 
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
     private final ModelNavigation navigation;
 
     /**
@@ -133,11 +135,11 @@ public final class MultiplicityText {
      */
     private String multiplicityRangeText(final MultiplicityRange range, final Function<Expression, String> expressionText) {
         final List<Expression> ownedBounds = this.ownedBounds(range);
-        Expression lower = SafeEmfAccess.get(range::getLowerBound, null);
+        Expression lower = this.safeEmfAccessHelper.get(range::getLowerBound, null);
         if (ownedBounds.size() > 1) {
             lower = ownedBounds.get(0);
         }
-        Expression upper = SafeEmfAccess.get(range::getUpperBound, null);
+        Expression upper = this.safeEmfAccessHelper.get(range::getUpperBound, null);
         if (!ownedBounds.isEmpty()) {
             upper = ownedBounds.get(ownedBounds.size() - 1);
         }

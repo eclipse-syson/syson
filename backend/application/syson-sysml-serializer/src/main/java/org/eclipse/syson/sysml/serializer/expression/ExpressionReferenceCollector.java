@@ -35,7 +35,7 @@ import org.eclipse.syson.sysml.serializer.model.ModelReference;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.model.SafeEmfAccess;
 import org.eclipse.syson.sysml.serializer.model.StoredModel;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceNameMatcher;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.tokens.ReferenceNameSyntax;
@@ -65,6 +65,19 @@ public final class ExpressionReferenceCollector {
 
     private static final String MEMBER_ELEMENT_REFERENCE = "memberElement";
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final ReferenceNameMatcher referenceNameMatcherHelper = new ReferenceNameMatcher();
+
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
+
+    private final ReferenceTextScanner referenceTextScannerHelper = new ReferenceTextScanner();
+
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
+    private final ReferenceCandidateQueries referenceCandidates = new ReferenceCandidateQueries();
+
     private final Function<Expression, String> expressionText;
 
     private final ReferenceResolver referenceResolver;
@@ -75,7 +88,7 @@ public final class ExpressionReferenceCollector {
 
     private final ReferenceTargets referenceTargets;
 
-    private Map<String, List<TextOutput.Reference>> indexedReferencesByName;
+    private Map<String, List<ITextOutput.Reference>> indexedReferencesByName;
 
     private List<ReferenceRename> qualifiedIndexedRenames;
 
@@ -109,8 +122,8 @@ public final class ExpressionReferenceCollector {
      *            the expression
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> collect(final Expression expression) {
-        final List<TextOutput.Reference> references = new ArrayList<>();
+    public List<ITextOutput.Reference> collect(final Expression expression) {
+        final List<ITextOutput.Reference> references = new ArrayList<>();
         final String text = this.expressionText.apply(expression);
         this.collectExpressionReferencesInSubtree(expression, text, references);
         this.collectReferencesInSubtree(expression, text, references);
@@ -127,7 +140,7 @@ public final class ExpressionReferenceCollector {
      *            the rendered text
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> collect(final Element element,
+    public List<ITextOutput.Reference> collect(final Element element,
             final String text) {
         return this.collect(element, text, null);
     }
@@ -144,12 +157,12 @@ public final class ExpressionReferenceCollector {
      *            an extra target known to the caller, or {@code null}
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> collect(final Element element, final String text,
+    public List<ITextOutput.Reference> collect(final Element element, final String text,
             final EObject fallbackTarget) {
-        final List<TextOutput.Reference> candidates = new ArrayList<>();
+        final List<ITextOutput.Reference> candidates = new ArrayList<>();
         this.collectExpressionReferencesInSubtree(element, text, candidates);
         this.collectReferencesInSubtree(element, text, candidates);
-        final List<TextOutput.Reference> fallbackReferences = new ArrayList<>();
+        final List<ITextOutput.Reference> fallbackReferences = new ArrayList<>();
         if (fallbackTarget != null) {
             if (fallbackTarget instanceof final Element target) {
                 this.addVisibleAtomicReferences(fallbackReferences, text,
@@ -166,13 +179,13 @@ public final class ExpressionReferenceCollector {
     }
 
     /** Restores caller-known targets in gaps or unresolved occurrences without replacing scoped model bindings. */
-    private List<TextOutput.Reference> withFallbackTargets(final String text, final List<TextOutput.Reference> occurrences,
-            final List<TextOutput.Reference> fallbackReferences) {
+    private List<ITextOutput.Reference> withFallbackTargets(final String text, final List<ITextOutput.Reference> occurrences,
+            final List<ITextOutput.Reference> fallbackReferences) {
         if (fallbackReferences.isEmpty()) {
             return occurrences;
         }
-        final NavigableMap<Integer, TextOutput.Reference> indexed = this.indexedOccurrences(text, occurrences);
-        for (final Map.Entry<Integer, TextOutput.Reference> fallback : this.indexedOccurrences(text,
+        final NavigableMap<Integer, ITextOutput.Reference> indexed = this.indexedOccurrences(text, occurrences);
+        for (final Map.Entry<Integer, ITextOutput.Reference> fallback : this.indexedOccurrences(text,
                 this.visibleOccurrences(text, fallbackReferences)).entrySet()) {
             this.mergeFallback(indexed, fallback.getKey(), fallback.getValue());
         }
@@ -180,13 +193,13 @@ public final class ExpressionReferenceCollector {
     }
 
     /** Associates each occurrence with its position in the rendered text, keeping repeated names distinct. */
-    private NavigableMap<Integer, TextOutput.Reference> indexedOccurrences(final String text, final List<TextOutput.Reference> occurrences) {
-        final NavigableMap<Integer, TextOutput.Reference> indexed = new TreeMap<>();
+    private NavigableMap<Integer, ITextOutput.Reference> indexedOccurrences(final String text, final List<ITextOutput.Reference> occurrences) {
+        final NavigableMap<Integer, ITextOutput.Reference> indexed = new TreeMap<>();
         int offset = 0;
-        for (final TextOutput.Reference occurrence : occurrences) {
+        for (final ITextOutput.Reference occurrence : occurrences) {
             final ReferenceMatch match = this.referenceMatch(text, occurrence.name(), offset);
             if (match.start() >= 0) {
-                indexed.put(match.start(), new TextOutput.Reference(match.name(), occurrence.target()));
+                indexed.put(match.start(), new ITextOutput.Reference(match.name(), occurrence.target()));
                 offset = match.start() + match.name().length();
             }
         }
@@ -194,13 +207,13 @@ public final class ExpressionReferenceCollector {
     }
 
     /** Fills an unbound occurrence over the same text range, or adds a fallback that overlaps no scoped occurrence. */
-    private void mergeFallback(final NavigableMap<Integer, TextOutput.Reference> occurrences, final int start,
-            final TextOutput.Reference fallback) {
-        final Map.Entry<Integer, TextOutput.Reference> previous = occurrences.floorEntry(start);
+    private void mergeFallback(final NavigableMap<Integer, ITextOutput.Reference> occurrences, final int start,
+            final ITextOutput.Reference fallback) {
+        final Map.Entry<Integer, ITextOutput.Reference> previous = occurrences.floorEntry(start);
         if (previous != null && start < previous.getKey() + previous.getValue().name().length()) {
             if (previous.getKey() == start && previous.getValue().name().length() == fallback.name().length()
                     && previous.getValue().target() == null && fallback.target() != null) {
-                occurrences.put(start, new TextOutput.Reference(previous.getValue().name(), fallback.target()));
+                occurrences.put(start, new ITextOutput.Reference(previous.getValue().name(), fallback.target()));
             }
         } else {
             final Integer next = occurrences.ceilingKey(start);
@@ -214,16 +227,16 @@ public final class ExpressionReferenceCollector {
      * Matches each rendered path against its own expression's references before using the broader candidate pool.
      * Otherwise the two {@code a} occurrences in {@code x.a + y.a} lose their distinct targets when pooled by name.
      */
-    private List<TextOutput.Reference> scopedOccurrences(final Element element, final String text,
-            final List<TextOutput.Reference> candidates) {
+    private List<ITextOutput.Reference> scopedOccurrences(final Element element, final String text,
+            final List<ITextOutput.Reference> candidates) {
         final List<ExpressionSpan> spans = new ArrayList<>();
         this.collectExpressionSpans(element, text, 0, spans);
-        final List<TextOutput.Reference> occurrences = new ArrayList<>();
+        final List<ITextOutput.Reference> occurrences = new ArrayList<>();
         int offset = 0;
         for (final ExpressionSpan span : spans) {
             occurrences.addAll(this.visibleOccurrences(text.substring(offset, span.start()), candidates));
             final String pathText = text.substring(span.start(), span.end());
-            final List<TextOutput.Reference> pathReferences = new ArrayList<>();
+            final List<ITextOutput.Reference> pathReferences = new ArrayList<>();
             this.collectExpressionReferencesInSubtree(span.expression(), pathText, pathReferences);
             this.collectReferencesInSubtree(span.expression(), pathText, pathReferences);
             if (span.expression() instanceof final FeatureChainExpression chain) {
@@ -267,7 +280,7 @@ public final class ExpressionReferenceCollector {
             final String path = this.expressionText.apply(expression);
             int start = -1;
             if (!path.isBlank()) {
-                start = ReferenceTextScanner.firstReferenceIndex(text, path, from);
+                start = this.referenceTextScannerHelper.firstReferenceIndex(text, path, from);
             }
             if (start >= 0) {
                 span = new ExpressionSpan(start, start + path.length(), expression);
@@ -281,15 +294,15 @@ public final class ExpressionReferenceCollector {
      * A source or segment whose spelling is not found in the rendered path keeps no binding of its own: the text around
      * it is matched against the broader candidates instead.
      */
-    private List<TextOutput.Reference> chainOccurrences(final FeatureChainExpression chain, final String text,
-            final List<TextOutput.Reference> candidates) {
-        final List<TextOutput.Reference> occurrences = new ArrayList<>();
+    private List<ITextOutput.Reference> chainOccurrences(final FeatureChainExpression chain, final String text,
+            final List<ITextOutput.Reference> candidates) {
+        final List<ITextOutput.Reference> occurrences = new ArrayList<>();
         int offset = 0;
         for (final Expression source : this.navigation.operands(chain)) {
             final String sourceText = this.expressionText.apply(source);
             int start = -1;
             if (!sourceText.isBlank()) {
-                start = ReferenceTextScanner.firstReferenceIndex(text, sourceText, offset);
+                start = this.referenceTextScannerHelper.firstReferenceIndex(text, sourceText, offset);
             }
             if (start >= 0) {
                 occurrences.addAll(this.visibleOccurrences(text.substring(offset, start), candidates));
@@ -354,7 +367,7 @@ public final class ExpressionReferenceCollector {
         final List<ReferenceRename> renames = new ArrayList<>();
         this.collectReferenceRenamesInSubtree(element, renames);
         renames.addAll(this.qualifiedIndexedRenames);
-        return ReferenceTextScanner.replaceFirstReferences(text, renames);
+        return this.referenceTextScannerHelper.replaceFirstReferences(text, renames);
     }
 
     private void collectReferenceRenamesInSubtree(final Element element,
@@ -379,19 +392,9 @@ public final class ExpressionReferenceCollector {
      *            the target of the last segment, or {@code null}
      * @return one reference per segment
      */
-    public static List<TextOutput.Reference> atomicReferences(final String text,
+    public List<ITextOutput.Reference> atomicReferences(final String text,
             final EObject target) {
-        final List<String> segments = ReferenceTextScanner.referenceSegments(text);
-        final List<TextOutput.Reference> references = new ArrayList<>();
-        for (int index = 0; index < segments.size(); index++) {
-            EObject segmentTarget = null;
-            if (index == segments.size() - 1) {
-                segmentTarget = target;
-            }
-            references.add(new TextOutput.Reference(segments.get(index),
-                    segmentTarget));
-        }
-        return List.copyOf(references);
+        return this.referenceCandidates.atomicReferences(text, target);
     }
 
     /**
@@ -399,11 +402,11 @@ public final class ExpressionReferenceCollector {
      * walk cannot reach (for example ones held by elements outside it).
      */
     private void addVisibleIndexedReferences(
-            final List<TextOutput.Reference> references, final String text) {
-        final Map<String, List<TextOutput.Reference>> indexedReferences = this
+            final List<ITextOutput.Reference> references, final String text) {
+        final Map<String, List<ITextOutput.Reference>> indexedReferences = this
                 .indexReferences();
-        for (final String name : ReferenceTextScanner.referenceTokens(text)) {
-            final List<TextOutput.Reference> matches = indexedReferences
+        for (final String name : this.referenceTextScannerHelper.referenceTokens(text)) {
+            final List<ITextOutput.Reference> matches = indexedReferences
                     .get(name);
             if (matches != null && !matches.isEmpty()) {
                 references.add(matches.getFirst());
@@ -415,9 +418,9 @@ public final class ExpressionReferenceCollector {
      * Indexes the resolved dangling references by name on first use; subsequent calls return the cached index. Only
      * reference tracing reads it, and building it names every target of the model.
      */
-    private Map<String, List<TextOutput.Reference>> indexReferences() {
+    private Map<String, List<ITextOutput.Reference>> indexReferences() {
         if (this.indexedReferencesByName == null) {
-            final Map<String, List<TextOutput.Reference>> references = new HashMap<>();
+            final Map<String, List<ITextOutput.Reference>> references = new HashMap<>();
             for (final EObject referenceContext : this.context
                     .danglingReferenceIndex().contexts()) {
                 for (final String referenceName : this.context.danglingReferenceIndex()
@@ -429,7 +432,7 @@ public final class ExpressionReferenceCollector {
                 }
             }
             // Certify each spelling once; repeated occurrences must not rescan all of its model-wide candidates.
-            references.replaceAll((name, candidates) -> unambiguousIndexedReferences(candidates));
+            references.replaceAll((name, candidates) -> this.unambiguousIndexedReferences(candidates));
             this.indexedReferencesByName = references;
         }
         return this.indexedReferencesByName;
@@ -455,13 +458,13 @@ public final class ExpressionReferenceCollector {
                                 .contains(SysMLTokens.NAMESPACE_SEPARATOR))
                         .forEach(qualifiedRenames::add);
             }
-            this.qualifiedIndexedRenames = unambiguousQualifiedRenames(qualifiedRenames, bindings);
+            this.qualifiedIndexedRenames = this.unambiguousQualifiedRenames(qualifiedRenames, bindings);
         }
     }
 
     /** Collapses a nonempty index bucket only when every candidate denotes the same object. */
-    private static List<TextOutput.Reference> unambiguousIndexedReferences(final List<TextOutput.Reference> candidates) {
-        final TextOutput.Reference first = candidates.getFirst();
+    private List<ITextOutput.Reference> unambiguousIndexedReferences(final List<ITextOutput.Reference> candidates) {
+        final ITextOutput.Reference first = candidates.getFirst();
         if (candidates.stream().allMatch(candidate -> candidate.target() == first.target())) {
             return List.of(first);
         }
@@ -474,10 +477,10 @@ public final class ExpressionReferenceCollector {
      * can name different elements in different namespaces even when only one of those elements was renamed.
      * A null binding denotes an unresolved or ambiguous spelling and prevents a model-wide replacement.
      */
-    private static List<ReferenceRename> unambiguousQualifiedRenames(final List<ReferenceRename> qualifiedRenames,
+    private List<ReferenceRename> unambiguousQualifiedRenames(final List<ReferenceRename> qualifiedRenames,
             final Map<String, Element> bindings) {
         return qualifiedRenames.stream()
-                .filter(rename -> bindings.get(ReferenceNameMatcher.normalized(rename.original())) != null)
+                .filter(rename -> bindings.get(this.referenceNameMatcherHelper.normalized(rename.original())) != null)
                 .collect(Collectors.groupingBy(
                         ReferenceRename::original,
                         LinkedHashMap::new,
@@ -499,7 +502,7 @@ public final class ExpressionReferenceCollector {
             final List<Element> targets = this.resolvedTargets(referenceContext, reference);
             final List<String> spellings = this.context.danglingReferenceIndex().targets(referenceContext, referenceName);
             for (int index = 0; index < spellings.size(); index++) {
-                final String spelling = ReferenceNameMatcher.normalized(this.referenceResolver.referenceName(spellings.get(index)));
+                final String spelling = this.referenceNameMatcherHelper.normalized(this.referenceResolver.referenceName(spellings.get(index)));
                 Element target = null;
                 if (targets.size() == spellings.size()) {
                     target = targets.get(index);
@@ -569,7 +572,7 @@ public final class ExpressionReferenceCollector {
     /** Returns the installed Element targets of a reference, proxies included, without resolving them. */
     private List<Element> resolvedTargets(final EObject referenceContext,
             final EReference reference) {
-        return SafeEmfAccess.unresolvedValues(referenceContext, reference).stream()
+        return this.safeEmfAccessHelper.unresolvedValues(referenceContext, reference).stream()
                 .filter(Element.class::isInstance)
                 .map(Element.class::cast)
                 .toList();
@@ -593,10 +596,10 @@ public final class ExpressionReferenceCollector {
     }
 
     private void addIndexedReference(
-            final Map<String, List<TextOutput.Reference>> references,
+            final Map<String, List<ITextOutput.Reference>> references,
             final Element target) {
         final String name = this.context.nameRenderer().referenceName(target);
-        for (final TextOutput.Reference reference : this
+        for (final ITextOutput.Reference reference : this
                 .atomicReferenceOccurrences(name, target)) {
             references.computeIfAbsent(reference.name(),
                     ignored -> new ArrayList<>()).add(reference);
@@ -613,7 +616,7 @@ public final class ExpressionReferenceCollector {
      *            the referenced object, or {@code null}
      * @return one occurrence per segment
      */
-    public List<TextOutput.Reference> atomicReferenceOccurrences(
+    public List<ITextOutput.Reference> atomicReferenceOccurrences(
             final String text, final EObject target) {
         return this.atomicReferenceOccurrences(text, target, null, null);
     }
@@ -634,14 +637,14 @@ public final class ExpressionReferenceCollector {
      *            the EMF reference holding {@code target}, or {@code null}
      * @return one occurrence per segment; unmatched segments have a {@code null} target
      */
-    public List<TextOutput.Reference> atomicReferenceOccurrences(
+    public List<ITextOutput.Reference> atomicReferenceOccurrences(
             final String text, final EObject target,
             final EObject referenceContext, final EReference reference) {
         // The conjugation prefix of ~P::Pt is not part of the first segment's name.
-        final List<String> segments = ReferenceTextScanner.referenceSegments(ReferenceNameSyntax.withoutConjugation(text));
+        final List<String> segments = this.referenceTextScannerHelper.referenceSegments(this.referenceNameSyntaxHelper.withoutConjugation(text));
         if (target == null || segments.size() <= 1
                 || !(target instanceof final Element element)) {
-            return atomicReferences(text, target);
+            return this.atomicReferences(text, target);
         }
         final List<EObject> resolvedSegmentTargets =
                 this.resolvedSegmentTargets(segments, referenceContext,
@@ -650,7 +653,7 @@ public final class ExpressionReferenceCollector {
         if (segmentTargets.isEmpty()) {
             segmentTargets = this.ownershipSegmentTargets(segments, element);
         }
-        return references(segments, segmentTargets);
+        return this.references(segments, segmentTargets);
     }
 
     /**
@@ -659,14 +662,14 @@ public final class ExpressionReferenceCollector {
      */
     private List<EObject> ownershipSegmentTargets(
             final List<String> segments, final Element element) {
-        final Element namedElement = Objects.requireNonNullElse(StoredModel.originalPortDefinition(element), element);
+        final Element namedElement = Objects.requireNonNullElse(this.storedModelHelper.originalPortDefinition(element), element);
         final String referenceName = this.context.nameRenderer()
                 .referenceName(namedElement);
         final String declaredName = this.context.nameRenderer()
                 .declaredName(namedElement);
         int targetIndex = segments.size() - 1;
         for (int index = segments.size() - 1; index >= 0; index--) {
-            if (matchesTargetName(segments.get(index), referenceName,
+            if (this.matchesTargetName(segments.get(index), referenceName,
                     declaredName)) {
                 targetIndex = index;
                 break;
@@ -676,14 +679,14 @@ public final class ExpressionReferenceCollector {
                 Collections.nCopies(segments.size(), null));
         targets.set(targetIndex, element);
         if (this.matchesElementName(segments.get(targetIndex), namedElement)) {
-            Namespace owner = StoredModel.owningNamespace(namedElement);
+            Namespace owner = this.storedModelHelper.owningNamespace(namedElement);
             for (int index = targetIndex - 1;
                     index >= 0 && owner != null; index--) {
                 if (!this.matchesElementName(segments.get(index), owner)) {
                     break;
                 }
                 targets.set(index, owner);
-                owner = StoredModel.owningNamespace(owner);
+                owner = this.storedModelHelper.owningNamespace(owner);
             }
         }
         return targets;
@@ -719,11 +722,11 @@ public final class ExpressionReferenceCollector {
         return alignedTargets;
     }
 
-    private static List<TextOutput.Reference> references(
+    private List<ITextOutput.Reference> references(
             final List<String> segments, final List<EObject> targets) {
-        final List<TextOutput.Reference> references = new ArrayList<>();
+        final List<ITextOutput.Reference> references = new ArrayList<>();
         for (int index = 0; index < segments.size(); index++) {
-            references.add(new TextOutput.Reference(segments.get(index),
+            references.add(new ITextOutput.Reference(segments.get(index),
                     targets.get(index)));
         }
         return List.copyOf(references);
@@ -731,23 +734,23 @@ public final class ExpressionReferenceCollector {
 
     private boolean matchesElementName(final String segment,
             final Element element) {
-        return matchesTargetName(segment,
+        return this.matchesTargetName(segment,
                 this.context.nameRenderer().referenceName(element),
                 this.context.nameRenderer().declaredName(element));
     }
 
-    private static boolean matchesTargetName(final String segment,
+    private boolean matchesTargetName(final String segment,
             final String referenceName, final String declaredName) {
         return !referenceName.isBlank()
-                && ReferenceNameMatcher.equivalent(segment, referenceName)
+                && this.referenceNameMatcherHelper.equivalent(segment, referenceName)
                 || !declaredName.isBlank()
-                        && ReferenceNameMatcher.equivalent(segment,
+                        && this.referenceNameMatcherHelper.equivalent(segment,
                                 declaredName);
     }
 
     /** Collects the visible references held directly by each element and relationship of the owned subtree. */
     private void collectReferencesInSubtree(final Element element, final String text,
-            final List<TextOutput.Reference> references) {
+            final List<ITextOutput.Reference> references) {
         if (element == null) {
             return;
         }
@@ -768,7 +771,7 @@ public final class ExpressionReferenceCollector {
      */
     private void collectExpressionReferencesInSubtree(final Element element,
             final String text,
-            final List<TextOutput.Reference> references) {
+            final List<ITextOutput.Reference> references) {
         if (element == null) {
             return;
         }
@@ -791,7 +794,7 @@ public final class ExpressionReferenceCollector {
                                 this.referenceResolver.referenceName(target.name()),
                                 target.element()));
             }
-            for (final Element target : relationshipTargets(relationship)) {
+            for (final Element target : this.relationshipTargets(relationship)) {
                 this.addVisibleAtomicReferences(references, text,
                         this.context.nameRenderer().referenceName(target),
                         target);
@@ -813,12 +816,12 @@ public final class ExpressionReferenceCollector {
      */
     private void collectDirectReferences(final Element element,
             final String text,
-            final List<TextOutput.Reference> references) {
+            final List<ITextOutput.Reference> references) {
         if (element instanceof final FeatureReferenceExpression referenceExpression) {
             this.addVisibleFeatureReferencePath(referenceExpression, text, references);
         }
         if (element instanceof final Relationship relationship) {
-            relationshipTargets(relationship)
+            this.relationshipTargets(relationship)
                     .forEach(target -> this.addVisibleAtomicReferences(
                             references, text,
                             this.visibleReferenceName(text, target),
@@ -847,7 +850,7 @@ public final class ExpressionReferenceCollector {
 
     /** Adds the endpoint path of a feature reference expression, linked to its referenced feature, when visible. */
     private void addVisibleFeatureReferencePath(final FeatureReferenceExpression referenceExpression,
-            final String text, final List<TextOutput.Reference> references) {
+            final String text, final List<ITextOutput.Reference> references) {
         final String path = this.referenceResolver.endpointPath(referenceExpression);
         if (!path.isBlank()) {
             this.addVisibleAtomicReferences(references, text, path,
@@ -856,9 +859,9 @@ public final class ExpressionReferenceCollector {
         }
     }
 
-    private static List<Element> relationshipTargets(
+    private List<Element> relationshipTargets(
             final Relationship relationship) {
-        return StoredModel.targets(relationship);
+        return this.storedModelHelper.targets(relationship);
     }
 
     /**
@@ -881,7 +884,7 @@ public final class ExpressionReferenceCollector {
     }
 
     private void addVisibleAtomicReferences(
-            final List<TextOutput.Reference> references,
+            final List<ITextOutput.Reference> references,
             final String renderedText, final String referenceName,
             final EObject target) {
         this.addVisibleAtomicReferences(references, renderedText,
@@ -889,7 +892,7 @@ public final class ExpressionReferenceCollector {
     }
 
     private void addVisibleAtomicReferences(
-            final List<TextOutput.Reference> references,
+            final List<ITextOutput.Reference> references,
             final String renderedText, final String referenceName,
             final EObject target, final EObject referenceContext,
             final EReference reference) {
@@ -910,16 +913,16 @@ public final class ExpressionReferenceCollector {
      *            the candidate references, in any order
      * @return an immutable list in text order
      */
-    public List<TextOutput.Reference> visibleOccurrences(final String text,
-            final List<TextOutput.Reference> candidates) {
-        final List<TextOutput.Reference> available = distinctNames(
-                resolveQuotedTargets(candidates));
-        final List<TextOutput.Reference> occurrences = new ArrayList<>();
+    public List<ITextOutput.Reference> visibleOccurrences(final String text,
+            final List<ITextOutput.Reference> candidates) {
+        final List<ITextOutput.Reference> available = this.distinctNames(
+                this.resolveQuotedTargets(candidates));
+        final List<ITextOutput.Reference> occurrences = new ArrayList<>();
         int offset = 0;
         while (offset < text.length()) {
-            TextOutput.Reference next = null;
+            ITextOutput.Reference next = null;
             ReferenceMatch nextMatch = null;
-            for (final TextOutput.Reference candidate : available) {
+            for (final ITextOutput.Reference candidate : available) {
                 final ReferenceMatch match = this.referenceMatch(text,
                         candidate.name(), offset);
                 if (this.isPreferredOccurrence(match, candidate, nextMatch, next)) {
@@ -931,7 +934,7 @@ public final class ExpressionReferenceCollector {
                 break;
             }
             occurrences.add(
-                    new TextOutput.Reference(nextMatch.name(), next.target()));
+                    new ITextOutput.Reference(nextMatch.name(), next.target()));
             offset = nextMatch.start() + nextMatch.name().length();
         }
         return List.copyOf(occurrences);
@@ -945,40 +948,18 @@ public final class ExpressionReferenceCollector {
      *            the candidate references
      * @return the candidates in the same order
      */
-    public static List<TextOutput.Reference> resolveQuotedTargets(
-            final List<TextOutput.Reference> candidates) {
-        final Map<String, EObject> targetsByName = new HashMap<>();
-        for (final TextOutput.Reference candidate : candidates) {
-            if (candidate.target() != null) {
-                final String name = ReferenceNameMatcher.normalized(candidate.name());
-                if (!targetsByName.containsKey(name)) {
-                    targetsByName.put(name, candidate.target());
-                } else if (targetsByName.get(name) != candidate.target()) {
-                    targetsByName.put(name, null);
-                }
-            }
-        }
-        return candidates.stream().map(candidate -> {
-            if (candidate.target() != null || !isQuoted(candidate.name())) {
-                return candidate;
-            }
-            final EObject target = targetsByName.get(
-                    ReferenceNameMatcher.normalized(candidate.name()));
-            TextOutput.Reference resolved = candidate;
-            if (target != null) {
-                resolved = new TextOutput.Reference(candidate.name(), target);
-            }
-            return resolved;
-        }).toList();
+    public List<ITextOutput.Reference> resolveQuotedTargets(
+            final List<ITextOutput.Reference> candidates) {
+        return this.referenceCandidates.resolveQuotedTargets(candidates);
     }
 
     /** Keeps one candidate per spelling, preferring a resolved target, in first-seen order. */
-    private static List<TextOutput.Reference> distinctNames(
-            final List<TextOutput.Reference> candidates) {
-        final Map<String, TextOutput.Reference> byName =
+    private List<ITextOutput.Reference> distinctNames(
+            final List<ITextOutput.Reference> candidates) {
+        final Map<String, ITextOutput.Reference> byName =
                 new LinkedHashMap<>();
-        for (final TextOutput.Reference candidate : candidates) {
-            final TextOutput.Reference existing = byName.putIfAbsent(
+        for (final ITextOutput.Reference candidate : candidates) {
+            final ITextOutput.Reference existing = byName.putIfAbsent(
                     candidate.name(), candidate);
             if (existing != null && existing.target() == null
                     && candidate.target() != null) {
@@ -988,31 +969,27 @@ public final class ExpressionReferenceCollector {
         return List.copyOf(byName.values());
     }
 
-    private static boolean isQuoted(final String name) {
-        return name.length() > 1
-                && name.startsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER)
-                && name.endsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER);
-    }
+
 
     /** Tells whether a candidate match comes first in the text, or wins at the same position. */
     private boolean isPreferredOccurrence(final ReferenceMatch candidateMatch,
-            final TextOutput.Reference candidate,
+            final ITextOutput.Reference candidate,
             final ReferenceMatch currentMatch,
-            final TextOutput.Reference current) {
+            final ITextOutput.Reference current) {
         boolean result = candidateMatch.start() >= 0;
         if (result && currentMatch != null
                 && candidateMatch.start() >= currentMatch.start()) {
-            result = preferredAtSamePosition(candidateMatch, candidate,
+            result = this.preferredAtSamePosition(candidateMatch, candidate,
                     currentMatch, current);
         }
         return result;
     }
 
-    private static boolean preferredAtSamePosition(
+    private boolean preferredAtSamePosition(
             final ReferenceMatch candidateMatch,
-            final TextOutput.Reference candidate,
+            final ITextOutput.Reference candidate,
             final ReferenceMatch currentMatch,
-            final TextOutput.Reference current) {
+            final ITextOutput.Reference current) {
         boolean preferred = false;
         if (candidateMatch.start() == currentMatch.start()) {
             final int lengthDifference = candidateMatch.name().length()
@@ -1032,7 +1009,7 @@ public final class ExpressionReferenceCollector {
         ReferenceMatch match = new ReferenceMatch(-1, "");
         if (name != null && !name.isBlank()) {
             final int start = text.indexOf(name, offset);
-            final String leaf = leafAfterLastSeparator(name);
+            final String leaf = this.leafAfterLastSeparator(name);
             if (start >= 0) {
                 match = new ReferenceMatch(start, name);
             } else if (leaf != null) {
@@ -1043,8 +1020,8 @@ public final class ExpressionReferenceCollector {
     }
 
     /** Returns what follows the last {@code ::} or {@code .} of a spelling, or {@code null} when it has none. */
-    private static String leafAfterLastSeparator(final String name) {
-        final String segment = ReferenceTextScanner.lastReferenceSegment(name);
+    private String leafAfterLastSeparator(final String name) {
+        final String segment = this.referenceTextScannerHelper.lastReferenceSegment(name);
         String leaf = null;
         if (!segment.equals(name)) {
             leaf = segment;

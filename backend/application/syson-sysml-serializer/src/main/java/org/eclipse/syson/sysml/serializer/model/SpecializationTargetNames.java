@@ -44,6 +44,9 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  */
 public final class SpecializationTargetNames {
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
     private final ModelNavigation navigation;
 
     private final ReferenceTargets referenceTargets;
@@ -273,7 +276,7 @@ public final class SpecializationTargetNames {
     private String directReferenceSubsettingTargetName(final ReferenceSubsetting relationship, final DanglingReferenceIndex danglingReferences,
             final Function<Element, String> resolvedName) {
         String name = this.referencedFeatureName(relationship, danglingReferences, resolvedName);
-        final Element referencedFeature = StoredModel.value(relationship, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencedFeature());
+        final Element referencedFeature = this.storedModelHelper.value(relationship, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencedFeature());
         if (referencedFeature != null && referencedFeature.eContainer() == relationship) {
             final List<String> segments = this.nestedTargets.directFeatureChainNames(referencedFeature, danglingReferences);
             if (!segments.isEmpty()) {

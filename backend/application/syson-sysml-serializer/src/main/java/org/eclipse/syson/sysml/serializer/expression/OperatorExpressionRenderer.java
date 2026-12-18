@@ -44,7 +44,13 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class OperatorExpressionRenderer {
+public final class OperatorExpressionRenderer {
+
+    private final ExpressionPathSupport expressionPathSupportHelper = new ExpressionPathSupport();
+
+    private final OperatorPrecedence operatorPrecedenceHelper = new OperatorPrecedence();
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final ExpressionRenderer expressionRenderer;
 
@@ -76,7 +82,7 @@ final class OperatorExpressionRenderer {
      * @param context
      *            the run's context
      */
-    OperatorExpressionRenderer(final ExpressionRenderer expressionRenderer,
+    public OperatorExpressionRenderer(final ExpressionRenderer expressionRenderer,
             final ReferenceResolver referenceResolver,
             final InvocationExpressionRenderer invocationRenderer,
             final OperatorOperandResolver operandResolver,
@@ -156,11 +162,11 @@ final class OperatorExpressionRenderer {
     private String groupedInParent(final String text, final String operator, final String parentOperator,
             final boolean rightOperand) {
         if (text.isBlank() || SysMLTokens.ALL_KEYWORD.equals(operator)
-                || !OperatorPrecedence.mustParenthesize(operator, parentOperator, rightOperand)
-                || ExpressionPathSupport.isEnclosedInParentheses(text)) {
+                || !this.operatorPrecedenceHelper.mustParenthesize(operator, parentOperator, rightOperand)
+                || this.expressionPathSupportHelper.isEnclosedInParentheses(text)) {
             return text;
         }
-        return ExpressionPathSupport.parenthesized(text);
+        return this.expressionPathSupportHelper.parenthesized(text);
     }
 
     private String unaryOperatorText(final List<Expression> operands, final String operator) {
@@ -240,8 +246,8 @@ final class OperatorExpressionRenderer {
     private String classificationSourceText(final List<Expression> operands, final String operator) {
         String source = this.firstOperandText(operands);
         if (!operands.isEmpty() && !this.isImplicitSelfCast(operands.get(0))
-                && OperatorPrecedence.mustParenthesizeClassificationSource(operands.get(0), source, operator)) {
-            source = ExpressionPathSupport.parenthesized(source);
+                && this.operatorPrecedenceHelper.mustParenthesizeClassificationSource(operands.get(0), source, operator)) {
+            source = this.expressionPathSupportHelper.parenthesized(source);
         }
         return source;
     }
@@ -274,7 +280,7 @@ final class OperatorExpressionRenderer {
             return "";
         }
         String text;
-        if (SourceSyntax.isRootParserEntry(this.context.options(), expression,
+        if (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), expression,
                 ParserFragments.SEQUENCE_EXPRESSION)) {
             text = String.join(SysMLTokens.ARGUMENT_SEPARATOR, this.sequenceOperandElements(operands));
         } else {
@@ -296,8 +302,8 @@ final class OperatorExpressionRenderer {
         String operandText = this.expressionRenderer.expressionText(operand, SysMLTokens.NOT_OPERATOR, true);
         final boolean groupedInSource = this.adapters.hasTextAdapter(operand, ITextAdapter.PARENTHESIZED_EXPRESSION)
                 && !operandText.startsWith(SysMLTokens.OPEN_PARENTHESIS);
-        if (groupedInSource || OperatorPrecedence.mustParenthesizeUnaryOperand(operand, operandText)) {
-            operandText = ExpressionPathSupport.parenthesized(operandText);
+        if (groupedInSource || this.operatorPrecedenceHelper.mustParenthesizeUnaryOperand(operand, operandText)) {
+            operandText = this.expressionPathSupportHelper.parenthesized(operandText);
         }
         return SysMLTokens.NOT_OPERATOR + SysMLTokens.SPACE + operandText;
     }
@@ -309,8 +315,8 @@ final class OperatorExpressionRenderer {
      */
     private String prefixUnaryText(final String operator, final Expression operand) {
         String operandText = this.expressionRenderer.expressionText(operand, operator, true);
-        if (OperatorPrecedence.mustParenthesizeUnaryOperand(operand, operandText)) {
-            operandText = ExpressionPathSupport.parenthesized(operandText);
+        if (this.operatorPrecedenceHelper.mustParenthesizeUnaryOperand(operand, operandText)) {
+            operandText = this.expressionPathSupportHelper.parenthesized(operandText);
         }
         return operator + operandText;
     }
@@ -329,8 +335,8 @@ final class OperatorExpressionRenderer {
      */
     private String postfixSourceText(final Expression source) {
         final String text = this.expressionRenderer.expressionText(source);
-        if (OperatorPrecedence.mustParenthesizePostfixSource(source, text)) {
-            return ExpressionPathSupport.parenthesized(text);
+        if (this.operatorPrecedenceHelper.mustParenthesizePostfixSource(source, text)) {
+            return this.expressionPathSupportHelper.parenthesized(text);
         }
         return text;
     }
@@ -354,7 +360,7 @@ final class OperatorExpressionRenderer {
         } else {
             source = this.firstOperandText(operands);
             if (this.mustParenthesizeCastSource(operands.get(0), source)) {
-                source = ExpressionPathSupport.parenthesized(source);
+                source = this.expressionPathSupportHelper.parenthesized(source);
             }
         }
         final String type = this.operatorReturnType(expression);
@@ -372,7 +378,7 @@ final class OperatorExpressionRenderer {
         final boolean sourceGroupedInParsedText = this.adapters.hasTextAdapter(source, ITextAdapter.PARENTHESIZED_EXPRESSION)
                 && !sourceText.startsWith(SysMLTokens.OPEN_PARENTHESIS);
         return sourceGroupedInParsedText
-                || OperatorPrecedence.mustParenthesizeClassificationSource(source, sourceText, SysMLTokens.AS_KEYWORD);
+                || this.operatorPrecedenceHelper.mustParenthesizeClassificationSource(source, sourceText, SysMLTokens.AS_KEYWORD);
     }
 
     private String typedOperatorText(final String source, final String operatorInfix, final String type) {
@@ -396,7 +402,7 @@ final class OperatorExpressionRenderer {
                     + SysMLTokens.ELSE_INFIX
                     + this.conditionalBranchText(operands.get(2));
             if (!parentOperator.isBlank()) {
-                text = ExpressionPathSupport.parenthesized(text);
+                text = this.expressionPathSupportHelper.parenthesized(text);
             }
         }
         return text;
@@ -442,8 +448,8 @@ final class OperatorExpressionRenderer {
         String text = builder.append(this.expressionRenderer.directTrailingCommentText(expression)).toString();
         final boolean explicitParentheses = this.adapters.hasTextAdapter(expression, ITextAdapter.PARENTHESIZED_EXPRESSION)
                 && !text.startsWith(SysMLTokens.OPEN_PARENTHESIS);
-        if (explicitParentheses || OperatorPrecedence.mustParenthesize(operator, parentOperator, rightOperand)) {
-            text = ExpressionPathSupport.parenthesized(text);
+        if (explicitParentheses || this.operatorPrecedenceHelper.mustParenthesize(operator, parentOperator, rightOperand)) {
+            text = this.expressionPathSupportHelper.parenthesized(text);
         }
         return text;
     }
@@ -456,9 +462,9 @@ final class OperatorExpressionRenderer {
                 && !(nested instanceof FeatureChainExpression)
                 && !SysMLTokens.OPEN_BRACKET.equals(nested.getOperator())
                 && !SysMLTokens.INDEX_OPERATOR.equals(nested.getOperator());
-        if ((compositeValue || OperatorPrecedence.mustParenthesizePostfixSource(value, valueText))
-                && !ExpressionPathSupport.isEnclosedInParentheses(valueText)) {
-            valueText = ExpressionPathSupport.parenthesized(valueText);
+        if ((compositeValue || this.operatorPrecedenceHelper.mustParenthesizePostfixSource(value, valueText))
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(valueText)) {
+            valueText = this.expressionPathSupportHelper.parenthesized(valueText);
         }
         return valueText + SysMLTokens.SPACE + SysMLTokens.OPEN_BRACKET
                 + this.indexArgumentsText(operands.get(1)) + SysMLTokens.CLOSE_BRACKET;
@@ -632,9 +638,9 @@ final class OperatorExpressionRenderer {
             final boolean rightOperand) {
         String text = this.expressionRenderer.expressionText(operand, operator, rightOperand);
         final boolean explicitParentheses = this.adapters.hasTextAdapter(operand, ITextAdapter.PARENTHESIZED_EXPRESSION)
-                && !ExpressionPathSupport.isEnclosedInParentheses(text);
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(text);
         if (explicitParentheses) {
-            text = ExpressionPathSupport.parenthesized(text);
+            text = this.expressionPathSupportHelper.parenthesized(text);
         }
         return text;
     }
@@ -727,7 +733,7 @@ final class OperatorExpressionRenderer {
             elements = this.sequenceOperandElements(this.operandResolver.operands(operatorExpression));
         } else {
             final String text = this.expressionRenderer.expressionText(expression);
-            if (ExpressionPathSupport.isCommentOnlyText(text)) {
+            if (this.expressionPathSupportHelper.isCommentOnlyText(text)) {
                 elements = List.of();
             } else {
                 elements = List.of(text);

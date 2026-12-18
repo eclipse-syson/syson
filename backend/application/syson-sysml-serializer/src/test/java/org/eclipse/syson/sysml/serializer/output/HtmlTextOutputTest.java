@@ -51,7 +51,7 @@ class HtmlTextOutputTest {
      */
     @Test
     void rendersStandaloneHighlightedHtml() {
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.raw(
@@ -79,7 +79,7 @@ class HtmlTextOutputTest {
         ElementUtil.setElementIdOf(outer, "package-<&\"");
         final Element inner = SysMLFactory.eINSTANCE.createPartUsage();
         ElementUtil.setElementIdOf(inner, "part-1");
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.beginElement(outer).beginElement(inner).token("part").space()
@@ -105,7 +105,7 @@ class HtmlTextOutputTest {
         final Element identified = SysMLFactory.eINSTANCE.createAttributeUsage();
         final String elementId = ElementUtil.getElementIdOf(identified);
         final Element unidentified = SysMLFactory.eINSTANCE.createAttributeUsage();
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.beginElement(identified).token("attribute").space().token("value")
@@ -125,7 +125,7 @@ class HtmlTextOutputTest {
      */
     @Test
     void keepsLexerAndTraceOffsetsAlignedAfterSupplementaryUnicodeCharacters() {
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.raw("attribute emoji = \"\uD83D\uDE00\"; part next;");
@@ -143,7 +143,7 @@ class HtmlTextOutputTest {
      */
     @Test
     void preservesTextOutputMarkSemantics() {
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
         final int mark = output.mark();
 
@@ -164,7 +164,7 @@ class HtmlTextOutputTest {
     void exposesReferenceTargetMetadataWithoutChangingVisibleText() {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
         ElementUtil.setElementIdOf(target, "target-1");
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.token("ref").space().referenceName("Target", target).token(";");
@@ -188,7 +188,7 @@ class HtmlTextOutputTest {
     void rendersNavigableReferencesAndElementAnchors() {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
         ElementUtil.setElementIdOf(target, "target-1");
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION),
                 ignored -> Optional.of("../library/Target.html#element-target-1"));
 
@@ -210,11 +210,11 @@ class HtmlTextOutputTest {
     @ValueSource(strings = { "\n", "\r\n", "\r" })
     void linksReferenceAfterLineComment(final String lineEnding) {
         final Element target = SysMLFactory.eINSTANCE.createPartUsage();
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION),
                 ignored -> Optional.of("#target"));
 
-        output.referenceText("x + // note" + lineEnding + "target", List.of(new TextOutput.Reference("target", target)));
+        output.referenceText("x + // note" + lineEnding + "target", List.of(new ITextOutput.Reference("target", target)));
 
         assertTrue(output.content().contains("href=\"#target\""), output.content());
     }
@@ -226,7 +226,7 @@ class HtmlTextOutputTest {
     void keepsUnnavigableReferencesAsSpans() {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
         ElementUtil.setElementIdOf(target, "target-1");
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION),
                 ignored -> Optional.empty());
 
@@ -251,7 +251,7 @@ class HtmlTextOutputTest {
                 SysMLFactory.eINSTANCE.createOwningMembership();
         membership.setOwnedMemberElement(omittedTarget);
         outer.getOwnedRelationship().add(membership);
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION),
                 ignored -> Optional.of("#element-implicit"));
 
@@ -280,7 +280,7 @@ class HtmlTextOutputTest {
         membership.setIsImplied(true);
         membership.setOwnedMemberElement(hiddenTarget);
         outer.getOwnedRelationship().add(membership);
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION),
                 ignored -> Optional.of("#element-implicit"));
 
@@ -297,7 +297,7 @@ class HtmlTextOutputTest {
      */
     @Test
     void preservesReferenceMetadataFallbackForDanglingNames() {
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.referenceName("Missing::Target", null);
@@ -316,7 +316,7 @@ class HtmlTextOutputTest {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
         ((InternalEObject) target)
                 .eSetProxyURI(URI.createURI("sysml:/model.sysml#Target"));
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.referenceName("Target", target);
@@ -332,11 +332,11 @@ class HtmlTextOutputTest {
     void marksReferencesInsideCompositeText() {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
         ElementUtil.setElementIdOf(target, "target-2");
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.referenceText("source + Target",
-                List.of(new TextOutput.Reference("Target", target)));
+                List.of(new ITextOutput.Reference("Target", target)));
 
         final String html = output.content();
         assertTrue(html.contains("data-reference-target-id=\"target-2\""));
@@ -352,11 +352,11 @@ class HtmlTextOutputTest {
     void matchesReferencesOnWholeTokens() {
         final Element target = SysMLFactory.eINSTANCE.createPackage();
         ElementUtil.setElementIdOf(target, "target-a");
-        final TextOutput output = new HtmlTextOutput(
+        final ITextOutput output = new HtmlTextOutput(
                 new FormattingOptions(LINE_FEED, INDENTATION));
 
         output.referenceText("\"a\" + ab + a + 'x.a'",
-                List.of(new TextOutput.Reference("a", target), new TextOutput.Reference("P::'x.a'", target)));
+                List.of(new ITextOutput.Reference("a", target), new ITextOutput.Reference("P::'x.a'", target)));
 
         final String html = output.content();
         final String referenceStart = "title=\"Reference -&gt; Package - target-a\"><span class=\"syntax-identifier\">";
@@ -370,8 +370,8 @@ class HtmlTextOutputTest {
     void skipsCommentsWhenMatchingReferences() {
         for (final String comment : List.of("/* target */", "//* target */", "// target\n")) {
             final Element target = SysMLFactory.eINSTANCE.createFeature();
-            final TextOutput output = new HtmlTextOutput(new FormattingOptions(LINE_FEED, INDENTATION));
-            output.referenceText(comment + " target", List.of(new TextOutput.Reference("target", target)));
+            final ITextOutput output = new HtmlTextOutput(new FormattingOptions(LINE_FEED, INDENTATION));
+            output.referenceText(comment + " target", List.of(new ITextOutput.Reference("target", target)));
 
             final String html = output.content();
             final int reference = html.indexOf("<span class=\"sysml-reference\"");

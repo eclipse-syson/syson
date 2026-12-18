@@ -44,7 +44,7 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class SpecializationFactsCollector {
+public final class SpecializationFactsCollector {
 
     private final ExpressionRenderer expressions;
 
@@ -70,7 +70,7 @@ final class SpecializationFactsCollector {
      * @param context
      *            the serialization context
      */
-    SpecializationFactsCollector(final ExpressionRenderer expressions,
+    public SpecializationFactsCollector(final ExpressionRenderer expressions,
             final ElementSyntaxQueries syntax,
             final SerializationContext context) {
         this.expressions = expressions;
@@ -132,22 +132,22 @@ final class SpecializationFactsCollector {
         final DanglingReferenceIndex danglingReferences = this.context.danglingReferenceIndex();
         final Function<Element, String> resolvedName = this.context.nameRenderer()::referenceName;
         final SourceItem item = switch (relationship) {
-            case FeatureTyping typing -> item(ClauseKind.TYPING, typing,
+            case FeatureTyping typing -> this.item(ClauseKind.TYPING, typing,
                     List.of(this.specializationTargets.featureTypeName(typing, danglingReferences, resolvedName)));
-            case Redefinition redefinition -> item(ClauseKind.REDEFINITION, redefinition,
+            case Redefinition redefinition -> this.item(ClauseKind.REDEFINITION, redefinition,
                     this.specializationTargets.redefinedFeatureNamesForRelationship(redefinition, danglingReferences,
                             resolvedName));
-            case ReferenceSubsetting reference -> item(ClauseKind.REFERENCE_SUBSETTING, reference,
+            case ReferenceSubsetting reference -> this.item(ClauseKind.REFERENCE_SUBSETTING, reference,
                     List.of(this.specializationTargets.referencedFeatureName(reference, danglingReferences,
                             resolvedName)));
-            case Subsetting subsetting when isCrossSubsetting(subsetting) -> item(ClauseKind.CROSS_SUBSETTING,
+            case Subsetting subsetting when this.isCrossSubsetting(subsetting) -> this.item(ClauseKind.CROSS_SUBSETTING,
                     subsetting,
                     List.of(this.specializationTargets.crossedFeatureName(subsetting, danglingReferences,
                             resolvedName)));
-            case Subsetting subsetting -> item(ClauseKind.SUBSETTING, subsetting,
+            case Subsetting subsetting -> this.item(ClauseKind.SUBSETTING, subsetting,
                     this.specializationTargets.subsettedFeatureNamesForRelationship(subsetting, danglingReferences,
                             resolvedName));
-            case Subclassification subclassification -> item(ClauseKind.SUBCLASSIFICATION, subclassification,
+            case Subclassification subclassification -> this.item(ClauseKind.SUBCLASSIFICATION, subclassification,
                     List.of(this.specializationTargets.supertypeName(subclassification, danglingReferences,
                             resolvedName)));
             default -> null;
@@ -159,7 +159,7 @@ final class SpecializationFactsCollector {
     }
 
     /** Builds an item from its non-blank target names, or returns {@code null} when none is left. */
-    private static SourceItem item(final ClauseKind kind, final Relationship relationship, final List<String> names) {
+    private SourceItem item(final ClauseKind kind, final Relationship relationship, final List<String> names) {
         final List<String> nonBlankNames = names.stream().filter(name -> !name.isBlank()).toList();
         if (nonBlankNames.isEmpty()) {
             return null;
@@ -168,7 +168,7 @@ final class SpecializationFactsCollector {
     }
 
     /** Tells whether the subsetting is exactly a {@code CrossSubsetting}, written {@code =>} rather than {@code :>}. */
-    private static boolean isCrossSubsetting(final Subsetting subsetting) {
+    private boolean isCrossSubsetting(final Subsetting subsetting) {
         return subsetting.eClass() == SysMLPackage.eINSTANCE.getCrossSubsetting();
     }
 

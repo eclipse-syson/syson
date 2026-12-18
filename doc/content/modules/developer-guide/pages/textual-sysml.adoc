@@ -39,9 +39,9 @@ String normalized = serializer.serialize(omgElement);
 String roundTrip = serializer.serialize(parseResult, SerializationOptions.defaults().withMode(SerializationMode.ROUND_TRIP));
 
 // Every option, and HTML output.
-SerializationRequest request = SerializationRequest.forElement(root)
+SerializationRequest request = new SerializationRequest(root)
         .withOptions(SerializationOptions.defaults())
-        .withDanglingReferences(DanglingReferenceIndex.from(danglingLinks))
+        .withDanglingReferences(new DanglingReferenceIndex(danglingLinks))
         .withContextualNames((target, context) -> shortestVisibleName(target, context))
         .withReferencePaths(referencePathResolver);
 String text = serializer.serialize(request);
@@ -84,7 +84,7 @@ A many-valued reference that the metamodel computes as a union, such as `Relatio
 * *Names and qualified names* are computed from declared names and containment.
 An unnamed feature takes its name from the target of its first owned redefinition, or from the referenced feature for a variant.
 * *Name lookups* that check whether a parser spelling still designates its target follow owned memberships only (`ContainmentNameLookup`).
-A spelling that is only visible through an import or an inherited membership is checked against the target's qualified name instead, or confirmed by your `ReferencePathResolver`.
+A spelling that is only visible through an import or an inherited membership is checked against the target's qualified name instead, or confirmed by your `IReferencePathResolver`.
 * *Element IDs* already stored on the elements supply the HTML anchors.
 
 `SideEffectFreeSerializationTest` exercises representative fixtures from the corpus with resolved targets and with unresolvable proxies.
@@ -97,20 +97,20 @@ For each reference, `ReferenceTargets` uses the installed target and any spellin
 * *The parser spelling*, taken from the `DanglingReferenceIndex`, when it still designates the target installed in the model.
 In round-trip mode this can preserve a short name, alias path, or quoted form.
 A spelling that designates another element is dropped, because the target was renamed or retargeted after parsing, and writing the old spelling would reparse into a different model.
-* *The installed target*, named by the caller's `ReferenceNameResolver` when one is supplied.
+* *The installed target*, named by the caller's `IReferenceNameResolver` when one is supplied.
 Otherwise it is named by its qualified name, provided each step of that name is unambiguous, and else by its declared or effective name.
 * *The parser spelling alone*, when no target is installed, which is the case for a reference the linker could not resolve.
 Without these spellings, such a reference cannot be written back, so pass the parse result, or a `DanglingReferenceIndex`, whenever one exists.
 
 Proxies are named without being resolved:
 
-* The caller's `ReferenceNameResolver` can name the proxy.
+* The caller's `IReferenceNameResolver` can name the proxy.
 In normalized output, this lets a caller reflect a rename even when the parser captured an older spelling.
 Round-trip output can keep the recorded spelling for a proxy.
 * With neither a contextual name nor a retained spelling available, the serializer falls back to the proxy URI fragment.
 This gives a valid reference when the fragment is a name.
 A proxy whose fragment is an identifier produces that identifier, which the parser will not resolve.
-* In HTML output, the proxy itself is passed to the `HtmlReferenceLinkResolver`, and its URI is exposed as a data attribute.
+* In HTML output, the proxy itself is passed to the `IHtmlReferenceLinkResolver`, and its URI is exposed as a data attribute.
 
 === Relationships implied by the SysML logic
 
@@ -149,16 +149,16 @@ All hooks are optional and set on `SerializationRequest`.
 `forParseResult(...)` sets it from the parse result.
 The {product} integration rebuilds the index from spellings retained on the SysON objects.
 
-| `withContextualNames(ReferenceNameResolver)`
+| `withContextualNames(IReferenceNameResolver)`
 | Chooses the name written for a target from a given context, typically the shortest name that the visible imports allow.
 The returned text is written verbatim, so it must be a valid, escaped reference that resolves back to the target.
 An empty answer keeps the default name.
 
-| `withReferencePaths(ReferencePathResolver)`
+| `withReferencePaths(IReferencePathResolver)`
 | Confirms the target of each segment of a qualified reference, as the linker resolved it.
 It lets round-trip output keep alias paths, and lets HTML output link each segment.
 
-| `withHtmlLinks(HtmlReferenceLinkResolver)`
+| `withHtmlLinks(IHtmlReferenceLinkResolver)`
 | Makes references in HTML output navigable.
 Return a URL with a trusted scheme. The serializer applies attribute escaping when it writes the URL into `href`.
 |===

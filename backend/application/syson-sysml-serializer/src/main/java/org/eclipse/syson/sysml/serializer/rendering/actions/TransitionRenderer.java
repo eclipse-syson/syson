@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
 import org.eclipse.syson.sysml.serializer.SerializationOptions;
@@ -26,11 +26,11 @@ import org.eclipse.syson.sysml.serializer.model.NestedTargetSearch;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
-import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
+import org.eclipse.syson.sysml.serializer.syntax.SourceNoteRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.AssignmentActionUsage;
@@ -57,9 +57,16 @@ import org.omg.sysml.lang.sysml.TransitionUsage;
  */
 public final class TransitionRenderer {
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SourceNoteRenderer sourceNoteRendererHelper = new SourceNoteRenderer();
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -98,7 +105,7 @@ public final class TransitionRenderer {
      *            provides the inline texts of trigger and effect actions
      */
     public TransitionRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -128,13 +135,13 @@ public final class TransitionRenderer {
     public void serializeTransitionUsage(final Element transitionUsage) {
         final TransitionParts parts = this.transitionParts(transitionUsage);
         final ParserFragment fragment = this.parserFragment(transitionUsage);
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.writeTransitionDeclaration(transitionUsage, parts, fragment);
         this.writeTransitionSource(transitionUsage, parts);
         if (this.mustRenderDefaultTargetSuccession(transitionUsage, parts)) {
             output.token(SysMLTokens.ELSE_KEYWORD).space();
             this.referenceWriter.writeReferencePath(output, parts.target(), parts.targetElement());
-            CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(parts.targetElement()));
+            this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(parts.targetElement()));
         } else {
             this.writeTransitionTriggerGuardAndEffect(parts);
             output.space().token(SysMLTokens.THEN_KEYWORD);
@@ -254,13 +261,13 @@ public final class TransitionRenderer {
     /** Identifies the standalone parser fragment, if any, whose grammar rule the transition is serialized for. */
     private ParserFragment parserFragment(final Element transitionUsage) {
         final SerializationOptions options = this.context.options();
-        final boolean targetTransitionMember = SourceSyntax.isParserEntryChild(options, transitionUsage,
+        final boolean targetTransitionMember = this.sourceSyntaxHelper.isParserEntryChild(options, transitionUsage,
                 ParserFragments.TARGET_TRANSITION_USAGE_MEMBER);
-        final boolean targetTransitionRoot = SourceSyntax.isRootParserEntry(options, transitionUsage,
+        final boolean targetTransitionRoot = this.sourceSyntaxHelper.isRootParserEntry(options, transitionUsage,
                 ParserFragments.TARGET_TRANSITION_USAGE);
-        final boolean guardedSuccession = SourceSyntax.isRootParserEntry(options, transitionUsage,
+        final boolean guardedSuccession = this.sourceSyntaxHelper.isRootParserEntry(options, transitionUsage,
                 ParserFragments.GUARDED_SUCCESSION)
-                || SourceSyntax.isParserEntryChild(options, transitionUsage, ParserFragments.GUARDED_SUCCESSION_MEMBER);
+                || this.sourceSyntaxHelper.isParserEntryChild(options, transitionUsage, ParserFragments.GUARDED_SUCCESSION_MEMBER);
         return new ParserFragment(targetTransitionMember, targetTransitionRoot, guardedSuccession);
     }
 
@@ -272,7 +279,7 @@ public final class TransitionRenderer {
      */
     private void writeTransitionDeclaration(final Element transitionUsage, final TransitionParts parts,
             final ParserFragment fragment) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (fragment.guardedSuccession()) {
             output.token(SysMLTokens.SUCCESSION_KEYWORD);
             this.declarations.serializeSpecializations(transitionUsage, true);
@@ -298,7 +305,7 @@ public final class TransitionRenderer {
         if (parts.source().isBlank()) {
             return;
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.shouldRenderTransitionFirstKeyword(transitionUsage)) {
             output.token(SysMLTokens.FIRST_KEYWORD).space();
         }
@@ -329,9 +336,9 @@ public final class TransitionRenderer {
      * grammar order.
      */
     private void writeTransitionTriggerGuardAndEffect(final TransitionParts parts) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (!parts.trigger().isBlank()) {
-            CommentRenderer.writeFollowingNotes(output, this.adapters.leadingComments(parts.triggerElement().getOwningRelationship()));
+            this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.leadingComments(parts.triggerElement().getOwningRelationship()));
             this.referenceWriter.writeReferenceText(output, parts.trigger(), parts.triggerElement());
             this.declarations.serializeTrailingComments(parts.triggerElement());
         }
@@ -352,7 +359,7 @@ public final class TransitionRenderer {
      */
     private void writeTransitionTarget(final Element transitionUsage, final TransitionParts parts,
             final ParserFragment fragment) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final Element targetElement = parts.targetElement();
         if (targetElement == null) {
             this.referenceWriter.writeReferenceText(output.space(), parts.target(), transitionUsage);
@@ -367,7 +374,7 @@ public final class TransitionRenderer {
         } else {
             this.referenceWriter.writeReferencePath(output, parts.target(), targetElement);
         }
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(targetElement));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(targetElement));
     }
 
     /**
@@ -375,7 +382,7 @@ public final class TransitionRenderer {
      * present.
      */
     private void writeParserTargetTransitionTarget(final Element targetElement) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String name = this.referenceResolver.declaredName(targetElement);
         final String reference = this.referenceResolver.firstDirectRelationshipTarget(
                 targetElement, SysMLPackage.eINSTANCE.getReferenceSubsetting());
@@ -434,9 +441,9 @@ public final class TransitionRenderer {
 
     /** Tells whether the transition is the root of an action-target or default-target succession fragment. */
     private boolean isParserTargetSuccession(final Element transitionUsage) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), transitionUsage,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), transitionUsage,
                 ParserFragments.ACTION_TARGET_SUCCESSION)
-                || SourceSyntax.isRootParserEntry(this.context.options(), transitionUsage,
+                || this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), transitionUsage,
                         ParserFragments.DEFAULT_TARGET_SUCCESSION);
     }
 
@@ -537,7 +544,7 @@ public final class TransitionRenderer {
                 && this.context.options().implicitReferenceKeywordElision()) {
             source = this.navigation.ownedRelationships(transitionUsage).stream()
                     .filter(this::isTransitionSourceMembership)
-                    .flatMap(relationship -> StoredModel.targets(relationship).stream())
+                    .flatMap(relationship -> this.storedModelHelper.targets(relationship).stream())
                     .findFirst().map(this.context.nameRenderer()::referenceName)
                     .orElse("");
         }
@@ -551,7 +558,7 @@ public final class TransitionRenderer {
     private Element transitionSourceElement(final Element transitionUsage) {
         return this.navigation.ownedRelationships(transitionUsage).stream()
                 .filter(this::isTransitionSourceMembership)
-                .flatMap(relationship -> StoredModel.targets(relationship).stream())
+                .flatMap(relationship -> this.storedModelHelper.targets(relationship).stream())
                 .findFirst().orElse(null);
     }
 
@@ -599,7 +606,7 @@ public final class TransitionRenderer {
     /** Returns the expressions owned through {@code if} (guard) transition feature memberships, in source order. */
     private Stream<Expression> guardExpressions(final List<Element> transitionFeatures) {
         return transitionFeatures.stream()
-                .filter(element -> isTransitionFeatureOfKind(element, TransitionFeatureKind.GUARD))
+                .filter(element -> this.isTransitionFeatureOfKind(element, TransitionFeatureKind.GUARD))
                 .filter(Expression.class::isInstance)
                 .map(Expression.class::cast);
     }
@@ -607,7 +614,7 @@ public final class TransitionRenderer {
     /** Returns the first accept action among the trigger features, or {@code null}. */
     private Element transitionTriggerElement(final List<Element> transitionFeatures) {
         return transitionFeatures.stream()
-                .filter(element -> isTransitionFeatureOfKind(element, TransitionFeatureKind.TRIGGER))
+                .filter(element -> this.isTransitionFeatureOfKind(element, TransitionFeatureKind.TRIGGER))
                 .filter(element -> this.navigation.isMetaclass(element, SysMLPackage.eINSTANCE.getAcceptActionUsage()))
                 .findFirst().orElse(null);
     }
@@ -615,7 +622,7 @@ public final class TransitionRenderer {
     /** Returns the first effect action that is a perform or has an inline text, or {@code null}. */
     private Element transitionEffectElement(final List<Element> transitionFeatures) {
         return transitionFeatures.stream()
-                .filter(element -> isTransitionFeatureOfKind(element, TransitionFeatureKind.EFFECT))
+                .filter(element -> this.isTransitionFeatureOfKind(element, TransitionFeatureKind.EFFECT))
                 .filter(element -> this.isPerformEffect(element) || !this.effectActionText(element).isBlank())
                 .findFirst().orElse(null);
     }
@@ -628,7 +635,7 @@ public final class TransitionRenderer {
      * Tells which transition clause (trigger, guard or effect) a feature belongs to. The membership kind is the only
      * reliable source: an accept action, for instance, can be either the trigger or the {@code do} effect.
      */
-    private static boolean isTransitionFeatureOfKind(final Element feature, final TransitionFeatureKind kind) {
+    private boolean isTransitionFeatureOfKind(final Element feature, final TransitionFeatureKind kind) {
         return feature.getOwningRelationship() instanceof final TransitionFeatureMembership membership
                 && membership.getKind() == kind;
     }

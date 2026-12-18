@@ -15,7 +15,7 @@ package org.eclipse.syson.sysml.serializer.rendering.actions;
 import java.util.List;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
@@ -24,12 +24,12 @@ import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
+import org.eclipse.syson.sysml.serializer.syntax.SourceNoteRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
-import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Relationship;
@@ -44,9 +44,13 @@ import org.omg.sysml.lang.sysml.SuccessionAsUsage;
  */
 public final class SuccessionRenderer {
 
+    private final SourceNoteRenderer sourceNoteRendererHelper = new SourceNoteRenderer();
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -87,7 +91,7 @@ public final class SuccessionRenderer {
      *            writes succession endpoints
      */
     public SuccessionRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -117,16 +121,16 @@ public final class SuccessionRenderer {
      */
     public void serializeSuccessionAsUsage(final SuccessionAsUsage successionAsUsage) {
         final List<Element> ends = this.navigation.referenceEnds(successionAsUsage);
-        final boolean transitionSuccessionFragment = SourceSyntax.isRootParserEntry(this.context.options(), successionAsUsage,
+        final boolean transitionSuccessionFragment = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), successionAsUsage,
                         ParserFragments.TRANSITION_SUCCESSION)
-                || SourceSyntax.isParserEntryChild(this.context.options(), successionAsUsage,
+                || this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), successionAsUsage,
                         ParserFragments.TRANSITION_SUCCESSION_MEMBER);
         if (transitionSuccessionFragment && ends.size() >= 2) {
             this.serializeParserTransitionSuccession(successionAsUsage,
                     ends.get(1));
             return;
         }
-        if (SourceSyntax.isRootParserEntry(this.context.options(), successionAsUsage,
+        if (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), successionAsUsage,
                 ParserFragments.TARGET_SUCCESSION)) {
             this.serializeParserTargetSuccession(successionAsUsage, ends);
             return;
@@ -140,7 +144,7 @@ public final class SuccessionRenderer {
         this.endpointRenderer.writeMultiplicity(target);
         this.context.output().space();
         this.endpointRenderer.write(target);
-        CommentRenderer.writeFollowingNotes(this.context.output(), this.adapters.trailingComments(target));
+        this.sourceNoteRendererHelper.writeFollowingNotes(this.context.output(), this.adapters.trailingComments(target));
         this.declarations.serializeStatementEnd(successionAsUsage);
     }
 
@@ -160,7 +164,7 @@ public final class SuccessionRenderer {
         if (ends.size() >= 2) {
             this.endpointRenderer.writeMultiplicity(ends.get(1));
             this.endpointRenderer.write(ends.get(1));
-            CommentRenderer.writeFollowingNotes(this.context.output(), this.adapters.trailingComments(ends.get(1)));
+            this.sourceNoteRendererHelper.writeFollowingNotes(this.context.output(), this.adapters.trailingComments(ends.get(1)));
         }
         this.declarations.serializeStatementEnd(successionAsUsage);
     }
@@ -188,7 +192,7 @@ public final class SuccessionRenderer {
      * {@code ref first a then b} for every succession.
      */
     private void writeUsagePrefix(final SuccessionAsUsage successionAsUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String direction = this.flags.direction(successionAsUsage);
         if (!direction.isBlank()) {
             output.token(direction).space();
@@ -202,7 +206,7 @@ public final class SuccessionRenderer {
 
     /** Writes {@code succession [name] ...specializations }. */
     private void writeDeclaration(final SuccessionAsUsage successionAsUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.token(SysMLTokens.SUCCESSION_KEYWORD);
         final String name = this.referenceResolver.declaredName(successionAsUsage);
         if (!name.isBlank()) {
@@ -217,11 +221,11 @@ public final class SuccessionRenderer {
         if (ends.isEmpty() || this.endpointRenderer.path(ends.get(0)).isBlank()) {
             return;
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.token(SysMLTokens.FIRST_KEYWORD).space();
         this.endpointRenderer.writeMultiplicity(ends.get(0));
         this.endpointRenderer.write(ends.get(0));
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(ends.get(0)));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(ends.get(0)));
         output.space();
     }
 
@@ -233,7 +237,7 @@ public final class SuccessionRenderer {
      */
     private void writeTarget(final SuccessionAsUsage successionAsUsage,
             final List<Element> ends) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.token(SysMLTokens.THEN_KEYWORD).space();
         String target = "";
         if (ends.size() >= 2) {
@@ -252,7 +256,7 @@ public final class SuccessionRenderer {
             this.endpointRenderer.writeMultiplicity(ends.get(1));
             this.endpointRenderer.write(ends.get(1));
         }
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(ends.get(1)));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(ends.get(1)));
         this.writeBodyOrStatementEnd(successionAsUsage, ends);
         if (inlineTargetDeclaration) {
             this.dispatch.serializeElement(ends.get(1));
