@@ -67,7 +67,7 @@ import org.eclipse.syson.sysml.SysmlPackage;
  *
  * @author cbrun
  */
-final class SysMLStructuralMatcher implements IEObjectMatcher {
+public final class SysMLStructuralMatcher implements IEObjectMatcher {
 
     private static final int SIDES = 3;
 
@@ -77,22 +77,35 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
 
     private final Consumer<String> reportAmbiguity;
 
-    SysMLStructuralMatcher(Consumer<String> reportAmbiguity) {
+    /**
+     * Creates a matcher reporting candidates whose identity cannot be established.
+     *
+     * @param reportAmbiguity
+     *            receives ambiguous matching diagnostics
+     */
+    public SysMLStructuralMatcher(Consumer<String> reportAmbiguity) {
         this.reportAmbiguity = reportAmbiguity;
     }
 
     @Override
     public void createMatches(Comparison comparison, Iterator<? extends EObject> left, Iterator<? extends EObject> right, Iterator<? extends EObject> origin,
             Monitor monitor) {
-        List<EObject> leftObjects = toList(left);
-        List<EObject> rightObjects = toList(right);
-        List<EObject> originObjects = toList(origin);
+        List<EObject> leftObjects = this.toList(left);
+        List<EObject> rightObjects = this.toList(right);
+        List<EObject> originObjects = this.toList(origin);
         Map<EObject, String> identifiers = new Tuples(List.of(leftObjects, rightObjects, originObjects)).identifiers(this.reportAmbiguity);
         new IdentifierEObjectMatcher(identifiers::get).createMatches(comparison, leftObjects.iterator(), rightObjects.iterator(),
                 originObjects.iterator(), monitor);
     }
 
-    private static List<EObject> toList(Iterator<? extends EObject> objects) {
+    /**
+     * Collects an iterator into a list while preserving its order.
+     *
+     * @param objects
+     *            the objects to collect
+     * @return the objects in iteration order
+     */
+    private List<EObject> toList(Iterator<? extends EObject> objects) {
         List<EObject> list = new ArrayList<>();
         objects.forEachRemaining(list::add);
         return list;
@@ -104,6 +117,8 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
      * @author cbrun
      */
     private static final class Tuples {
+
+        private final SysMLFeatureFilter featureFilter = new SysMLFeatureFilter();
 
         private final List<List<EObject>> sides;
 
@@ -125,7 +140,13 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         /** Tells, for each version, whether it shares the identifiers of the origin, as a snapshot and its model do. */
         private final boolean[] identifiedLikeOrigin = new boolean[SIDES];
 
-        Tuples(List<List<EObject>> sides) {
+        /**
+         * Creates the correspondence state for the compared versions.
+         *
+         * @param sides
+         *            the elements of each compared version
+         */
+        private Tuples(List<List<EObject>> sides) {
             this.sides = sides;
             for (List<EObject> side : sides) {
                 Set<EObject> set = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -185,7 +206,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             }
             var index = new RenameCandidates(additions);
             Set<EObject> claims = Collections.newSetFromMap(new IdentityHashMap<>());
-            for (EObject original : children(owner[ORIGIN], feature)) {
+            for (EObject original : this.children(owner[ORIGIN], feature)) {
                 EObject named = this.namedElementOf(original);
                 var existing = this.tupleOf.get(original);
                 if (named instanceof Element element && (existing == null || existing[DRAFT] == null)) {
@@ -252,7 +273,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             boolean keeps = true;
             if (origin != null && this.namedElementOf(origin) != null) {
                 for (int side = 0; side < ORIGIN && keeps; side++) {
-                    keeps = tuple[side] == null || !this.identifiedLikeOrigin[side] || Objects.equals(identifier(origin), identifier(tuple[side]));
+                    keeps = tuple[side] == null || !this.identifiedLikeOrigin[side] || Objects.equals(this.identifier(origin), this.identifier(tuple[side]));
                 }
             }
             return keeps;
@@ -267,7 +288,14 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             return this.keepsIdentities(completed);
         }
 
-        private static String identifier(EObject object) {
+        /**
+         * Reads the identifier of a SysML element.
+         *
+         * @param object
+         *            the candidate model object
+         * @return the element identifier, or null for a non-SysML object
+         */
+        private String identifier(EObject object) {
             String identifier = null;
             if (object instanceof Element element) {
                 identifier = element.getElementId();
@@ -565,7 +593,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             Set<EObject[]> childTuples = Collections.newSetFromMap(new IdentityHashMap<>());
             for (int side = 0; side < SIDES; side++) {
                 if (owner[side] != null && owner[side].eClass().getEAllContainments().contains(feature)) {
-                    for (EObject child : children(owner[side], feature)) {
+                    for (EObject child : this.children(owner[side], feature)) {
                         EObject[] tuple = this.tupleOf.get(child);
                         if (tuple != null) {
                             childTuples.add(tuple);
@@ -589,7 +617,13 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
 
             private final Map<EObject, String> shapes = new IdentityHashMap<>();
 
-            RenameCandidates(List<EObject> candidates) {
+            /**
+             * Indexes the evidence for matching the supplied rename candidates.
+             *
+             * @param candidates
+             *            the unmatched named candidates
+             */
+            private RenameCandidates(List<EObject> candidates) {
                 for (EObject candidate : candidates) {
                     EObject named = Tuples.this.namedElementOf(candidate);
                     if (named != null) {
@@ -689,7 +723,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
                 Map<EObject, List<EStructuralFeature.Setting>> index = new IdentityHashMap<>();
                 for (EObject object : this.sides.get(side)) {
                     for (EReference reference : object.eClass().getEAllReferences()) {
-                        if (isStoredContent(reference) && !reference.isContainment() && object.eIsSet(reference)) {
+                        if (this.isStoredContent(reference) && !reference.isContainment() && object.eIsSet(reference)) {
                             this.index(object, reference, index);
                         }
                     }
@@ -729,7 +763,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          */
         private String shape(EObject object, EObject root, EObject renamed) {
             StringBuilder builder = new StringBuilder(object.eClass().getName()).append('{');
-            List<EStructuralFeature> features = this.storedFeaturesByType.computeIfAbsent(object.eClass(), Tuples::storedFeatures);
+            List<EStructuralFeature> features = this.storedFeaturesByType.computeIfAbsent(object.eClass(), this::storedFeatures);
             for (EStructuralFeature feature : features) {
                 boolean name = object == renamed && (feature == SysmlPackage.eINSTANCE.getElement_DeclaredName()
                         || feature == SysmlPackage.eINSTANCE.getElement_DeclaredShortName());
@@ -749,11 +783,18 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             return builder.append('}').toString();
         }
 
-        private static List<EStructuralFeature> storedFeatures(EClass type) {
-            Set<EObject> computed = SysMLFeatureFilter.derivedRedefinitions(type);
-            computed.addAll(SysMLFeatureFilter.redefinedByReferences(type));
+        /**
+         * Lists stored content features that are not replaced by computed redefinitions.
+         *
+         * @param type
+         *            the element type
+         * @return the features contributing stored user content
+         */
+        private List<EStructuralFeature> storedFeatures(EClass type) {
+            Set<EObject> computed = this.featureFilter.derivedRedefinitions(type);
+            computed.addAll(this.featureFilter.redefinedByReferences(type));
             return type.getEAllStructuralFeatures().stream()
-                    .filter(Tuples::isStoredContent)
+                    .filter(this::isStoredContent)
                     .filter(feature -> !computed.contains(feature))
                     .toList();
         }
@@ -908,9 +949,9 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
          * Adds the names of the elements outside of a root that an element of its content refers to.
          */
         private void collectOuterTargets(EObject object, EObject root, List<String> targets) {
-            for (EStructuralFeature feature : this.storedFeaturesByType.computeIfAbsent(object.eClass(), Tuples::storedFeatures)) {
+            for (EStructuralFeature feature : this.storedFeaturesByType.computeIfAbsent(object.eClass(), this::storedFeatures)) {
                 if (feature instanceof EReference reference && !reference.isContainment() && object.eIsSet(reference)) {
-                    valuesOf(object, reference).stream()
+                    this.valuesOf(object, reference).stream()
                             .filter(item -> item instanceof EObject target && !EcoreUtil.isAncestor(root, target))
                             .forEach(target -> targets.add(reference.getName() + "=" + this.nameOfOuterTarget((EObject) target)));
                 }
@@ -920,7 +961,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         /**
          * Gives the values of a feature of an element as a list, whether the feature holds one value or many.
          */
-        private static List<?> valuesOf(EObject object, EStructuralFeature feature) {
+        private List<?> valuesOf(EObject object, EStructuralFeature feature) {
             Object value = object.eGet(feature, false);
             List<?> values = List.of(value);
             if (value instanceof List<?> list) {
@@ -932,7 +973,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         /**
          * Tells whether a feature holds content a user writes, rather than derived values, identifiers or the owner.
          */
-        private static boolean isStoredContent(EStructuralFeature feature) {
+        private boolean isStoredContent(EStructuralFeature feature) {
             boolean container = feature instanceof EReference reference && reference.isContainer();
             return !feature.isDerived() && !feature.isTransient() && !container && feature != SysmlPackage.eINSTANCE.getElement_ElementId();
         }
@@ -1002,7 +1043,7 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
         private List<EObject> unmatchedChildren(EObject[] owner, int side, EReference feature) {
             List<EObject> unmatched = List.of();
             if (owner[side] != null && owner[side].eClass().getEAllContainments().contains(feature)) {
-                unmatched = children(owner[side], feature).stream()
+                unmatched = this.children(owner[side], feature).stream()
                         .filter(child -> !this.tupleOf.containsKey(child) && this.members.get(side).contains(child))
                         .toList();
             }
@@ -1019,7 +1060,16 @@ final class SysMLStructuralMatcher implements IEObjectMatcher {
             return features;
         }
 
-        private static List<EObject> children(EObject owner, EReference feature) {
+        /**
+         * Lists the children held by one containment feature.
+         *
+         * @param owner
+         *            the object holding the children
+         * @param feature
+         *            the containment feature to read
+         * @return the children in containment order
+         */
+        private List<EObject> children(EObject owner, EReference feature) {
             List<EObject> children = new ArrayList<>();
             Object value = owner.eGet(feature, false);
             if (value instanceof List<?> list) {
