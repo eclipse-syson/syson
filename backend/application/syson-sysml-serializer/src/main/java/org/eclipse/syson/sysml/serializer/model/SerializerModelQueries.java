@@ -12,8 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.serializer.model;
 
-import org.eclipse.syson.sysml.serializer.ReferenceNameResolver;
-import org.eclipse.syson.sysml.serializer.ReferencePathResolver;
+import org.eclipse.syson.sysml.serializer.IReferenceNameResolver;
+import org.eclipse.syson.sysml.serializer.IReferencePathResolver;
 
 /**
  * The model queries of one serialization run, wired once from the serialization mode and the caller's resolvers.
@@ -33,6 +33,10 @@ import org.eclipse.syson.sysml.serializer.ReferencePathResolver;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 public final class SerializerModelQueries {
+
+    private final ModelNavigation modelNavigationHelper = new ModelNavigation();
+
+    private final ParserAdapterQueries parserAdapterQueriesHelper = new ParserAdapterQueries();
 
     private final ModelNavigation navigation;
 
@@ -59,8 +63,8 @@ public final class SerializerModelQueries {
     }
 
     /** Creates queries without reference paths. */
-    public SerializerModelQueries(final boolean preserveParsedReferenceNames, final ReferenceNameResolver referenceNameResolver) {
-        this(preserveParsedReferenceNames, referenceNameResolver, ReferencePathResolver.NONE);
+    public SerializerModelQueries(final boolean preserveParsedReferenceNames, final IReferenceNameResolver referenceNameResolver) {
+        this(preserveParsedReferenceNames, referenceNameResolver, IReferencePathResolver.NONE);
     }
 
     /**
@@ -73,10 +77,10 @@ public final class SerializerModelQueries {
      * @param referencePathResolver
      *            confirms parser paths that the namespace lookup cannot resolve
      */
-    public SerializerModelQueries(final boolean preserveParsedReferenceNames, final ReferenceNameResolver referenceNameResolver,
-            final ReferencePathResolver referencePathResolver) {
-        this.navigation = new ModelNavigation();
-        this.adapters = new ParserAdapterQueries();
+    public SerializerModelQueries(final boolean preserveParsedReferenceNames, final IReferenceNameResolver referenceNameResolver,
+            final IReferencePathResolver referencePathResolver) {
+        this.navigation = this.modelNavigationHelper;
+        this.adapters = this.parserAdapterQueriesHelper;
         this.flags = new ModelFlags(preserveParsedReferenceNames, this.adapters);
         this.multiplicities = new MultiplicityText(this.navigation);
         this.referenceTargets = new ReferenceTargets(preserveParsedReferenceNames, referenceNameResolver, referencePathResolver,

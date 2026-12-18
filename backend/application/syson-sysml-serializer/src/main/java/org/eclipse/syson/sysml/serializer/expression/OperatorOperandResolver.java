@@ -30,7 +30,7 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class OperatorOperandResolver {
+public final class OperatorOperandResolver {
 
     private final ModelNavigation navigation;
 
@@ -40,7 +40,7 @@ final class OperatorOperandResolver {
      * @param context
      *            the run's context
      */
-    OperatorOperandResolver(final SerializationContext context) {
+    public OperatorOperandResolver(final SerializationContext context) {
         this.navigation = context.modelQueries().navigation();
     }
 

@@ -31,10 +31,10 @@ class ReferenceNameMatcherTest {
      */
     @Test
     void equivalentIgnoresSysMLNameQuotes() {
-        assertTrue(ReferenceNameMatcher.equivalent("'target'", "target"));
-        assertTrue(ReferenceNameMatcher.equivalent("'namespace'::'target'",
+        assertTrue(new ReferenceNameMatcher().equivalent("'target'", "target"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'namespace'::'target'",
                 "namespace::target"));
-        assertFalse(ReferenceNameMatcher.equivalent("first::target",
+        assertFalse(new ReferenceNameMatcher().equivalent("first::target",
                 "second::target"));
     }
 
@@ -44,12 +44,12 @@ class ReferenceNameMatcherTest {
      */
     @Test
     void equivalentKeepsQuotedNameBoundaries() {
-        assertFalse(ReferenceNameMatcher.equivalent("'a.b'", "a.b"));
-        assertFalse(ReferenceNameMatcher.equivalent("'a::b'", "a::b"));
-        assertTrue(ReferenceNameMatcher.equivalent("'a'.'b'", "a.b"));
-        assertTrue(ReferenceNameMatcher.equivalent("'a.b'", "'a.b'"));
-        assertTrue(ReferenceNameMatcher.equivalent("'it\\'s'", "'it\\'s'"));
-        assertFalse(ReferenceNameMatcher.equivalent("'it\\'s'", "its"));
+        assertFalse(new ReferenceNameMatcher().equivalent("'a.b'", "a.b"));
+        assertFalse(new ReferenceNameMatcher().equivalent("'a::b'", "a::b"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'a'.'b'", "a.b"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'a.b'", "'a.b'"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'it\\'s'", "'it\\'s'"));
+        assertFalse(new ReferenceNameMatcher().equivalent("'it\\'s'", "its"));
     }
 
     /**
@@ -58,10 +58,10 @@ class ReferenceNameMatcherTest {
      */
     @Test
     void equivalentDecodesEveryEscapeSequence() {
-        assertFalse(ReferenceNameMatcher.equivalent("'a\\nb'", "'a\\\\nb'"));
-        assertTrue(ReferenceNameMatcher.equivalent("'a\\nb'", "'a\nb'"));
-        assertTrue(ReferenceNameMatcher.equivalent("'a\\tb'", "'a\tb'"));
-        assertTrue(ReferenceNameMatcher.equivalent("'a\\\"b'", "'a\"b'"));
-        assertFalse(ReferenceNameMatcher.equivalent("'a\\rb'", "'a\\nb'"));
+        assertFalse(new ReferenceNameMatcher().equivalent("'a\\nb'", "'a\\\\nb'"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'a\\nb'", "'a\nb'"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'a\\tb'", "'a\tb'"));
+        assertTrue(new ReferenceNameMatcher().equivalent("'a\\\"b'", "'a\"b'"));
+        assertFalse(new ReferenceNameMatcher().equivalent("'a\\rb'", "'a\\nb'"));
     }
 }

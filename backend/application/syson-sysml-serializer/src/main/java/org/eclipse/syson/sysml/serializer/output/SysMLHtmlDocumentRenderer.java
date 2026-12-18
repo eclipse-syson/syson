@@ -28,7 +28,7 @@ import org.antlr.v4.runtime.Token;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
-import org.eclipse.syson.sysml.serializer.HtmlReferenceLinkResolver;
+import org.eclipse.syson.sysml.serializer.IHtmlReferenceLinkResolver;
 import org.eclipse.syson.sysml.serializer.model.SafeEmfAccess;
 import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.output.ElementTrace.ElementRange;
@@ -41,7 +41,7 @@ import org.omg.sysml.lang.sysml.Relationship;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class SysMLHtmlDocumentRenderer {
+public final class SysMLHtmlDocumentRenderer {
 
     private static final Set<String> PUNCTUATION = Set.of(SysMLTokens.SHORT_NAME_START, SysMLTokens.SHORT_NAME_END,
             SysMLTokens.STATEMENT_TERMINATOR, SysMLTokens.OPEN_BRACE, SysMLTokens.CLOSE_BRACE, SysMLTokens.COMMA,
@@ -172,7 +172,15 @@ final class SysMLHtmlDocumentRenderer {
             </html>
             """;
 
-    private SysMLHtmlDocumentRenderer() {
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
+    /**
+     * Creates a renderer for standalone HTML documents.
+     */
+    public SysMLHtmlDocumentRenderer() {
     }
 
     /**
@@ -190,22 +198,22 @@ final class SysMLHtmlDocumentRenderer {
      *            the hyperlink resolver, or {@code null} to disable navigation (no links, ids or anchors)
      * @return the complete HTML document
      */
-    static String render(final String source,
+    String render(final String source,
             final List<ElementRange> elementRanges,
             final List<ReferenceRange> referenceRanges,
-            final HtmlReferenceLinkResolver linkResolver) {
-        final List<SourceLine> lines = sourceLines(source);
-        final List<StyledRange> styles = styledRanges(source);
-        final Map<Integer, List<ElementRange>> markersByLine = markersByLine(
+            final IHtmlReferenceLinkResolver linkResolver) {
+        final List<SourceLine> lines = this.sourceLines(source);
+        final List<StyledRange> styles = this.styledRanges(source);
+        final Map<Integer, List<ElementRange>> markersByLine = this.markersByLine(
                 lines, elementRanges, source.length());
-        final Map<Integer, List<ReferenceRange>> referencesByLine = referencesByLine(
+        final Map<Integer, List<ReferenceRange>> referencesByLine = this.referencesByLine(
                 lines, referenceRanges, source.length());
         final AliasAnchors aliasAnchors = AliasAnchors.create(elementRanges,
                 linkResolver != null);
         final StringBuilder html = new StringBuilder(
                 DOCUMENT_PREFIX.length() + source.length() * 2);
         html.append(DOCUMENT_PREFIX);
-        appendAnchors(html, aliasAnchors.documentAnchors());
+        this.appendAnchors(html, aliasAnchors.documentAnchors());
         int firstStyleIndex = 0;
         for (int index = 0; index < lines.size(); index++) {
             final SourceLine line = lines.get(index);
@@ -218,13 +226,13 @@ final class SysMLHtmlDocumentRenderer {
                     markersByLine.getOrDefault(index, List.of()),
                     referencesByLine.getOrDefault(index, List.of()),
                     linkResolver, aliasAnchors);
-            appendLine(html, source, line, index + 1, lineRendering);
+            this.appendLine(html, source, line, index + 1, lineRendering);
         }
         html.append(DOCUMENT_SUFFIX);
         return html.toString();
     }
 
-    private static void appendLine(final StringBuilder html,
+    private void appendLine(final StringBuilder html,
             final String source, final SourceLine line, final int lineNumber,
             final LineRendering rendering) {
         html.append("<div class=\"sysml-line\" data-line=\"").append(lineNumber)
@@ -233,13 +241,13 @@ final class SysMLHtmlDocumentRenderer {
                 .append(lineNumber)
                 .append("</span>\n<span class=\"sysml-object-gutter\">");
         for (final ElementRange marker : rendering.markers()) {
-            appendMarker(html, marker.element(),
+            this.appendMarker(html, marker.element(),
                     rendering.linkResolver() != null);
-            appendAnchors(html,
+            this.appendAnchors(html,
                     rendering.aliasAnchors().forElement(marker.element()));
         }
         html.append("</span>\n<code class=\"sysml-code\">");
-        appendHighlightedText(html, source, line.startOffset(),
+        this.appendHighlightedText(html, source, line.startOffset(),
                 line.endOffset(), rendering);
         html.append("</code>\n</div>\n");
     }
@@ -248,31 +256,31 @@ final class SysMLHtmlDocumentRenderer {
      * Writes the gutter marker of an element starting on this line. Its id becomes the anchor that reference links
      * point to, so it is only emitted when navigation is enabled.
      */
-    private static void appendMarker(final StringBuilder html, final Element element, final boolean navigationEnabled) {
+    private void appendMarker(final StringBuilder html, final Element element, final boolean navigationEnabled) {
         final String type = element.eClass().getName();
-        final String id = elementId(element);
+        final String id = this.elementId(element);
         String displayId = id;
         if (id.isBlank()) {
             displayId = NONE;
         }
-        final String tooltip = escapeAttribute(type + " - ID: " + displayId);
+        final String tooltip = this.escapeAttribute(type + " - ID: " + displayId);
         html.append("<span class=\"sysml-object-marker\"");
         if (navigationEnabled && !id.isBlank()) {
-            html.append(" id=\"element-").append(escapeAttribute(id)).append("\"");
+            html.append(" id=\"element-").append(this.escapeAttribute(id)).append("\"");
         }
-        html.append(" tabindex=\"0\" data-element-type=\"").append(escapeAttribute(type))
-                .append("\" data-element-id=\"").append(escapeAttribute(id))
+        html.append(" tabindex=\"0\" data-element-type=\"").append(this.escapeAttribute(type))
+                .append("\" data-element-id=\"").append(this.escapeAttribute(id))
                 .append("\" data-tooltip=\"").append(tooltip)
                 .append("\" aria-label=\"").append(tooltip)
                 .append("\" title=\"").append(tooltip).append("\"></span>");
     }
 
     /** Writes invisible navigation anchors for elements that have no marker of their own. */
-    private static void appendAnchors(final StringBuilder html, final List<Element> elements) {
+    private void appendAnchors(final StringBuilder html, final List<Element> elements) {
         for (final Element element : elements) {
-            final String id = elementId(element);
+            final String id = this.elementId(element);
             if (!id.isBlank()) {
-                html.append("<span id=\"element-").append(escapeAttribute(id))
+                html.append("<span id=\"element-").append(this.escapeAttribute(id))
                         .append("\" aria-hidden=\"true\"></span>");
             }
         }
@@ -282,7 +290,7 @@ final class SysMLHtmlDocumentRenderer {
      * Writes one line's text, wrapping lexer tokens in their syntax classes; gaps between tokens (whitespace) stay
      * unstyled. Reference spans are applied inside each piece so tokens and references may cross each other.
      */
-    private static void appendHighlightedText(final StringBuilder html,
+    private void appendHighlightedText(final StringBuilder html,
             final String source, final int startOffset, final int endOffset,
             final LineRendering rendering) {
         int cursor = startOffset;
@@ -295,17 +303,17 @@ final class SysMLHtmlDocumentRenderer {
             final int styledStart = Math.max(style.startOffset(), startOffset);
             final int styledEnd = Math.min(style.endOffset(), endOffset);
             if (cursor < styledStart) {
-                appendReferenceAwareText(html, source, cursor, styledStart,
+                this.appendReferenceAwareText(html, source, cursor, styledStart,
                         null, rendering.references(),
                         rendering.linkResolver());
             }
-            appendReferenceAwareText(html, source, styledStart, styledEnd,
+            this.appendReferenceAwareText(html, source, styledStart, styledEnd,
                     style.cssClass(), rendering.references(),
                     rendering.linkResolver());
             cursor = styledEnd;
         }
         if (cursor < endOffset) {
-            appendReferenceAwareText(html, source, cursor, endOffset, null,
+            this.appendReferenceAwareText(html, source, cursor, endOffset, null,
                     rendering.references(), rendering.linkResolver());
         }
     }
@@ -314,10 +322,10 @@ final class SysMLHtmlDocumentRenderer {
      * Writes a slice of uniformly styled text, wrapping the parts covered by references in reference tags. Expects the
      * references sorted by start offset and not overlapping, as produced by a single linear output buffer.
      */
-    private static void appendReferenceAwareText(final StringBuilder html,
+    private void appendReferenceAwareText(final StringBuilder html,
             final String source, final int startOffset, final int endOffset,
             final String cssClass, final List<ReferenceRange> references,
-            final HtmlReferenceLinkResolver linkResolver) {
+            final IHtmlReferenceLinkResolver linkResolver) {
         int cursor = startOffset;
         for (final ReferenceRange reference : references) {
             final int referenceStart = Math.max(reference.startOffset(),
@@ -327,14 +335,14 @@ final class SysMLHtmlDocumentRenderer {
                 continue;
             }
             if (cursor < referenceStart) {
-                appendSyntaxText(html, source.substring(cursor, referenceStart),
+                this.appendSyntaxText(html, source.substring(cursor, referenceStart),
                         cssClass);
             }
             if (referenceStart < referenceEnd) {
-                final ReferenceTag tag = referenceTag(reference.target(),
+                final ReferenceTag tag = this.referenceTag(reference.target(),
                         linkResolver);
                 html.append(tag.opening());
-                appendSyntaxText(html,
+                this.appendSyntaxText(html,
                         source.substring(referenceStart, referenceEnd),
                         cssClass);
                 html.append("</").append(tag.name()).append(">");
@@ -342,18 +350,18 @@ final class SysMLHtmlDocumentRenderer {
             }
         }
         if (cursor < endOffset) {
-            appendSyntaxText(html, source.substring(cursor, endOffset),
+            this.appendSyntaxText(html, source.substring(cursor, endOffset),
                     cssClass);
         }
     }
 
-    private static void appendSyntaxText(final StringBuilder html,
+    private void appendSyntaxText(final StringBuilder html,
             final String text, final String cssClass) {
         if (cssClass == null) {
-            html.append(escapeText(text));
+            html.append(this.escapeText(text));
         } else {
             html.append("<span class=\"").append(cssClass).append("\">")
-                    .append(escapeText(text)).append("</span>");
+                    .append(this.escapeText(text)).append("</span>");
         }
     }
 
@@ -361,18 +369,18 @@ final class SysMLHtmlDocumentRenderer {
      * Builds the tag of a reference: a link when the resolver supplies one, otherwise a span. The target type, id and
      * proxy URI are exposed as data attributes and in the tooltip so unresolved references remain diagnosable.
      */
-    private static ReferenceTag referenceTag(final EObject target,
-            final HtmlReferenceLinkResolver linkResolver) {
-        final String type = objectType(target);
-        final String id = elementId(target);
-        final String uri = proxyUri(target);
+    private ReferenceTag referenceTag(final EObject target,
+            final IHtmlReferenceLinkResolver linkResolver) {
+        final String type = this.objectType(target);
+        final String id = this.elementId(target);
+        final String uri = this.proxyUri(target);
         String displayId = id;
         if (id.isBlank()) {
             displayId = uri;
         }
         final String tooltip = "Reference -> " + type
-                + referenceDisplaySuffix(displayId);
-        final Optional<String> link = resolveLink(linkResolver, target);
+                + this.referenceDisplaySuffix(displayId);
+        final Optional<String> link = this.resolveLink(linkResolver, target);
         String tagName = "span";
         if (link.isPresent()) {
             tagName = "a";
@@ -380,14 +388,14 @@ final class SysMLHtmlDocumentRenderer {
         final StringBuilder opening = new StringBuilder("<").append(tagName)
                 .append(" class=\"sysml-reference\"");
         link.ifPresent(href -> opening.append(" href=\"")
-                .append(escapeAttribute(href)).append("\""));
+                .append(this.escapeAttribute(href)).append("\""));
         opening.append(" data-reference-target-type=\"")
-                .append(escapeAttribute(type))
+                .append(this.escapeAttribute(type))
                 .append("\" data-reference-target-id=\"")
-                .append(escapeAttribute(id))
+                .append(this.escapeAttribute(id))
                 .append("\" data-reference-target-uri=\"")
-                .append(escapeAttribute(uri)).append("\" title=\"")
-                .append(escapeAttribute(tooltip)).append("\">");
+                .append(this.escapeAttribute(uri)).append("\" title=\"")
+                .append(this.escapeAttribute(tooltip)).append("\">");
         return new ReferenceTag(tagName, opening.toString());
     }
 
@@ -395,18 +403,18 @@ final class SysMLHtmlDocumentRenderer {
      * Returns the target's hyperlink. Elements owned by implied relationships are never linked: they are not rendered
      * and therefore have no anchor to navigate to.
      */
-    private static Optional<String> resolveLink(
-            final HtmlReferenceLinkResolver linkResolver,
+    private Optional<String> resolveLink(
+            final IHtmlReferenceLinkResolver linkResolver,
             final EObject target) {
         Optional<String> link = Optional.empty();
         if (linkResolver != null && target != null
-                && !isOwnedByImpliedRelationship(target)) {
+                && !this.isOwnedByImpliedRelationship(target)) {
             link = linkResolver.resolve(target).filter(value -> !value.isBlank());
         }
         return link;
     }
 
-    private static boolean isOwnedByImpliedRelationship(
+    private boolean isOwnedByImpliedRelationship(
             final EObject object) {
         EObject current = object;
         while (current != null) {
@@ -419,8 +427,8 @@ final class SysMLHtmlDocumentRenderer {
         return false;
     }
 
-    private static String objectType(final EObject target) {
-        return SafeEmfAccess.get(() -> {
+    private String objectType(final EObject target) {
+        return this.safeEmfAccessHelper.get(() -> {
             if (target == null || target.eClass() == null) {
                 return NONE;
             }
@@ -428,7 +436,7 @@ final class SysMLHtmlDocumentRenderer {
         }, "<unknown>");
     }
 
-    private static String referenceDisplaySuffix(final String displayId) {
+    private String referenceDisplaySuffix(final String displayId) {
         if (displayId.isBlank()) {
             return "";
         }
@@ -439,15 +447,15 @@ final class SysMLHtmlDocumentRenderer {
      * Returns the element id already assigned to {@code object}, or an empty string for non-elements and elements that
      * have none yet: reading an unassigned id would assign one.
      */
-    private static String elementId(final EObject object) {
+    private String elementId(final EObject object) {
         String id = null;
         if (object instanceof final Element element) {
-            id = StoredModel.existingElementId(element);
+            id = this.storedModelHelper.existingElementId(element);
         }
         return Objects.requireNonNullElse(id, "");
     }
 
-    private static String proxyUri(final EObject target) {
+    private String proxyUri(final EObject target) {
         if (target instanceof final InternalEObject internal
                 && internal.eIsProxy() && internal.eProxyURI() != null) {
             return internal.eProxyURI().toString();
@@ -456,12 +464,12 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** Groups element markers by the line where each element starts, ordered from outer to inner element. */
-    private static Map<Integer, List<ElementRange>> markersByLine(
+    private Map<Integer, List<ElementRange>> markersByLine(
             final List<SourceLine> lines, final List<ElementRange> ranges,
             final int sourceLength) {
         final Map<Integer, List<ElementRange>> result = new HashMap<>();
         for (final ElementRange range : ranges) {
-            final int line = lineAtOffset(lines,
+            final int line = this.lineAtOffset(lines,
                     Math.min(range.startOffset(), sourceLength));
             result.computeIfAbsent(line, ignored -> new ArrayList<>())
                     .add(range);
@@ -476,7 +484,7 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** Groups reference ranges by every line they cover, in text order; empty ranges are dropped. */
-    private static Map<Integer, List<ReferenceRange>> referencesByLine(
+    private Map<Integer, List<ReferenceRange>> referencesByLine(
             final List<SourceLine> lines, final List<ReferenceRange> ranges,
             final int sourceLength) {
         final Map<Integer, List<ReferenceRange>> result = new HashMap<>();
@@ -486,8 +494,8 @@ final class SysMLHtmlDocumentRenderer {
             if (start >= end) {
                 continue;
             }
-            final int firstLine = lineAtOffset(lines, start);
-            final int lastLine = lineAtOffset(lines, end - 1);
+            final int firstLine = this.lineAtOffset(lines, start);
+            final int lastLine = this.lineAtOffset(lines, end - 1);
             for (int line = firstLine; line <= lastLine; line++) {
                 result.computeIfAbsent(line, ignored -> new ArrayList<>())
                         .add(range);
@@ -501,7 +509,7 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** Returns the index of the line containing {@code offset}; offsets on a line separator belong to that line. */
-    private static int lineAtOffset(final List<SourceLine> lines,
+    private int lineAtOffset(final List<SourceLine> lines,
             final int offset) {
         int low = 0;
         int high = lines.size() - 1;
@@ -517,7 +525,7 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** Splits on {@code \n}, {@code \r} and {@code \r\n}; always returns at least one line, even for empty text. */
-    private static List<SourceLine> sourceLines(final String source) {
+    private List<SourceLine> sourceLines(final String source) {
         final List<SourceLine> lines = new ArrayList<>();
         int start = 0;
         int offset = 0;
@@ -541,14 +549,14 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** Lexes the text and returns styled token ranges in UTF-16 offsets; whitespace and unknown tokens are skipped. */
-    private static List<StyledRange> styledRanges(final String source) {
-        final int[] utf16OffsetsByCodePoint = utf16OffsetsByCodePoint(source);
+    private List<StyledRange> styledRanges(final String source) {
+        final int[] utf16OffsetsByCodePoint = this.utf16OffsetsByCodePoint(source);
         final SysMLLexer lexer = new SysMLLexer(CharStreams.fromString(source));
         lexer.removeErrorListeners();
         final List<StyledRange> ranges = new ArrayList<>();
         for (Token token = lexer.nextToken(); token
                 .getType() != Token.EOF; token = lexer.nextToken()) {
-            final String cssClass = cssClass(token.getType());
+            final String cssClass = this.cssClass(token.getType());
             if (cssClass == null || token.getStartIndex() < 0) {
                 continue;
             }
@@ -563,7 +571,7 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** ANTLR indexes code points; trace ranges and String.substring use UTF-16 offsets. */
-    private static int[] utf16OffsetsByCodePoint(final String source) {
+    private int[] utf16OffsetsByCodePoint(final String source) {
         final int[] offsets = new int[source.codePointCount(0, source.length())
                 + 1];
         int characterOffset = 0;
@@ -577,7 +585,7 @@ final class SysMLHtmlDocumentRenderer {
     }
 
     /** Maps a lexer token type to its syntax class, or {@code null} when the token is left unstyled. */
-    private static String cssClass(final int tokenType) {
+    private String cssClass(final int tokenType) {
         String cssClass;
         if (LITERAL_TOKEN_TYPES.contains(tokenType)) {
             cssClass = "syntax-literal";
@@ -588,7 +596,7 @@ final class SysMLHtmlDocumentRenderer {
         } else if (COMMENT_TOKEN_TYPES.contains(tokenType)) {
             cssClass = "syntax-comment";
         } else if (tokenType != SysMLLexer.WS) {
-            cssClass = literalCssClass(tokenType);
+            cssClass = this.literalCssClass(tokenType);
         } else {
             cssClass = null;
         }
@@ -599,7 +607,7 @@ final class SysMLHtmlDocumentRenderer {
      * Classifies fixed-spelling tokens from their grammar literal: word literals ({@code true}, ...) as literals,
      * alphabetic ones as keywords, delimiters as punctuation, and any other symbol as an operator.
      */
-    private static String literalCssClass(final int tokenType) {
+    private String literalCssClass(final int tokenType) {
         final String literalName = SysMLLexer.VOCABULARY
                 .getLiteralName(tokenType);
         if (literalName == null || literalName.length() < 2) {
@@ -620,13 +628,13 @@ final class SysMLHtmlDocumentRenderer {
         return cssClass;
     }
 
-    private static String escapeText(final String text) {
+    private String escapeText(final String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">",
                 "&gt;");
     }
 
-    private static String escapeAttribute(final String text) {
-        return escapeText(text).replace("\"", "&quot;").replace("'", "&#39;");
+    private String escapeAttribute(final String text) {
+        return this.escapeText(text).replace("\"", "&quot;").replace("'", "&#39;");
     }
 
     /** UTF-16 offsets of a source line, excluding its line separator. */
@@ -641,7 +649,7 @@ final class SysMLHtmlDocumentRenderer {
     /** Data needed to render one source line. */
     private record LineRendering(List<StyledRange> styles, int firstStyleIndex,
             List<ElementRange> markers, List<ReferenceRange> references,
-            HtmlReferenceLinkResolver linkResolver,
+            IHtmlReferenceLinkResolver linkResolver,
             AliasAnchors aliasAnchors) {
     }
 
@@ -686,7 +694,7 @@ final class SysMLHtmlDocumentRenderer {
                 final List<Element> documentAnchors) {
             if (!(object instanceof final Element element)
                     || rendered.contains(element)
-                    || isOwnedByImpliedRelationship(element)) {
+                    || new SysMLHtmlDocumentRenderer().isOwnedByImpliedRelationship(element)) {
                 return;
             }
             EObject container = element.eContainer();

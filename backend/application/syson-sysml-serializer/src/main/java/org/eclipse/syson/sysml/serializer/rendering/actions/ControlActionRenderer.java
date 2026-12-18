@@ -18,7 +18,7 @@ import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
@@ -33,7 +33,7 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ControlActionRenderer {
+public final class ControlActionRenderer {
 
     private static final String TYPE_REFERENCE = "type";
 
@@ -69,7 +69,7 @@ final class ControlActionRenderer {
      * @param prefixRenderer
      *            writes action node prefixes and body parameter declarations
      */
-    ControlActionRenderer(final DeclarationRenderer declarations,
+    public ControlActionRenderer(final DeclarationRenderer declarations,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final SerializationContext context,
@@ -93,7 +93,7 @@ final class ControlActionRenderer {
      *            the while loop action usage
      */
     void serializeWhileLoop(final Element whileLoopActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final WhileLoopPlan plan = this.whileLoopPlan(whileLoopActionUsage);
         this.writeActionNodePrefix(whileLoopActionUsage);
         if (!plan.conditionText().isBlank()) {
@@ -138,7 +138,7 @@ final class ControlActionRenderer {
     /** Writes the loop body: the body action parameter, or the loop's own members when there is no body action. */
     private void serializeWhileLoopBody(final Element whileLoopActionUsage,
             final WhileLoopPlan plan) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (plan.bodyAction() == null) {
             if (!plan.conditionText().isBlank()) {
                 output.space();
@@ -158,7 +158,7 @@ final class ControlActionRenderer {
      *            the if action usage
      */
     void serializeIf(final Element ifActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final List<Element> parameters = this.navigation.parameterElements(ifActionUsage);
         final List<Expression> expressions = parameters.stream()
                 .filter(Expression.class::isInstance).map(Expression.class::cast).toList();
@@ -218,7 +218,7 @@ final class ControlActionRenderer {
      *            the for loop action usage
      */
     void serializeForLoop(final Element forLoopActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final Element variable = this.navigation
                 .featureMembershipElements(forLoopActionUsage).stream()
                 .filter(element -> !this.referenceResolver.declaredName(element)
@@ -241,7 +241,7 @@ final class ControlActionRenderer {
     }
 
     /** Writes the {@code : T} typing of the loop variable when it is typed. */
-    private void writeForLoopVariableType(final TextOutput output,
+    private void writeForLoopVariableType(final ITextOutput output,
             final Element variable) {
         if (variable == null) {
             return;
@@ -263,7 +263,7 @@ final class ControlActionRenderer {
      * the body, its declaration belongs to the node prefix and is not repeated.
      */
     private void serializeActionBodyParameter(final Element bodyOwner) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.navigation.isMetaclass(bodyOwner, SysMLPackage.eINSTANCE.getActionUsage())
                 && this.prefixRenderer.hasActionUsageDeclaration(bodyOwner)) {
             this.prefixRenderer.writeActionUsageDeclaration(bodyOwner);

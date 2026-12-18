@@ -34,10 +34,10 @@ class AtomicTokenScannerTest {
     void keepsCodeAfterLineComments(final String lineEnding) {
         final String text = "(a + // comment" + lineEnding + "b)";
 
-        assertEquals(text.indexOf('b'), AtomicTokenScanner.atomicTokenEnd(text, text.indexOf("//")));
-        assertEquals(text.length() - 1, ExpressionPathSupport.matchingClosingParenthesis(text, 0));
+        assertEquals(text.indexOf('b'), new AtomicTokenScanner().atomicTokenEnd(text, text.indexOf("//")));
+        assertEquals(text.length() - 1, new ExpressionPathSupport().matchingClosingParenthesis(text, 0));
         assertEquals("(a + // comment" + lineEnding + "renamed)",
-                ReferenceTextScanner.replaceFirstReferences(text, List.of(new ReferenceRename("b", "renamed"))));
+                new ReferenceTextScanner().replaceFirstReferences(text, List.of(new ReferenceRename("b", "renamed"))));
     }
 
     /** An unterminated line comment must extend to EOF and protect reference-like text inside it. */
@@ -45,7 +45,7 @@ class AtomicTokenScannerTest {
     void keepsLineCommentAtEndOfInput() {
         final String text = "a // b";
 
-        assertEquals(text.length(), AtomicTokenScanner.atomicTokenEnd(text, text.indexOf("//")));
-        assertEquals(text, ReferenceTextScanner.replaceFirstReferences(text, List.of(new ReferenceRename("b", "renamed"))));
+        assertEquals(text.length(), new AtomicTokenScanner().atomicTokenEnd(text, text.indexOf("//")));
+        assertEquals(text, new ReferenceTextScanner().replaceFirstReferences(text, List.of(new ReferenceRename("b", "renamed"))));
     }
 }

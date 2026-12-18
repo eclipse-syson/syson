@@ -26,7 +26,7 @@ import java.util.List;
  */
 public final class ReferenceNameSyntax {
 
-    private ReferenceNameSyntax() {
+    public ReferenceNameSyntax() {
     }
 
     /**
@@ -35,7 +35,7 @@ public final class ReferenceNameSyntax {
      *
      * @return the separator index, or {@code -1} when there is none
      */
-    public static int separatorOutsideQuotes(final String name, final String separator, final int start) {
+    public int separatorOutsideQuotes(final String name, final String separator, final int start) {
         boolean quoted = false;
         int index = start;
         while (index < name.length()) {
@@ -58,14 +58,14 @@ public final class ReferenceNameSyntax {
      *
      * @return the segments, in text order
      */
-    public static List<String> splitOutsideQuotes(final String name, final String separator) {
+    public List<String> splitOutsideQuotes(final String name, final String separator) {
         final List<String> segments = new ArrayList<>();
         int start = 0;
-        int next = separatorOutsideQuotes(name, separator, start);
+        int next = this.separatorOutsideQuotes(name, separator, start);
         while (next >= 0) {
             segments.add(name.substring(start, next));
             start = next + separator.length();
-            next = separatorOutsideQuotes(name, separator, start);
+            next = this.separatorOutsideQuotes(name, separator, start);
         }
         segments.add(name.substring(start));
         return segments;
@@ -77,12 +77,12 @@ public final class ReferenceNameSyntax {
      *
      * @return the separator index, or {@code -1} for a simple name
      */
-    public static int lastSeparatorOutsideQuotes(final String name, final String separator) {
+    public int lastSeparatorOutsideQuotes(final String name, final String separator) {
         int last = -1;
-        int next = separatorOutsideQuotes(name, separator, 0);
+        int next = this.separatorOutsideQuotes(name, separator, 0);
         while (next >= 0) {
             last = next;
-            next = separatorOutsideQuotes(name, separator, next + separator.length());
+            next = this.separatorOutsideQuotes(name, separator, next + separator.length());
         }
         return last;
     }
@@ -95,7 +95,7 @@ public final class ReferenceNameSyntax {
      *            the reference spelling
      * @return the spelling without its leading <code>&#126;</code>
      */
-    public static String withoutConjugation(final String name) {
+    public String withoutConjugation(final String name) {
         String withoutPrefix = name;
         if (name.startsWith(SysMLTokens.CONJUGATION_OPERATOR)) {
             withoutPrefix = name.substring(SysMLTokens.CONJUGATION_OPERATOR.length());

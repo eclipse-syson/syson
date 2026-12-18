@@ -52,6 +52,6 @@ class NestedTargetSearchTest {
         }
 
         assertEquals("", new SerializerModelQueries().nestedTargets().nestedReferenceTarget(definition,
-                DanglingReferenceIndex.from(parsed.danglingLinks())));
+                new DanglingReferenceIndex(parsed.danglingLinks())));
     }
 }

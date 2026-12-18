@@ -17,7 +17,7 @@ import java.util.Objects;
 import org.eclipse.syson.sysml.serializer.model.DanglingReferenceIndex;
 import org.eclipse.syson.sysml.serializer.model.SerializerModelQueries;
 import org.eclipse.syson.sysml.serializer.names.NameRenderer;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 
 /**
  * Dependencies shared by the renderers during one serialization run.
@@ -34,7 +34,7 @@ public final class SerializationContext {
 
     private final SerializationOptions options;
 
-    private final TextOutput output;
+    private final ITextOutput output;
 
     private final NameRenderer nameRenderer;
 
@@ -42,7 +42,7 @@ public final class SerializationContext {
 
     private final DanglingReferenceIndex danglingReferenceIndex;
 
-    private final ReferencePathResolver referencePathResolver;
+    private final IReferencePathResolver referencePathResolver;
 
     private final boolean hasResolvedDanglingTargets;
 
@@ -61,10 +61,10 @@ public final class SerializationContext {
      * @param danglingReferenceIndex
      *            the parser spellings of references unresolved at load time
      */
-    public SerializationContext(final SerializationOptions options, final TextOutput output,
+    public SerializationContext(final SerializationOptions options, final ITextOutput output,
             final NameRenderer nameRenderer, final SerializerModelQueries modelQueries,
             final DanglingReferenceIndex danglingReferenceIndex) {
-        this(options, output, nameRenderer, modelQueries, danglingReferenceIndex, ReferencePathResolver.NONE);
+        this(options, output, nameRenderer, modelQueries, danglingReferenceIndex, IReferencePathResolver.NONE);
     }
 
     /**
@@ -84,15 +84,15 @@ public final class SerializationContext {
      * @param referencePathResolver
      *            the linker-confirmed targets of qualified-reference segments
      */
-    public SerializationContext(final SerializationOptions options, final TextOutput output,
+    public SerializationContext(final SerializationOptions options, final ITextOutput output,
             final NameRenderer nameRenderer, final SerializerModelQueries modelQueries,
-            final DanglingReferenceIndex danglingReferenceIndex, final ReferencePathResolver referencePathResolver) {
+            final DanglingReferenceIndex danglingReferenceIndex, final IReferencePathResolver referencePathResolver) {
         this(options, output, nameRenderer, modelQueries, danglingReferenceIndex, referencePathResolver, danglingReferenceIndex.hasResolvedTargets());
     }
 
-    private SerializationContext(final SerializationOptions options, final TextOutput output,
+    private SerializationContext(final SerializationOptions options, final ITextOutput output,
             final NameRenderer nameRenderer, final SerializerModelQueries modelQueries,
-            final DanglingReferenceIndex danglingReferenceIndex, final ReferencePathResolver referencePathResolver,
+            final DanglingReferenceIndex danglingReferenceIndex, final IReferencePathResolver referencePathResolver,
             final boolean hasResolvedDanglingTargets) {
         this.options = Objects.requireNonNull(options);
         this.output = Objects.requireNonNull(output);
@@ -117,7 +117,7 @@ public final class SerializationContext {
      *
      * @return the run's mutable text or HTML output
      */
-    public TextOutput output() {
+    public ITextOutput output() {
         return this.output;
     }
 
@@ -151,9 +151,9 @@ public final class SerializationContext {
     /**
      * Returns the caller's resolver for qualified-name segments, used to confirm alias paths and link their segments.
      *
-     * @return the path resolver supplied for this run, defaulting to {@link ReferencePathResolver#NONE}
+     * @return the path resolver supplied for this run, defaulting to {@link IReferencePathResolver#NONE}
      */
-    public ReferencePathResolver referencePathResolver() {
+    public IReferencePathResolver referencePathResolver() {
         return this.referencePathResolver;
     }
 
@@ -169,7 +169,7 @@ public final class SerializationContext {
     }
 
     /** Returns the same rendering options, names and model queries with a separate output buffer. */
-    public SerializationContext withOutput(final TextOutput separateOutput) {
+    public SerializationContext withOutput(final ITextOutput separateOutput) {
         return new SerializationContext(this.options, separateOutput, this.nameRenderer, this.modelQueries,
                 this.danglingReferenceIndex, this.referencePathResolver, this.hasResolvedDanglingTargets);
     }

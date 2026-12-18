@@ -271,12 +271,12 @@ public final class ModelNavigation {
      */
     public boolean isEmptyStateEntryAction(final Element action) {
         return this.isMetaclass(action, SysMLPackage.eINSTANCE.getActionUsage())
-                && isBlank(action.getDeclaredName())
-                && isBlank(action.getDeclaredShortName())
+                && this.isBlank(action.getDeclaredName())
+                && this.isBlank(action.getDeclaredShortName())
                 && this.ownedRelationships(action).isEmpty();
     }
 
-    private static boolean isBlank(final String name) {
+    private boolean isBlank(final String name) {
         return name == null || name.isBlank();
     }
 

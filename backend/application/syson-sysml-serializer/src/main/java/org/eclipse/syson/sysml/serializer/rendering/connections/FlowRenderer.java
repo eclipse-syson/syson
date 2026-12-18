@@ -24,7 +24,7 @@ import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -53,6 +53,8 @@ public final class FlowRenderer {
     private static final String SOURCE_REFERENCE = "source";
 
     private static final String TARGET_REFERENCE = "target";
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final DeclarationRenderer declarations;
 
@@ -108,7 +110,7 @@ public final class FlowRenderer {
      *            the flow usage
      */
     public void serializeFlowUsage(final FlowUsage flowUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String name = this.referenceResolver.declaredName(flowUsage);
         this.declarations.serializeOccurrenceUsagePrefix(flowUsage);
         this.declarations.serializeUserKeywords(flowUsage);
@@ -178,8 +180,8 @@ public final class FlowRenderer {
 
     /** Tells whether the flow is the root of a standalone flow or succession-flow fragment. */
     private boolean isFlowParserEntry(final FlowUsage flowUsage) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.FLOW_USAGE)
-                || SourceSyntax.isRootParserEntry(this.context.options(), flowUsage,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.FLOW_USAGE)
+                || this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), flowUsage,
                         ParserFragments.SUCCESSION_FLOW_USAGE);
     }
 
@@ -193,7 +195,7 @@ public final class FlowRenderer {
      */
     public void serializeMessageUsage(final FlowUsage flowUsage) {
         this.declarations.serializeOccurrenceUsagePrefix(flowUsage);
-        if (SourceSyntax.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.MESSAGE)) {
+        if (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.MESSAGE)) {
             this.declarations.serializeUserKeywords(flowUsage);
         }
         this.context.output().token(SysMLTokens.MESSAGE_KEYWORD);
@@ -218,7 +220,7 @@ public final class FlowRenderer {
         if (ends.size() != 2) {
             return;
         }
-        final TextOutput output = this.context.output().space();
+        final ITextOutput output = this.context.output().space();
         final boolean bareMessage = undeclared
                 && this.navigation.ownedRelationships(flowUsage).stream()
                         .allMatch(ParameterMembership.class::isInstance);
@@ -242,7 +244,7 @@ public final class FlowRenderer {
             return false;
         }
         return this.adapters.hasTextAdapter(flowUsage, ITextAdapter.MESSAGE_USAGE)
-                || SourceSyntax.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.MESSAGE)
+                || this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.MESSAGE)
                 || this.navigation.messageEnds(flowUsage).size() == 2
                 || this.hasImplicitMessageShape(flowUsage);
     }
@@ -293,7 +295,7 @@ public final class FlowRenderer {
      * unnamed payload that is merely typed has its own short form, see {@link #typeOnlyPayloadText(Element)}.
      */
     private void writePayload(final Element payload) {
-        final TextOutput output = this.context.output().space().token(SysMLTokens.OF_KEYWORD);
+        final ITextOutput output = this.context.output().space().token(SysMLTokens.OF_KEYWORD);
         final String typeOnlyPayload = this.typeOnlyPayloadText(payload);
         if (typeOnlyPayload.isBlank()) {
             this.declarations.renderOptionalIdentification(payload, this.referenceResolver.declaredName(payload));
@@ -354,14 +356,14 @@ public final class FlowRenderer {
     }
 
     /** Writes {@code source to target} from the two flow or message ends. */
-    private void writeSourceToTarget(final TextOutput output, final List<Element> ends) {
+    private void writeSourceToTarget(final ITextOutput output, final List<Element> ends) {
         this.writeEndpointReference(output, this.referenceResolver.endpointPath(ends.get(0)), ends.get(0));
         output.space().token(SysMLTokens.TO_KEYWORD).space();
         this.writeEndpointReference(output, this.referenceResolver.endpointPath(ends.get(1)), ends.get(1));
     }
 
     /** Writes a reference traced to {@code contextElement}; writes nothing for a blank reference. */
-    private void writeEndpointReference(final TextOutput output, final String reference,
+    private void writeEndpointReference(final ITextOutput output, final String reference,
             final Element contextElement) {
         if (!reference.isBlank()) {
             output.referenceText(reference, () -> this.referenceWriter.referenceOccurrences(contextElement, reference));

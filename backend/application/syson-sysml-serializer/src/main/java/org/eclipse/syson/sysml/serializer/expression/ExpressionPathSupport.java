@@ -12,7 +12,6 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.serializer.expression;
 
-
 import org.eclipse.syson.sysml.serializer.tokens.AtomicTokenScanner;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 
@@ -22,10 +21,15 @@ import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ExpressionPathSupport {
+public final class ExpressionPathSupport {
 
-    private ExpressionPathSupport() {
-        // Prevent instantiation.
+    private final AtomicTokenScanner atomicTokenScannerHelper = new AtomicTokenScanner();
+
+    /**
+     * Creates text checks for expression paths.
+     */
+    public ExpressionPathSupport() {
+        // Stateless helper.
     }
 
     /**
@@ -36,7 +40,7 @@ final class ExpressionPathSupport {
      *            the rendered text
      * @return {@code true} if the text contains comments and no expression tokens
      */
-    static boolean isCommentOnlyText(final String text) {
+    boolean isCommentOnlyText(final String text) {
         int index = 0;
         boolean hasComment = false;
         while (index < text.length()) {
@@ -45,7 +49,7 @@ final class ExpressionPathSupport {
             } else if (text.startsWith(SysMLTokens.LINE_COMMENT_PREFIX, index)
                     || text.startsWith(SysMLTokens.BLOCK_COMMENT_START, index)) {
                 hasComment = true;
-                index = AtomicTokenScanner.atomicTokenEnd(text, index);
+                index = this.atomicTokenScannerHelper.atomicTokenEnd(text, index);
             } else {
                 return false;
             }
@@ -60,7 +64,7 @@ final class ExpressionPathSupport {
      *            the rendered text
      * @return {@code (text)}
      */
-    static String parenthesized(final String text) {
+    String parenthesized(final String text) {
         return SysMLTokens.OPEN_PARENTHESIS + text + SysMLTokens.CLOSE_PARENTHESIS;
     }
 
@@ -72,9 +76,9 @@ final class ExpressionPathSupport {
      *            the rendered text
      * @return {@code true} if the opening parenthesis at index 0 closes at the last index
      */
-    static boolean isEnclosedInParentheses(final String text) {
+    boolean isEnclosedInParentheses(final String text) {
         return text.startsWith(SysMLTokens.OPEN_PARENTHESIS)
-                && matchingClosingParenthesis(text, 0) == text.length() - 1;
+                && this.matchingClosingParenthesis(text, 0) == text.length() - 1;
     }
 
     /**
@@ -88,13 +92,13 @@ final class ExpressionPathSupport {
      *            the index of an opening parenthesis
      * @return the closing index, or -1
      */
-    static int matchingClosingParenthesis(final String text,
+    int matchingClosingParenthesis(final String text,
             final int openingIndex) {
         int nestingDepth = 0;
         int closingIndex = -1;
         int index = openingIndex;
         while (index < text.length() && closingIndex < 0) {
-            final int atomicTokenEnd = AtomicTokenScanner.atomicTokenEnd(text, index);
+            final int atomicTokenEnd = this.atomicTokenScannerHelper.atomicTokenEnd(text, index);
             final char character = text.charAt(index);
             if (atomicTokenEnd > index) {
                 index = atomicTokenEnd - 1;

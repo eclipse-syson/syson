@@ -59,7 +59,7 @@ public class DependencyReferenceSerializationTest {
         final var root = SysMLFactory.eINSTANCE.createNamespace();
         final var known = createPartDefinition(root, "Known");
         final var dependency = createDependency(root, List.of(known), List.of(known));
-        final var references = DanglingReferenceIndex.from(Set.of(
+        final var references = new DanglingReferenceIndex(Set.of(
                 new DanglingLink(dependency, SysMLPackage.eINSTANCE.getDependency_Client(),
                         SysMLPackage.eINSTANCE.getElement(), List.of("Missing", KNOWN)),
                 new DanglingLink(dependency, SysMLPackage.eINSTANCE.getDependency_Supplier(),
@@ -78,7 +78,7 @@ public class DependencyReferenceSerializationTest {
         final var root = SysMLFactory.eINSTANCE.createNamespace();
         final var known = createPartDefinition(root, KNOWN);
         final var dependency = createDependency(root, List.of(known), List.of(known));
-        final var references = DanglingReferenceIndex.from(Set.of(
+        final var references = new DanglingReferenceIndex(Set.of(
                 new DanglingLink(dependency, SysMLPackage.eINSTANCE.getDependency_Client(),
                         SysMLPackage.eINSTANCE.getElement(), List.of("Missing", KNOWN)),
                 new DanglingLink(dependency, SysMLPackage.eINSTANCE.getDependency_Supplier(),
@@ -105,7 +105,7 @@ public class DependencyReferenceSerializationTest {
         final var firstX = createPartDefinition(first, "X");
         final var secondX = createPartDefinition(second, "X");
         final var dependency = createDependency(root, List.of(firstX, secondX), List.of(firstX));
-        final var references = DanglingReferenceIndex.from(Set.of(
+        final var references = new DanglingReferenceIndex(Set.of(
                 new DanglingLink(dependency, SysMLPackage.eINSTANCE.getDependency_Client(),
                         SysMLPackage.eINSTANCE.getElement(), List.of("Q::X", "Missing", "P::X")),
                 new DanglingLink(dependency, SysMLPackage.eINSTANCE.getDependency_Supplier(),
@@ -122,7 +122,7 @@ public class DependencyReferenceSerializationTest {
     }
 
     private static String serialize(final Namespace root, final DanglingReferenceIndex references, final SerializationMode mode) {
-        return new SysMLSerializer().serialize(SerializationRequest.forElement(root)
+        return new SysMLSerializer().serialize(new SerializationRequest(root)
                 .withOptions(SerializationOptions.defaults().withMode(mode))
                 .withDanglingReferences(references))
                 .replaceAll(WHITESPACE_REGEX, " ").trim();

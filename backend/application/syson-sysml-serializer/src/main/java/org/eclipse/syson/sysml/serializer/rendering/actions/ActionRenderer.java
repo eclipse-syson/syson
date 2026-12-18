@@ -15,7 +15,7 @@ package org.eclipse.syson.sysml.serializer.rendering.actions;
 import java.util.List;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
@@ -25,7 +25,7 @@ import org.eclipse.syson.sysml.serializer.model.NestedTargetSearch;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -46,6 +46,8 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
 public final class ActionRenderer {
 
     private static final String TYPE_REFERENCE = "type";
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final DeclarationRenderer declarations;
 
@@ -100,7 +102,7 @@ public final class ActionRenderer {
      *            resolves {@code perform}/{@code exhibit} targets
      */
     public ActionRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -147,7 +149,7 @@ public final class ActionRenderer {
      *            the perform action usage
      */
     public void serializePerformActionUsage(final Element performActionUsage) {
-        final boolean performedActionFragment = SourceSyntax.isRootParserEntry(this.context.options(),
+        final boolean performedActionFragment = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(),
                 performActionUsage, ParserFragments.PERFORMED_ACTION_USAGE);
         this.declarations.serializePrefixModifiers(performActionUsage);
         this.declarations.serializeUserKeywords(performActionUsage);
@@ -202,7 +204,7 @@ public final class ActionRenderer {
      * Returns whether the shorthand target form was written.
      */
     private boolean writeAnonymousPerformDeclaration(final Element action, final String leadingKeyword) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final boolean explicitAction = this.adapters.hasTextAdapter(action,
                 ITextAdapter.EXPLICIT_ACTION_NODE_KEYWORD);
         String target = "";
@@ -228,7 +230,7 @@ public final class ActionRenderer {
      * part of the identification may be absent.
      */
     private void writeNamedPerformDeclaration(final Element action, final String leadingKeyword, final String name) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (!leadingKeyword.isEmpty()) {
             output.token(leadingKeyword).space();
         }
@@ -260,7 +262,7 @@ public final class ActionRenderer {
      * typing and multiplicity. The reference subsetting is the target itself and is not repeated.
      */
     private void writePerformedTargetSpecializations(final Element action) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final List<String> redefinedFeatures = this.specializationTargets.redefinedFeatureNames(
                 action, this.context.danglingReferenceIndex(),
                 this.context.nameRenderer()::referenceName);
@@ -319,7 +321,7 @@ public final class ActionRenderer {
      *            the terminate action usage
      */
     public void serializeTerminateActionUsage(final Element terminateActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         String argument = this.expressionSupport.firstParameterExpressionText(terminateActionUsage);
         if (argument.isBlank()) {
             argument = this.nestedTargets

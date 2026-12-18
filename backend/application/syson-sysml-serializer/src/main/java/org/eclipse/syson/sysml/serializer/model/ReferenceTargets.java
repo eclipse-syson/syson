@@ -29,8 +29,8 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ReferenceNameResolver;
-import org.eclipse.syson.sysml.serializer.ReferencePathResolver;
+import org.eclipse.syson.sysml.serializer.IReferenceNameResolver;
+import org.eclipse.syson.sysml.serializer.IReferencePathResolver;
 import org.eclipse.syson.sysml.serializer.names.NameEscaper;
 import org.eclipse.syson.sysml.serializer.references.ReferenceNameMatcher;
 import org.eclipse.syson.sysml.serializer.tokens.ReferenceNameSyntax;
@@ -70,11 +70,22 @@ public final class ReferenceTargets {
 
     private static final String UNNAMED_QUALIFIED_NAME_SUFFIX = "::''";
 
+    private final NameEscaper nameEscaperHelper = new NameEscaper();
+
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final ReferenceNameMatcher referenceNameMatcherHelper = new ReferenceNameMatcher();
+
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
+
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
     private final boolean preserveParsedReferenceNames;
 
-    private final ReferenceNameResolver referenceNameResolver;
+    private final IReferenceNameResolver referenceNameResolver;
 
-    private final ReferencePathResolver referencePathResolver;
+    private final IReferencePathResolver referencePathResolver;
 
     private final ModelNavigation navigation;
 
@@ -92,8 +103,8 @@ public final class ReferenceTargets {
      * @param navigation
      *            containment navigation
      */
-    public ReferenceTargets(final boolean preserveParsedReferenceNames, final ReferenceNameResolver referenceNameResolver,
-            final ReferencePathResolver referencePathResolver, final ModelNavigation navigation) {
+    public ReferenceTargets(final boolean preserveParsedReferenceNames, final IReferenceNameResolver referenceNameResolver,
+            final IReferencePathResolver referencePathResolver, final ModelNavigation navigation) {
         this.preserveParsedReferenceNames = preserveParsedReferenceNames;
         this.referenceNameResolver = referenceNameResolver;
         this.referencePathResolver = referencePathResolver;
@@ -158,7 +169,7 @@ public final class ReferenceTargets {
     public Element firstRelationshipTargetElement(final Relationship relationship) {
         Element target = null;
         if (relationship != null) {
-            target = StoredModel.targets(relationship).stream().findFirst().orElse(null);
+            target = this.storedModelHelper.targets(relationship).stream().findFirst().orElse(null);
         }
         return target;
     }
@@ -181,7 +192,7 @@ public final class ReferenceTargets {
             }
             boolean unresolvedWithSpelling = target != null && target.eIsProxy() && !parsedName.isBlank();
             if (modelName.isBlank() && !unresolvedWithSpelling) {
-                modelName = SafeEmfAccess.get(() -> resolvedName.apply(target), "");
+                modelName = this.safeEmfAccessHelper.get(() -> resolvedName.apply(target), "");
             }
             if (!modelName.isBlank()) {
                 name = modelName;
@@ -195,7 +206,7 @@ public final class ReferenceTargets {
      * is a proxy or has no member), the namespace of a namespace import, or {@code null} when it cannot be read.
      */
     public Element importTargetElement(final Import importRelationship) {
-        return SafeEmfAccess.get(() -> this.uncheckedImportTargetElement(importRelationship), null);
+        return this.safeEmfAccessHelper.get(() -> this.uncheckedImportTargetElement(importRelationship), null);
     }
 
     /**
@@ -234,10 +245,10 @@ public final class ReferenceTargets {
      */
     public boolean parsedNameDesignates(final Element context, final String referenceName, final String parsedName, final Element target) {
         if (target == null || target.eIsProxy() || parsedName.isBlank()
-                || ReferenceNameSyntax.lastSeparatorOutsideQuotes(parsedName, SysMLTokens.PATH_SEPARATOR) >= 0) {
+                || this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(parsedName, SysMLTokens.PATH_SEPARATOR) >= 0) {
             return true;
         }
-        return SafeEmfAccess.get(() -> this.parsedNameStillDesignates(context, referenceName, parsedName, target), true);
+        return this.safeEmfAccessHelper.get(() -> this.parsedNameStillDesignates(context, referenceName, parsedName, target), true);
     }
 
     /**
@@ -251,7 +262,7 @@ public final class ReferenceTargets {
         final ContainmentNameLookup.Lookup lookup = this.nameLookup.resolve(context, parsedName);
         boolean designated;
         if (lookup.membership() != null) {
-            designated = StoredModel.memberElement(lookup.membership()) == target;
+            designated = this.storedModelHelper.memberElement(lookup.membership()) == target;
         } else if (lookup.definite()) {
             designated = false;
         } else {
@@ -263,13 +274,13 @@ public final class ReferenceTargets {
 
     /** Tells whether the spelling ends the target's qualified name at a segment boundary, or is its short name. */
     private boolean isQualifiedNameSuffix(final String parsedName, final Element target) {
-        final String spelling = ReferenceNameMatcher.normalized(parsedName);
-        final String qualifiedName = ReferenceNameMatcher.normalized(Objects.toString(StoredModel.qualifiedName(target), ""));
+        final String spelling = this.referenceNameMatcherHelper.normalized(parsedName);
+        final String qualifiedName = this.referenceNameMatcherHelper.normalized(Objects.toString(this.storedModelHelper.qualifiedName(target), ""));
         if (qualifiedName.isBlank()) {
             return this.hasMatchingReferenceLeaf(parsedName, target, "");
         }
         return qualifiedName.equals(spelling) || qualifiedName.endsWith(SysMLTokens.NAMESPACE_SEPARATOR + spelling)
-                || ReferenceNameMatcher.equivalent(parsedName, new NameEscaper().escapeDeclaredName(StoredModel.shortName(target)));
+                || this.referenceNameMatcherHelper.equivalent(parsedName, this.nameEscaperHelper.escapeDeclaredName(this.storedModelHelper.shortName(target)));
     }
 
     /**
@@ -325,7 +336,7 @@ public final class ReferenceTargets {
      * marker) or when a membership target's last segment contains a dot, which would otherwise read as a feature path.
      */
     String renderedReferenceName(final Relationship relationship, final String name) {
-        final int separator = ReferenceNameSyntax.lastSeparatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR);
+        final int separator = this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR);
         int segmentStart = 0;
         if (separator >= 0) {
             segmentStart = separator + SysMLTokens.NAMESPACE_SEPARATOR.length();
@@ -412,12 +423,12 @@ public final class ReferenceTargets {
      * {@code a.nested::val}, {@code a.val} would designate another feature of the type of {@code a}.
      */
     private String renamedSegmentName(final Relationship relationship, final String parsedName, final Element target) {
-        final String targetName = Objects.toString(StoredModel.name(target), "");
+        final String targetName = Objects.toString(this.storedModelHelper.name(target), "");
         String name = "";
         if (!targetName.isBlank() && (parsedName.isBlank() || !this.hasMatchingReferenceLeaf(parsedName, target, targetName))) {
-            name = Objects.toString(SafeEmfAccess.get(() -> this.referenceNameResolver.resolve(target, relationship), ""), "");
+            name = Objects.toString(this.safeEmfAccessHelper.get(() -> this.referenceNameResolver.resolve(target, relationship), ""), "");
             if (name.isBlank()) {
-                name = new NameEscaper().escapeDeclaredName(targetName);
+                name = this.nameEscaperHelper.escapeDeclaredName(targetName);
             }
         }
         return name;
@@ -430,7 +441,7 @@ public final class ReferenceTargets {
     String firstReferenceTargetName(final Element context, final String referenceName) {
         String name = "";
         if (context != null && context.eClass().getEStructuralFeature(referenceName) instanceof final EReference reference) {
-            name = SafeEmfAccess.get(() -> this.resolveFirstReferenceTargetName(context, reference), "");
+            name = this.safeEmfAccessHelper.get(() -> this.resolveFirstReferenceTargetName(context, reference), "");
         }
         return name;
     }
@@ -438,7 +449,7 @@ public final class ReferenceTargets {
     /** Returns the URI leaf of the first unresolved proxy among the textual cross-references of an element. */
     String firstProxyReferenceName(final Element context) {
         return this.textualCrossReferences(context)
-                .map(reference -> SafeEmfAccess.get(() -> this.proxyReferenceName(context, reference), ""))
+                .map(reference -> this.safeEmfAccessHelper.get(() -> this.proxyReferenceName(context, reference), ""))
                 .filter(name -> !name.isBlank())
                 .findFirst()
                 .orElse("");
@@ -556,12 +567,12 @@ public final class ReferenceTargets {
      */
     private void addModelReference(final List<ModelReference> targets, final Element context, final String referenceName, final String parsedName,
             final Element installedTarget, final Function<Element, String> resolvedName) {
-        Element nameTarget = StoredModel.originalPortDefinition(installedTarget);
+        Element nameTarget = this.storedModelHelper.originalPortDefinition(installedTarget);
         String prefix = "";
         String spelling = parsedName;
         if (nameTarget != null) {
             prefix = SysMLTokens.CONJUGATION_OPERATOR;
-            spelling = ReferenceNameSyntax.withoutConjugation(parsedName);
+            spelling = this.referenceNameSyntaxHelper.withoutConjugation(parsedName);
         } else {
             nameTarget = this.namingTarget(installedTarget);
         }
@@ -594,13 +605,13 @@ public final class ReferenceTargets {
     /** Resolves the name from the innermost enclosing namespace binding its first segment, which decides alone. */
     private boolean parsedNameResolvesToTarget(final Element context, final String name, final Element target) {
         final Membership membership = this.nameLookup.resolve(context, name).membership();
-        return membership != null && StoredModel.memberElement(membership) == target;
+        return membership != null && this.storedModelHelper.memberElement(membership) == target;
     }
 
     private boolean hasMatchingReferenceLeaf(final String parsedName, final Element target, final String resolvedName) {
         return this.hasSameReferenceLeaf(parsedName, resolvedName)
-                || this.hasSameReferenceLeaf(parsedName, Objects.toString(StoredModel.name(target), ""))
-                || this.hasSameReferenceLeaf(parsedName, Objects.toString(StoredModel.shortName(target), ""));
+                || this.hasSameReferenceLeaf(parsedName, Objects.toString(this.storedModelHelper.name(target), ""))
+                || this.hasSameReferenceLeaf(parsedName, Objects.toString(this.storedModelHelper.shortName(target), ""));
     }
 
     private boolean hasSameReferenceLeaf(final String first, final String second) {
@@ -610,8 +621,8 @@ public final class ReferenceTargets {
     /** Unwraps membership and naming-feature indirection; a proxy is its own naming target. */
     private Element namingTarget(final Element target) {
         Element namingTarget = target;
-        if (target instanceof final Membership membership && StoredModel.memberElement(membership) != null) {
-            namingTarget = StoredModel.memberElement(membership);
+        if (target instanceof final Membership membership && this.storedModelHelper.memberElement(membership) != null) {
+            namingTarget = this.storedModelHelper.memberElement(membership);
         }
         final Element unnamedFeatureTarget = this.unnamedReferenceTarget(namingTarget);
         if (unnamedFeatureTarget != null) {
@@ -627,8 +638,8 @@ public final class ReferenceTargets {
     private Element unnamedReferenceTarget(final Element target) {
         Element namingFeature = null;
         if (target instanceof final Feature feature && feature.getDeclaredName() == null && feature.getDeclaredShortName() == null
-                && StoredModel.name(feature) == null) {
-            namingFeature = StoredModel.namingFeature(feature);
+                && this.storedModelHelper.name(feature) == null) {
+            namingFeature = this.storedModelHelper.namingFeature(feature);
             if (namingFeature == feature) {
                 namingFeature = null;
             }
@@ -636,7 +647,7 @@ public final class ReferenceTargets {
                 namingFeature = this.navigation.ownedRelationships(feature).stream()
                         .filter(ReferenceSubsetting.class::isInstance)
                         .map(ReferenceSubsetting.class::cast)
-                        .map(referenceSubsetting -> StoredModel.value(referenceSubsetting, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencedFeature()))
+                        .map(referenceSubsetting -> this.storedModelHelper.value(referenceSubsetting, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencedFeature()))
                         .filter(Objects::nonNull)
                         .findFirst()
                         .orElse(null);
@@ -647,7 +658,7 @@ public final class ReferenceTargets {
 
     /** Copies installed Element targets without resolving proxies, treating guarded failures as an empty list. */
     private List<Element> installedTargets(final Element context, final EReference reference) {
-        return SafeEmfAccess.get(() -> SafeEmfAccess.unresolvedValues(context, reference).stream()
+        return this.safeEmfAccessHelper.get(() -> this.safeEmfAccessHelper.unresolvedValues(context, reference).stream()
                 .filter(Element.class::isInstance)
                 .map(Element.class::cast)
                 .toList(), List.of());
@@ -660,7 +671,7 @@ public final class ReferenceTargets {
     private Element primaryRelationshipTargetElement(final Relationship relationship) {
         Element target = null;
         if (relationship instanceof final ReferenceSubsetting referenceSubsetting) {
-            target = StoredModel.value(referenceSubsetting, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencedFeature());
+            target = this.storedModelHelper.value(referenceSubsetting, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencedFeature());
         }
         final String referenceName = this.primaryReferenceName(relationship);
         if (target == null && !referenceName.isBlank()) {
@@ -707,18 +718,18 @@ public final class ReferenceTargets {
         if (target == null || target.eIsProxy() || !this.isSimpleName(parsedName)) {
             return this.parsedNameDesignates(relationship, EmfReferenceNames.REDEFINED_FEATURE, parsedName, target);
         }
-        final boolean namesTarget = this.hasSameReferenceLeaf(parsedName, Objects.toString(StoredModel.name(target), ""))
-                || this.hasSameReferenceLeaf(parsedName, Objects.toString(StoredModel.shortName(target), ""));
+        final boolean namesTarget = this.hasSameReferenceLeaf(parsedName, Objects.toString(this.storedModelHelper.name(target), ""))
+                || this.hasSameReferenceLeaf(parsedName, Objects.toString(this.storedModelHelper.shortName(target), ""));
         return namesTarget && (EcoreUtil.isAncestor(target, relationship)
-                || SafeEmfAccess.get(() -> this.isMemberOfGeneralType(relationship, target), false)
-                || SafeEmfAccess.get(() -> this.parsedNameResolvesToTarget(relationship, parsedName, target), false));
+                || this.safeEmfAccessHelper.get(() -> this.isMemberOfGeneralType(relationship, target), false)
+                || this.safeEmfAccessHelper.get(() -> this.parsedNameResolvesToTarget(relationship, parsedName, target), false));
     }
 
     /** Tells whether a spelling is a single name, neither qualified nor a feature path. */
     private boolean isSimpleName(final String name) {
         return !name.isBlank()
-                && ReferenceNameSyntax.lastSeparatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR) < 0
-                && ReferenceNameSyntax.lastSeparatorOutsideQuotes(name, SysMLTokens.PATH_SEPARATOR) < 0;
+                && this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR) < 0
+                && this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(name, SysMLTokens.PATH_SEPARATOR) < 0;
     }
 
     /**
@@ -728,11 +739,11 @@ public final class ReferenceTargets {
     private boolean isMemberOfGeneralType(final Relationship redefinition, final Element target) {
         Type owningType = null;
         if (redefinition.getOwningRelatedElement() instanceof final Feature redefiningFeature) {
-            owningType = StoredModel.owningType(redefiningFeature);
+            owningType = this.storedModelHelper.owningType(redefiningFeature);
         }
         return owningType != null && this.generalTypes(owningType).stream()
                 .anyMatch(general -> this.navigation.ownedRelationships(general).stream()
-                        .anyMatch(relationship -> relationship instanceof final Membership membership && StoredModel.memberElement(membership) == target));
+                        .anyMatch(relationship -> relationship instanceof final Membership membership && this.storedModelHelper.memberElement(membership) == target));
     }
 
     /** Returns the general types of a type and of their own general types, through explicit specializations only. */
@@ -776,9 +787,9 @@ public final class ReferenceTargets {
     private Element uncheckedImportTargetElement(final Import importRelationship) {
         Element target = null;
         if (importRelationship instanceof final MembershipImport membershipImport) {
-            target = this.importedMembershipTarget(StoredModel.value(membershipImport, SysMLPackage.eINSTANCE.getMembershipImport_ImportedMembership()));
+            target = this.importedMembershipTarget(this.storedModelHelper.value(membershipImport, SysMLPackage.eINSTANCE.getMembershipImport_ImportedMembership()));
         } else if (importRelationship instanceof final NamespaceImport namespaceImport) {
-            target = StoredModel.value(namespaceImport, SysMLPackage.eINSTANCE.getNamespaceImport_ImportedNamespace());
+            target = this.storedModelHelper.value(namespaceImport, SysMLPackage.eINSTANCE.getNamespaceImport_ImportedNamespace());
         }
         return target;
     }
@@ -787,8 +798,8 @@ public final class ReferenceTargets {
     private Element importedMembershipTarget(final Element importedElement) {
         Element target = importedElement;
         if (importedElement instanceof final Membership importedMembership && !importedMembership.eIsProxy()
-                && StoredModel.memberElement(importedMembership) != null) {
-            target = StoredModel.memberElement(importedMembership);
+                && this.storedModelHelper.memberElement(importedMembership) != null) {
+            target = this.storedModelHelper.memberElement(importedMembership);
         }
         return target;
     }
@@ -799,13 +810,13 @@ public final class ReferenceTargets {
                 && name.startsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER)
                 && name.endsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER);
         if (!alreadyQuoted) {
-            quotedName = new NameEscaper().escapeUnrestrictedName(name);
+            quotedName = this.nameEscaperHelper.escapeUnrestrictedName(name);
         }
         return quotedName;
     }
 
     private String resolveFirstReferenceTargetName(final Element context, final EReference reference) {
-        return SafeEmfAccess.unresolvedValues(context, reference).stream()
+        return this.safeEmfAccessHelper.unresolvedValues(context, reference).stream()
                 .filter(Element.class::isInstance)
                 .map(target -> this.contextualFallbackTargetName((Element) target, context))
                 .filter(candidate -> !candidate.isBlank())
@@ -814,7 +825,7 @@ public final class ReferenceTargets {
     }
 
     private String proxyReferenceName(final Element context, final EReference reference) {
-        return SafeEmfAccess.unresolvedValues(context, reference).stream()
+        return this.safeEmfAccessHelper.unresolvedValues(context, reference).stream()
                 .filter(candidate -> candidate instanceof final InternalEObject proxy && proxy.eIsProxy())
                 .map(proxy -> this.proxyLeafName((InternalEObject) proxy))
                 .findFirst()
@@ -846,10 +857,10 @@ public final class ReferenceTargets {
         if (target instanceof final InternalEObject proxy && proxy.eIsProxy()) {
             return this.proxyLeafName(proxy);
         }
-        return Stream.of(StoredModel.qualifiedName(target), target.getDeclaredName())
+        return Stream.of(this.storedModelHelper.qualifiedName(target), target.getDeclaredName())
                 .filter(name -> name != null && !name.isBlank())
                 .findFirst()
-                .orElseGet(() -> Objects.toString(StoredModel.name(target), ""));
+                .orElseGet(() -> Objects.toString(this.storedModelHelper.name(target), ""));
     }
 
     /** Names the relationship's derived target, the last resort when no reference of the relationship can be named. */
@@ -857,7 +868,7 @@ public final class ReferenceTargets {
         final Element target = this.firstRelationshipTargetElement(relationship);
         String name = "";
         if (target != null) {
-            name = SafeEmfAccess.get(() -> resolvedName.apply(target), "");
+            name = this.safeEmfAccessHelper.get(() -> resolvedName.apply(target), "");
         }
         return name;
     }
@@ -877,7 +888,7 @@ public final class ReferenceTargets {
             designated = this.parsedNameDesignates(relationship, this.primaryReferenceName(relationship), name, target);
         }
         if (!name.isBlank() && !designated) {
-            final String modelName = SafeEmfAccess.get(() -> this.contextualFallbackTargetName(this.namingTarget(target),
+            final String modelName = this.safeEmfAccessHelper.get(() -> this.contextualFallbackTargetName(this.namingTarget(target),
                     relationship), "");
             if (!modelName.isBlank()) {
                 name = modelName;

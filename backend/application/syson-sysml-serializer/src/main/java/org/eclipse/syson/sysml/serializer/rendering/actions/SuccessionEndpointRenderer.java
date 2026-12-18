@@ -19,7 +19,7 @@ import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
@@ -91,7 +91,7 @@ public final class SuccessionEndpointRenderer {
      *            the end feature
      */
     public void write(final Element endpoint) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String path = this.referenceResolver.endpointPath(endpoint);
         final String name = this.referenceResolver.declaredName(endpoint);
         if (!name.isBlank()) {

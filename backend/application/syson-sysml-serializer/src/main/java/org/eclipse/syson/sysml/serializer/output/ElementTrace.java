@@ -24,7 +24,7 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ElementTrace {
+public final class ElementTrace {
 
     static final ElementTrace NONE = new ElementTrace(false);
 
@@ -34,7 +34,7 @@ final class ElementTrace {
 
     private final List<ElementRange> completedRanges = new ArrayList<>();
 
-    ElementTrace() {
+    public ElementTrace() {
         this(true);
     }
 
@@ -76,6 +76,6 @@ final class ElementTrace {
     }
 
     /** Half-open UTF-16 range occupied by an element in the output buffer. */
-    record ElementRange(Element element, int startOffset, int endOffset) {
+    public record ElementRange(Element element, int startOffset, int endOffset) {
     }
 }

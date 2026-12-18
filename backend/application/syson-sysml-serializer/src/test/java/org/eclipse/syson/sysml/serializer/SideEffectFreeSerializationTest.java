@@ -180,12 +180,12 @@ class SideEffectFreeSerializationTest {
      */
     private static void serialize(final ISysMLParseResult<? extends Element> parseResult, final ParserRuleFixture fixture) {
         final SerializationOptions normalized = SerializationOptions.defaults().withParserEntryPoint(fixture.parseMethod());
-        final SerializationRequest request = SerializationRequest.forParseResult(parseResult);
+        final SerializationRequest request = new SerializationRequest(parseResult);
         final SysMLSerializer serializer = new SysMLSerializer();
         serializer.serialize(request.withOptions(normalized));
         serializer.serializeToHtml(request.withOptions(normalized.withMode(SerializationMode.ROUND_TRIP)).withHtmlLinks(target -> Optional.of("#")));
         serializer.serialize(request.withOptions(normalized).withContextualNames((target, context) -> ""));
-        serializer.serialize(SerializationRequest.forElement(parseResult.model()).withOptions(normalized));
+        serializer.serialize(new SerializationRequest(parseResult.model()).withOptions(normalized));
     }
 
     /**
@@ -280,7 +280,7 @@ class SideEffectFreeSerializationTest {
             final Map<String, Object> values = new TreeMap<>();
             for (final EStructuralFeature feature : object.eClass().getEAllStructuralFeatures()) {
                 if (feature instanceof final EReference reference) {
-                    values.put(feature.getName(), List.copyOf(SafeEmfAccess.unresolvedValues(object, reference)));
+                    values.put(feature.getName(), List.copyOf(new SafeEmfAccess().unresolvedValues(object, reference)));
                 } else if (isStored(feature) && !isRedefined(object.eClass(), feature)) {
                     values.put(feature.getName(), value(object, feature));
                 }

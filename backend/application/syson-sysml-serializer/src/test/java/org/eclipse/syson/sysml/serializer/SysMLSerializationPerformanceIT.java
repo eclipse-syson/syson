@@ -167,8 +167,7 @@ public final class SysMLSerializationPerformanceIT {
             final ISysMLParseResult<? extends Element> parseResult,
             final String expectedText) {
         long start = System.nanoTime();
-        final DanglingReferenceIndex danglingReferences = DanglingReferenceIndex
-                .from(parseResult.danglingLinks());
+        final DanglingReferenceIndex danglingReferences = new DanglingReferenceIndex(parseResult.danglingLinks());
         final long indexNanos = System.nanoTime() - start;
 
         start = System.nanoTime();

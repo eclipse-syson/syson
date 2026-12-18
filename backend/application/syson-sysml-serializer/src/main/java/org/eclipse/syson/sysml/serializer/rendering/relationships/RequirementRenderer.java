@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
@@ -27,7 +27,7 @@ import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -54,9 +54,11 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  */
 public final class RequirementRenderer {
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -95,7 +97,7 @@ public final class RequirementRenderer {
      *            the serialization context
      */
     public RequirementRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -131,10 +133,10 @@ public final class RequirementRenderer {
 
     /** Excludes requirement usages serialized as the root of a requirement, objective or verification fragment. */
     private boolean isOutsideRequirementParserEntries(final Element element) {
-        return !SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.OBJECTIVE_REQUIREMENT_USAGE)
-                && !SourceSyntax.isRootParserEntry(this.context.options(), element, ParserFragments.REQUIREMENT_USAGE)
-                && !SourceSyntax.isRootParserEntry(this.context.options(), element,
+                && !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, ParserFragments.REQUIREMENT_USAGE)
+                && !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                         ParserFragments.REQUIREMENT_VERIFICATION_USAGE);
     }
 
@@ -150,7 +152,7 @@ public final class RequirementRenderer {
         if (this.adapters.hasTextAdapter(element, ITextAdapter.REFERENCES)) {
             referenceOperator = SysMLTokens.REFERENCES_KEYWORD;
         }
-        final TextOutput output = this.context.output().token(SysMLTokens.REQUIREMENT_KEYWORD)
+        final ITextOutput output = this.context.output().token(SysMLTokens.REQUIREMENT_KEYWORD)
                 .space().token(referenceOperator).space();
         this.writeReference(output, this.referenceResolver.directReferencedElementTarget(element),
                 this.referenceResolver.directReferencedElementTargetElement(element), element);
@@ -230,7 +232,7 @@ public final class RequirementRenderer {
     public void serializeReferencedAssertConstraint(final Element element) {
         this.declarations.serializePrefixModifiers(element);
         this.declarations.serializeUserKeywords(element);
-        final TextOutput output = this.context.output().token(SysMLTokens.ASSERT_KEYWORD).space();
+        final ITextOutput output = this.context.output().token(SysMLTokens.ASSERT_KEYWORD).space();
         if (this.flags.isNegated(element)) {
             output.token(SysMLTokens.NOT_OPERATOR).space();
         }
@@ -310,7 +312,7 @@ public final class RequirementRenderer {
      * specializations and a body or {@code ;}.
      */
     private void serializeReferencingMember(final String keyword, final Element member) {
-        final TextOutput output = this.context.output().token(keyword).space();
+        final ITextOutput output = this.context.output().token(keyword).space();
         this.writeReference(output, this.referenceResolver.directReferencedElementTarget(member),
                 this.referenceResolver.directReferencedElementTargetElement(member), member);
         this.declarations.serializeSpecializations(member, true, false);
@@ -390,7 +392,7 @@ public final class RequirementRenderer {
         }
         this.declarations.serializeFeatureValues(satisfyRequirementUsage);
         if (!plan.subjectPath().isBlank()) {
-            final TextOutput output = this.context.output().space().token(SysMLTokens.BY_KEYWORD).space();
+            final ITextOutput output = this.context.output().space().token(SysMLTokens.BY_KEYWORD).space();
             this.referenceWriter.writeReferenceText(output, plan.subjectPath(), plan.subjectElement());
         }
         if (plan.hasBody()) {
@@ -407,7 +409,7 @@ public final class RequirementRenderer {
      * the source had it.
      */
     private void writeSatisfyRequirementPrefix(final SatisfyRequirementUsage satisfyRequirementUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.declarations.serializePrefixModifiers(satisfyRequirementUsage);
         final boolean normalized = this.context.options().mode() == SerializationMode.NORMALIZED;
         final boolean composite = this.flags.isComposite(satisfyRequirementUsage);
@@ -449,7 +451,7 @@ public final class RequirementRenderer {
                     SysMLPackage.eINSTANCE.getReferenceSubsetting());
         }
         String parserSpecialization = "";
-        if (SourceSyntax.isRootParserEntry(this.context.options(), satisfyRequirementUsage,
+        if (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), satisfyRequirementUsage,
                 ParserFragments.SATISFY_REQUIREMENT_USAGE)) {
             parserSpecialization = this.parserSatisfySpecialization(satisfyRequirementUsage);
         }
@@ -478,19 +480,19 @@ public final class RequirementRenderer {
      */
     private String parserSatisfySpecialization(final SatisfyRequirementUsage usage) {
         return Stream.of(
-                specializationText(SysMLTokens.CROSSING_OPERATOR, this.specializationTargets.crossedFeatureNames(
+                this.specializationText(SysMLTokens.CROSSING_OPERATOR, this.specializationTargets.crossedFeatureNames(
                         usage, this.context.danglingReferenceIndex(), this.context.nameRenderer()::referenceName)),
-                specializationText(SysMLTokens.REDEFINITION_OPERATOR, this.redefinedFeatureNames(usage)),
-                specializationText(SysMLTokens.REFERENCE_SUBSETTING_OPERATOR,
+                this.specializationText(SysMLTokens.REDEFINITION_OPERATOR, this.redefinedFeatureNames(usage)),
+                this.specializationText(SysMLTokens.REFERENCE_SUBSETTING_OPERATOR,
                         this.specializationTargets.referencedFeatureNames(usage,
                                 this.context.danglingReferenceIndex(), this.context.nameRenderer()::referenceName)),
-                specializationText(SysMLTokens.SUBSETTING_OPERATOR, this.specializationTargets.subsettedFeatureNames(
+                this.specializationText(SysMLTokens.SUBSETTING_OPERATOR, this.specializationTargets.subsettedFeatureNames(
                         usage, this.context.danglingReferenceIndex(), this.context.nameRenderer()::referenceName)))
                 .filter(text -> !text.isBlank())
                 .findFirst().orElse("");
     }
 
-    private static String specializationText(final String operator, final List<String> targets) {
+    private String specializationText(final String operator, final List<String> targets) {
         return targets.stream().findFirst().map(target -> operator + SysMLTokens.SPACE + target).orElse("");
     }
 
@@ -499,7 +501,7 @@ public final class RequirementRenderer {
      * its trailing comments; the closing brace does not end the line.
      */
     private void serializeSatisfyBody(final SatisfyRequirementUsage satisfyRequirementUsage, final SatisfyPlan plan) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.space().beginBlock();
         plan.bodyRelationships().stream()
                 .filter(relationship -> relationship != plan.subjectMembership())
@@ -546,7 +548,7 @@ public final class RequirementRenderer {
      */
     private void writeSatisfiedRequirement(final SatisfyRequirementUsage satisfyRequirementUsage,
             final SatisfyPlan plan) {
-        final TextOutput output = this.context.output().space();
+        final ITextOutput output = this.context.output().space();
         final boolean bareReference = !plan.target().isBlank() && !this.referenceResolver.hasIdentification(satisfyRequirementUsage)
                 && plan.typedRequirement().isBlank();
         if (bareReference) {
@@ -569,7 +571,7 @@ public final class RequirementRenderer {
      * non-reference specializations.
      */
     private void writeBareSatisfiedRequirement(final SatisfyRequirementUsage usage, final SatisfyPlan plan) {
-        final TextOutput output = this.context.output().space();
+        final ITextOutput output = this.context.output().space();
         this.writeReference(output, this.referenceResolver.referenceName(plan.target()), plan.targetElement(), usage);
         this.declarations.serializeSpecializations(usage, true, false);
     }
@@ -578,7 +580,7 @@ public final class RequirementRenderer {
      * Writes a reference as a navigable path when the target is resolved, otherwise as text attached to the context
      * element so unresolved spellings are still traced.
      */
-    private TextOutput writeReference(final TextOutput output, final String text, final Element target,
+    private ITextOutput writeReference(final ITextOutput output, final String text, final Element target,
             final Element referenceContext) {
         if (target != null) {
             return this.referenceWriter.writeReferencePath(output, text, target);
@@ -588,7 +590,7 @@ public final class RequirementRenderer {
 
     /** Ends a statement with the element's explicit block body, or with {@code ;}. */
     private void writeBlockBodyOrTerminator(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.syntax.shouldSerializeBlockBody(element)) {
             this.declarations.serializeBody(element);
             output.newline();

@@ -20,7 +20,7 @@ import org.eclipse.syson.sysml.serializer.model.ModelReference;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
@@ -84,7 +84,7 @@ public final class DependencyRenderer {
     public void serializeDependency(final Dependency dependency) {
         this.declarations.serializeLeadingComments(dependency);
         this.declarations.serializeUserKeywords(dependency);
-        final TextOutput output = this.context.output().token(SysMLTokens.DEPENDENCY_KEYWORD);
+        final ITextOutput output = this.context.output().token(SysMLTokens.DEPENDENCY_KEYWORD);
         this.declarations.renderOptionalIdentification(dependency, this.referenceResolver.declaredName(dependency));
         output.space();
         if (this.referenceResolver.hasIdentification(dependency) || !this.adapters.hasTextAdapter(dependency, ITextAdapter.DEPENDENCY_FROM_OMITTED)) {
@@ -106,7 +106,7 @@ public final class DependencyRenderer {
     }
 
     /** Writes a comma-separated list of qualified names, each traced to its target. */
-    private void writeTargets(final TextOutput output, final List<ModelReference> targets) {
+    private void writeTargets(final ITextOutput output, final List<ModelReference> targets) {
         for (int index = 0; index < targets.size(); index++) {
             if (index > 0) {
                 output.token(SysMLTokens.COMMA).space();

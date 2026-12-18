@@ -26,7 +26,7 @@ import org.omg.sysml.lang.sysml.Relationship;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-public interface ElementDispatch {
+public interface IElementDispatch {
 
     /**
      * Renders an element with the renderer the registry selects for it, inside its own name scope and output trace.

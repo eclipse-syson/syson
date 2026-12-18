@@ -48,7 +48,7 @@ class SafeEmfAccessTest {
         final Relationship membership = definition.getOwnedRelationship().get(0);
 
         assertEquals(List.of(member(definition, 0)),
-                SafeEmfAccess.unresolvedValues(membership, SysMLPackage.eINSTANCE.getRelationship_OwnedRelatedElement()));
+                new SafeEmfAccess().unresolvedValues(membership, SysMLPackage.eINSTANCE.getRelationship_OwnedRelatedElement()));
     }
 
     /**
@@ -62,11 +62,11 @@ class SafeEmfAccessTest {
         final Element definition = member(root, 0);
         final Element action = member(root, 1);
 
-        assertEquals(List.of(member(definition, 0)), SafeEmfAccess.unresolvedValues(definition.getOwnedRelationship().get(0),
+        assertEquals(List.of(member(definition, 0)), new SafeEmfAccess().unresolvedValues(definition.getOwnedRelationship().get(0),
                 SysMLPackage.eINSTANCE.getFeatureMembership_OwnedMemberFeature()));
-        assertEquals(List.of(member(action, 0)), SafeEmfAccess.unresolvedValues(action.getOwnedRelationship().get(0),
+        assertEquals(List.of(member(action, 0)), new SafeEmfAccess().unresolvedValues(action.getOwnedRelationship().get(0),
                 SysMLPackage.eINSTANCE.getParameterMembership_OwnedMemberParameter()));
-        assertEquals(List.of(), SafeEmfAccess.unresolvedValues(definition.getOwnedRelationship().get(1),
+        assertEquals(List.of(), new SafeEmfAccess().unresolvedValues(definition.getOwnedRelationship().get(1),
                 SysMLPackage.eINSTANCE.getFeatureMembership_OwnedMemberFeature()));
     }
 

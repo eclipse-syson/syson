@@ -21,7 +21,7 @@ import org.eclipse.syson.sysml.serializer.model.DanglingReferenceIndex;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
@@ -35,7 +35,9 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ActionNodePrefixRenderer {
+public final class ActionNodePrefixRenderer {
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final DeclarationRenderer declarations;
 
@@ -59,7 +61,7 @@ final class ActionNodePrefixRenderer {
      * @param context
      *            the serialization context
      */
-    ActionNodePrefixRenderer(final DeclarationRenderer declarations, final ReferenceResolver referenceResolver,
+    public ActionNodePrefixRenderer(final DeclarationRenderer declarations, final ReferenceResolver referenceResolver,
             final SerializationContext context) {
         this.declarations = declarations;
         this.referenceResolver = referenceResolver;
@@ -93,14 +95,14 @@ final class ActionNodePrefixRenderer {
      * too.
      */
     private void writeOccurrenceUsagePrefix(final Element node) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String direction = this.flags.direction(node);
         if (!direction.isBlank()) {
             output.token(direction).space();
         }
         this.declarations.serializePrefixModifiers(node);
         if (this.flags.hasExplicitRefPrefix(node)
-                || this.context.options().mode() == SerializationMode.NORMALIZED && !SourceSyntax.hasTextAdapter(node)
+                || this.context.options().mode() == SerializationMode.NORMALIZED && !this.sourceSyntaxHelper.hasTextAdapter(node)
                         && !this.flags.isComposite(node)) {
             output.token(SysMLTokens.REF_KEYWORD).space();
         }

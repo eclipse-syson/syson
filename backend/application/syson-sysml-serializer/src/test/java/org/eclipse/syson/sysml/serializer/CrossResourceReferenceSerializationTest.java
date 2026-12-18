@@ -50,7 +50,7 @@ import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
 
 /**
  * Names imports, typing, aliases, and feature chains whose targets live in another EMF Resource. The serializer never
- * resolves the proxies that hold those targets: it names them through the caller's {@link ReferenceNameResolver},
+ * resolves the proxies that hold those targets: it names them through the caller's {@link IReferenceNameResolver},
  * which may resolve them on its own terms, and otherwise by their URI.
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
@@ -99,7 +99,7 @@ public class CrossResourceReferenceSerializationTest {
         resourceSet.getResources().add(libraryResource);
         resourceSet.getResources().add(projectResource);
 
-        final String serialized = new SysMLSerializer().serialize(SerializationRequest.forElement(projectRoot)
+        final String serialized = new SysMLSerializer().serialize(new SerializationRequest(projectRoot)
                 .withContextualNames(CrossResourceReferenceSerializationTest::callerName));
         final String uncontextual = new SysMLSerializer().serialize(projectRoot);
 
@@ -154,7 +154,7 @@ public class CrossResourceReferenceSerializationTest {
         resourceSet.getResources().add(projectResource);
 
         final SysMLSerializer serializer = new SysMLSerializer();
-        final SerializationRequest request = SerializationRequest.forElement(projectRoot)
+        final SerializationRequest request = new SerializationRequest(projectRoot)
                 .withContextualNames(CrossResourceReferenceSerializationTest::callerName);
         final String html = serializer.serializeToHtml(request
                 .withHtmlLinks(target -> {
@@ -224,9 +224,9 @@ public class CrossResourceReferenceSerializationTest {
 
         final SerializerModelQueries queries = new SerializerModelQueries(false, CrossResourceReferenceSerializationTest::callerName);
         final String aliasTarget = queries.referenceTargets().aliasTargetName(alias,
-                DanglingReferenceIndex.empty());
+                new DanglingReferenceIndex());
         final List<String> chainedNames = queries.nestedTargets().chainedFeatureNamesInSubtree(
-                path, DanglingReferenceIndex.empty());
+                path, new DanglingReferenceIndex());
 
         assertEquals("Base::DataValue", aliasTarget);
         assertEquals(List.of("Base::startShot"), chainedNames);
@@ -263,11 +263,11 @@ public class CrossResourceReferenceSerializationTest {
         final ResourceSetImpl resourceSet = new ResourceSetImpl();
         resourceSet.getResources().add(libraryResource);
         resourceSet.getResources().add(projectResource);
-        final DanglingReferenceIndex references = DanglingReferenceIndex.from(Set.of(new DanglingLink(dependency,
+        final DanglingReferenceIndex references = new DanglingReferenceIndex(Set.of(new DanglingLink(dependency,
                 SysMLPackage.eINSTANCE.getDependency_Client(), SysMLPackage.eINSTANCE.getElement(), List.of("Known"))));
 
         final boolean resolvedTargets = references.hasResolvedTargets();
-        final String serialized = new SysMLSerializer().serialize(SerializationRequest.forElement(projectRoot)
+        final String serialized = new SysMLSerializer().serialize(new SerializationRequest(projectRoot)
                 .withDanglingReferences(references));
 
         assertFalse(resolvedTargets);

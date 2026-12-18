@@ -34,7 +34,7 @@ import org.omg.sysml.lang.sysml.Relationship;
  *            the multiplicity text to emit in the specialization part, possibly blank
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-record SpecializationFacts(List<SourceItem> items, String rawMultiplicity, String multiplicity) {
+public record SpecializationFacts(List<SourceItem> items, String rawMultiplicity, String multiplicity) {
 
     /** Kind of a specialization item, one per {@code featureSpecialization} alternative plus the multiplicity. */
     enum ClauseKind {
@@ -69,6 +69,6 @@ record SpecializationFacts(List<SourceItem> items, String rawMultiplicity, Strin
      * @param names
      *            the rendered target names, empty for a multiplicity
      */
-    record SourceItem(ClauseKind kind, Relationship relationship, List<String> names) {
+    public record SourceItem(ClauseKind kind, Relationship relationship, List<String> names) {
     }
 }

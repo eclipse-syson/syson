@@ -20,7 +20,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.eclipse.emf.ecore.EClass;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
@@ -81,7 +81,7 @@ import org.omg.sysml.lang.sysml.TransitionUsage;
  */
 public final class SysMLTypeRendererRegistry {
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ExpressionAndReferenceWriter referenceWriter;
 
@@ -151,7 +151,7 @@ public final class SysMLTypeRendererRegistry {
      * @param comments
      *            writes documentation and source notes
      */
-    public SysMLTypeRendererRegistry(final SerializationContext context, final ElementDispatch dispatch,
+    public SysMLTypeRendererRegistry(final SerializationContext context, final IElementDispatch dispatch,
             final ReferenceResolver names, final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax, final DeclarationRenderer declarations, final CommentRenderer comments) {
         this.context = context;
