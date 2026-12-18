@@ -12,9 +12,9 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -28,9 +28,9 @@ import org.eclipse.syson.sysml.parser.adapter.ICommentAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ICommentBodyAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ParsedComment;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.Comment;
 import org.omg.sysml.lang.sysml.ConnectionUsage;
 import org.omg.sysml.lang.sysml.EndFeatureMembership;
@@ -54,12 +54,12 @@ import org.omg.sysml.lang.sysml.Package;
  */
 public class SourceSyntaxPreservationTests {
 
-    @BeforeClass
+    @BeforeAll
     public static void setUp() {
         AbstractSysMLRuleTestSuite.beforeClass();
     }
 
-    @AfterClass
+    @AfterAll
     public static void tearDown() {
         AbstractSysMLRuleTestSuite.afterClass();
     }

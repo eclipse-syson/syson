@@ -12,8 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -21,9 +21,9 @@ import org.antlr.v4.runtime.CharStreams;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * Checks the source locations of syntax errors after incomplete declarations.
@@ -37,7 +37,7 @@ public class MissingSemicolonTests {
     /**
      * Runs the shared parser test suite setup before this class.
      */
-    @BeforeClass
+    @BeforeAll
     public static void setUp() {
         AbstractSysMLRuleTestSuite.beforeClass();
     }
@@ -45,7 +45,7 @@ public class MissingSemicolonTests {
     /**
      * Runs the shared parser test suite cleanup after this class.
      */
-    @AfterClass
+    @AfterAll
     public static void tearDown() {
         AbstractSysMLRuleTestSuite.afterClass();
     }
@@ -168,10 +168,10 @@ public class MissingSemicolonTests {
         for (String invalid : List.of("private ?", "private part ?", "private part x ?;")) {
             var diagnostics = this.parseDiagnostic("part a\n" + invalid).getChildren();
 
-            assertTrue("Missing semicolon diagnostic for " + invalid, diagnostics.stream().anyMatch(error -> error.getData().equals(List.of(1, 6))
-                    && error.getMessage().equals(EXPECTED_USAGE_COMPLETION)));
-            assertTrue("Malformed prefix diagnostic for " + invalid, diagnostics.stream().anyMatch(error -> error.getData().equals(List.of(2, 0))
-                    && error.getMessage().startsWith("mismatched input 'private'")));
+            assertTrue(diagnostics.stream().anyMatch(error -> error.getData().equals(List.of(1, 6))
+                    && error.getMessage().equals(EXPECTED_USAGE_COMPLETION)), "Missing semicolon diagnostic for " + invalid);
+            assertTrue(diagnostics.stream().anyMatch(error -> error.getData().equals(List.of(2, 0))
+                    && error.getMessage().startsWith("mismatched input 'private'")), "Malformed prefix diagnostic for " + invalid);
         }
     }
 
@@ -209,9 +209,9 @@ public class MissingSemicolonTests {
         for (String type : List.of("A::B::?", "A::B::C::?", "A::B::C::D::E::F::G::H::?")) {
             var diagnostics = this.parseDiagnostic("part a\npart b : " + type + ";").getChildren();
 
-            assertEquals(type, List.of(2, 0), diagnostics.get(0).getData());
-            assertTrue(type, diagnostics.get(0).getMessage().startsWith("mismatched input 'part'"));
-            assertTrue(type, diagnostics.stream().allMatch(error -> error.getData().get(0).equals(2)));
+            assertEquals(List.of(2, 0), diagnostics.get(0).getData(), type);
+            assertTrue(diagnostics.get(0).getMessage().startsWith("mismatched input 'part'"), type);
+            assertTrue(diagnostics.stream().allMatch(error -> error.getData().get(0).equals(2)), type);
         }
     }
 
@@ -300,7 +300,7 @@ public class MissingSemicolonTests {
         var result = new SysMLModelParser().parseRootNamespace(lexer);
 
         var diagnostics = result.diagnostic().getChildren();
-        assertEquals(diagnostics.toString(), 1, diagnostics.size());
+        assertEquals(1, diagnostics.size(), diagnostics.toString());
         assertEquals(List.of(1, input.indexOf('?')), diagnostics.get(0).getData());
         assertTrue(diagnostics.get(0).getMessage().contains("input '?'"));
 
@@ -321,7 +321,7 @@ public class MissingSemicolonTests {
      */
     private Diagnostic onlyError(String input) {
         var diagnostics = this.parseDiagnostic(input).getChildren();
-        assertEquals(input + "\nDiagnostics: " + diagnostics, 1, diagnostics.size());
+        assertEquals(1, diagnostics.size(), input + "\nDiagnostics: " + diagnostics);
         Diagnostic error = diagnostics.get(0);
         assertEquals(Diagnostic.ERROR, error.getSeverity());
         return error;
@@ -339,12 +339,12 @@ public class MissingSemicolonTests {
         int lineStart = 0;
         for (int i = 1; i < line; i++) {
             lineStart = input.indexOf('\n', lineStart) + 1;
-            assertTrue("No source line " + line + " in " + input, lineStart > 0);
+            assertTrue(lineStart > 0, "No source line " + line + " in " + input);
         }
         int offset = input.offsetByCodePoints(lineStart, column);
         String corrected = input.substring(0, offset) + ";" + input.substring(offset);
         Diagnostic result = this.parseDiagnostic(corrected);
-        assertEquals(corrected + "\nDiagnostics: " + result.getChildren(), Diagnostic.OK, result.getSeverity());
+        assertEquals(Diagnostic.OK, result.getSeverity(), corrected + "\nDiagnostics: " + result.getChildren());
     }
 
     /**

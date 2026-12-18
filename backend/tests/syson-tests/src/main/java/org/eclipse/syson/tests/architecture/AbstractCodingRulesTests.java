@@ -96,6 +96,16 @@ public abstract class AbstractCodingRulesTests {
 
     protected abstract JavaClasses getClasses();
 
+    /**
+     * Gets the classes checked for business code in abstract classes. Subclasses may exclude framework base classes
+     * whose inheritance is required by their framework; all other coding rules still check those classes.
+     *
+     * @return the classes checked for business code in abstract classes
+     */
+    protected JavaClasses getClassesForBusinessCodeCheck() {
+        return this.getClasses();
+    }
+
     @Test
     public void noClassesShouldUseGraphQLGuava() {
         ArchRule rule = ArchRuleDefinition.noClasses()
@@ -363,7 +373,7 @@ public abstract class AbstractCodingRulesTests {
                 .should(this.notContainBusinessCode())
                 .allowEmptyShould(true);
 
-        rule.check(this.getClasses());
+        rule.check(this.getClassesForBusinessCodeCheck());
     }
 
     /**

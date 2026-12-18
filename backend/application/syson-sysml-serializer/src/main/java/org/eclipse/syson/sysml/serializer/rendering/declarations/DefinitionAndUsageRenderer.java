@@ -86,6 +86,8 @@ public final class DefinitionAndUsageRenderer {
             ParserFragments.INTERFACE_NON_OCCURRENCE_USAGE_ELEMENT,
             ParserFragments.VARIANT_USAGE_ELEMENT);
 
+    private final StructuralModelCompletionService structuralModelCompletionService = new StructuralModelCompletionService();
+
     private final DeclarationRenderer declarations;
 
     private final ReferenceResolver referenceResolver;
@@ -708,7 +710,7 @@ public final class DefinitionAndUsageRenderer {
 
     /** Tells whether {@code ref} is left out of a usage that importing makes non-composite anyway, as implicit reference keywords are. */
     private boolean elidesRefThatChangesNothing(final Element element) {
-        return this.context.options().implicitReferenceKeywordElision() && isNonCompositeWhateverItsPrefix(element);
+        return this.context.options().implicitReferenceKeywordElision() && this.isNonCompositeWhateverItsPrefix(element);
     }
 
     /**
@@ -721,11 +723,11 @@ public final class DefinitionAndUsageRenderer {
      * {@code ref}.
      * </p>
      */
-    private static boolean isNonCompositeWhateverItsPrefix(final Element element) {
+    private boolean isNonCompositeWhateverItsPrefix(final Element element) {
         boolean nonComposite = false;
         if (element instanceof final Usage usage && hasKnownReadBackContext(usage)) {
             final boolean ownedFeature = !(usage.eContainer() instanceof VariantMembership) && usage.eContainer().eContainer() instanceof Type;
-            nonComposite = StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, readBackFeaturingType(usage), ownedFeature);
+            nonComposite = this.structuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, readBackFeaturingType(usage), ownedFeature);
         }
         return nonComposite;
     }
