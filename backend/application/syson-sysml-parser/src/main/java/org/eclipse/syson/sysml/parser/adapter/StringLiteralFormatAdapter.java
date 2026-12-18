@@ -53,13 +53,19 @@ public final class StringLiteralFormatAdapter extends AbstractTextAdapter implem
         StringBuilder builder = new StringBuilder("\"");
         if (value != null) {
             for (int index = 0; index < value.length(); index++) {
-                builder.append(escaped(value.charAt(index)));
+                builder.append(this.escaped(value.charAt(index)));
             }
         }
         return this.literalText.equals(builder.append('"').toString());
     }
 
-    private static String escaped(char character) {
+    /**
+     * Escapes a character for its canonical string literal representation.
+     *
+     * @param character the character to escape
+     * @return the escaped spelling
+     */
+    private String escaped(char character) {
         return switch (character) {
             case '\\' -> "\\\\";
             case '"' -> "\\\"";

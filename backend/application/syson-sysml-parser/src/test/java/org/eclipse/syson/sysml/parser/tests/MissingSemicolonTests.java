@@ -12,8 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -21,9 +21,9 @@ import org.antlr.v4.runtime.CharStreams;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * Checks the source locations of syntax errors after incomplete declarations.
@@ -32,12 +32,12 @@ import org.junit.Test;
  */
 public class MissingSemicolonTests {
 
-    @BeforeClass
+    @BeforeAll
     public static void setUp() {
         AbstractSysMLRuleTestSuite.beforeClass();
     }
 
-    @AfterClass
+    @AfterAll
     public static void tearDown() {
         AbstractSysMLRuleTestSuite.afterClass();
     }

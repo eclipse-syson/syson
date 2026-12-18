@@ -13,7 +13,7 @@
 package org.eclipse.syson.sysml.parser.tests;
 
 import static org.assertj.core.api.Assertions.fail;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -54,11 +54,9 @@ import org.eclipse.syson.sysml.parser.adapter.IStringLiteralFormatAdapter;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.parser.tests.delegate.NotSetSettingDelegateFactory;
 import org.eclipse.syson.sysml.parser.tests.util.TestUtils;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.delegate.invocation.OperationInvocationDelegateFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,7 +66,6 @@ import org.slf4j.LoggerFactory;
  *
  * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
  */
-@RunWith(Parameterized.class)
 public abstract class AbstractSysMLRuleTestSuite {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AbstractSysMLRuleTestSuite.class);
@@ -139,7 +136,7 @@ public abstract class AbstractSysMLRuleTestSuite {
         }
     }
 
-    @BeforeClass
+    @BeforeAll
     public static synchronized void beforeClass() {
         if (settingDelegateFactoryUsers++ == 0) {
             previousSettingDelegateFactory = EStructuralFeature.Internal.SettingDelegate.Factory.Registry.INSTANCE
@@ -147,7 +144,7 @@ public abstract class AbstractSysMLRuleTestSuite {
         }
     }
 
-    @AfterClass
+    @AfterAll
     public static synchronized void afterClass() {
         settingDelegateFactoryUsers--;
         if (settingDelegateFactoryUsers == 0) {

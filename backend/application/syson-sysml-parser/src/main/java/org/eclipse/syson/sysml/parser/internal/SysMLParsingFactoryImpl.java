@@ -45,13 +45,19 @@ public class SysMLParsingFactoryImpl extends SysMLFactoryImpl {
     @Override
     public EObject create(EClass eClass) {
         EObject result = super.create(eClass);
-        if (result instanceof Usage usage && isCompositeByDefault(eClass)) {
+        if (result instanceof Usage usage && this.isCompositeByDefault(eClass)) {
             usage.setIsComposite(true);
         }
         return result;
     }
 
-    private static boolean isCompositeByDefault(EClass eClass) {
+    /**
+     * Checks whether textual syntax makes instances of this class composite by default.
+     *
+     * @param eClass the class to inspect
+     * @return whether its default is composite
+     */
+    private boolean isCompositeByDefault(EClass eClass) {
         return NON_COMPOSITE_USAGE_TYPES.stream().noneMatch(type -> type.isSuperTypeOf(eClass));
     }
 }

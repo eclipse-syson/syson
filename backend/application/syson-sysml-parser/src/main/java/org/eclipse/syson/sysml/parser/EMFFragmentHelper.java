@@ -28,10 +28,10 @@ import org.eclipse.emf.ecore.InternalEObject;
 public final class EMFFragmentHelper {
 
     /**
-     * Hidden constructor.
+     * Creates a helper for containment-based URI fragments.
      */
-    private EMFFragmentHelper() {
-        // Prevent instantiation.
+    public EMFFragmentHelper() {
+        // Stateless helper.
     }
 
     /**
@@ -41,7 +41,7 @@ public final class EMFFragmentHelper {
      *            the object to locate
      * @return the containment fragment of the object
      */
-    public static String getURIFragment(EObject eObject) {
+    public String getURIFragment(EObject eObject) {
         String result;
 
         InternalEObject internalEObject = (InternalEObject) eObject;
@@ -71,7 +71,7 @@ public final class EMFFragmentHelper {
      *            the containment fragment
      * @return the object if the fragment can be resolved
      */
-    public static Optional<EObject> findEObject(EObject root, String fragment) {
+    public Optional<EObject> findEObject(EObject root, String fragment) {
         Optional<EObject> result;
 
         if ("/".equals(fragment)) {
@@ -81,7 +81,7 @@ public final class EMFFragmentHelper {
         } else {
             EObject current = root;
             for (String segment : fragment.substring(1).split("/")) {
-                Optional<EObject> next = getChild(current, segment);
+                Optional<EObject> next = this.getChild(current, segment);
                 if (next.isEmpty()) {
                     current = null;
                     break;
@@ -103,7 +103,7 @@ public final class EMFFragmentHelper {
      *            the fragment segment
      * @return the child if the segment can be resolved
      */
-    private static Optional<EObject> getChild(EObject current, String segment) {
+    private Optional<EObject> getChild(EObject current, String segment) {
         Optional<EObject> result = Optional.empty();
 
         String[] referenceAndIndex = segment.split("\\.");
@@ -112,7 +112,7 @@ public final class EMFFragmentHelper {
             if (reference != null) {
                 try {
                     int index = Integer.parseInt(referenceAndIndex[1]);
-                    result = getReferencedObject(current, reference, index);
+                    result = this.getReferencedObject(current, reference, index);
                 } catch (NumberFormatException exception) {
                     result = Optional.empty();
                 }
@@ -133,7 +133,7 @@ public final class EMFFragmentHelper {
      *            the value index
      * @return the referenced object if any
      */
-    private static Optional<EObject> getReferencedObject(EObject current, EReference reference, int index) {
+    private Optional<EObject> getReferencedObject(EObject current, EReference reference, int index) {
         Optional<EObject> result = Optional.empty();
 
         if (reference.isMany()) {

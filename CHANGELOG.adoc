@@ -13,6 +13,12 @@ Call `ParserUtils#getStringValue(String)` and `ParserUtils#stripSlashes(String)`
 Create instances of `ExpressionResultParameterCompleter`, `FeatureChainSourceTargetCompleter`, `TransitionLinkCompleter`, `TransitionSourceCompleter`, and `UsageMultiplicityCompleter` using their public no-argument constructors before calling their completion methods.
 Replace `QualifiedName.getQualifiedNameForDiagnostics(membership)` with `new QualifiedName(membership)`.
 Call `SysMLLinker#getStatisticsNbPasses()` on the linker instance whose passes are being measured; the counter now accumulates passes for that instance instead of being shared by all linkers.
+- [parser] Replace static helper methods in `syson-sysml-parser` with instance methods.
+Create a `ParserUtils` instance before calling `getStringValue(String)`, `stripSlashes(String)`, or `processCommentBody(String)`, and an `EMFFragmentHelper` instance before calling `getURIFragment(EObject)` or `findEObject(EObject, String)`.
+Call `FeatureChainSourceTargetCompleter#completeSourceTarget(FeatureChainExpression)` and both overloads of `StructuralModelCompletionService#isNonCompositeWhateverItsPrefix(...)` on instances created with their public no-argument constructors.
+Replace `NumericLiteralFormatAdapter.parse(text)` and `NumericLiteralFormatAdapter.parse(text, sourceLiteral)` with `new NumericLiteralFormatAdapter(text)` and `new NumericLiteralFormatAdapter(text, sourceLiteral)`.
+The internal `AbstractContext`, `StartContext`, and `RestartContext` classes are replaced by `ObjectContext`, which implements `IEObjectContext` using composition.
+Code constructing or extending those contexts must use `ObjectContext` with an `EObject` supplier and a flag indicating whether the context creates a new object; use `true` for creation and `false` for restarting an existing object.
 
 === Dependency update
 
