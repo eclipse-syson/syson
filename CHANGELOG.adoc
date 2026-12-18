@@ -46,6 +46,7 @@ The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed;
 - [serializer] Add shared architecture and coding-rule checks to the serializer module.
 - [sync] Add shared architecture and coding-rule checks to the synchronization module and replace Guava iterator filtering with lazy JDK filtering.
 - [textual-view] Add shared architecture and coding-rule checks to the textual view module.
+- [configurations-table] Add shared architecture and coding-rule checks to the configurations table view module.
 
 === New features
 
