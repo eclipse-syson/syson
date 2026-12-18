@@ -43,12 +43,19 @@ import org.eclipse.syson.sysml.metamodel.services.NonStandardLibraryFeaturePredi
  *
  * @author Jerome Gout
  */
-final class CTVFeatureMembershipOrder {
+public final class CTVFeatureMembershipOrder {
 
     /**
      * Shared sorting key placing declarations without an inherited position after inherited declarations.
      */
     private static final int[] NO_INHERITED_POSITION = { Integer.MAX_VALUE };
+
+    /**
+     * Creates a feature membership ordering service.
+     */
+    public CTVFeatureMembershipOrder() {
+        // Nothing to initialize.
+    }
 
     /**
      * Orders effective siblings by their inherited declaration positions, allowing local redefinitions to retain
