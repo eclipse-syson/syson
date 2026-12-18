@@ -82,7 +82,7 @@ public class SysMLHtmlModelTraceabilityTest {
             }
         }
         final Map<Element, String> links = Map.of(xa, "#x-a", ya, "#y-a", a, "#a", aa, "#a-a");
-        final SerializationRequest request = SerializationRequest.forParseResult(result)
+        final SerializationRequest request = new SerializationRequest(result)
                 .withHtmlLinks(target -> Optional.ofNullable(links.get(target)));
 
         final String html = new SysMLSerializer().serializeToHtml(request);
@@ -111,7 +111,7 @@ public class SysMLHtmlModelTraceabilityTest {
         }
         final Map<Element, String> links = Map.of(p, "#p", q, "#q");
 
-        final String html = new SysMLSerializer().serializeToHtml(SerializationRequest.forParseResult(result)
+        final String html = new SysMLSerializer().serializeToHtml(new SerializationRequest(result)
                 .withHtmlLinks(target -> Optional.ofNullable(links.get(target))));
 
         assertEquals(1, linkCount(html, "#p"), html);
@@ -137,7 +137,7 @@ public class SysMLHtmlModelTraceabilityTest {
         }
         final Map<Element, String> links = Map.of(pkg, "#P", a, "#A", b, "#B");
 
-        final String html = new SysMLSerializer().serializeToHtml(SerializationRequest.forParseResult(result)
+        final String html = new SysMLSerializer().serializeToHtml(new SerializationRequest(result)
                 .withHtmlLinks(target -> Optional.ofNullable(links.get(target))));
 
         assertEquals(4, linkCount(html, "#P"), html);
@@ -159,7 +159,7 @@ public class SysMLHtmlModelTraceabilityTest {
         }
         final Map<Element, String> links = Map.of(pkg, "#P", conjugated, "#Pt");
 
-        final String html = new SysMLSerializer().serializeToHtml(SerializationRequest.forParseResult(result)
+        final String html = new SysMLSerializer().serializeToHtml(new SerializationRequest(result)
                 .withHtmlLinks(target -> Optional.ofNullable(links.get(target))));
 
         assertEquals(1, linkCount(html, "#P"), html);
@@ -244,7 +244,7 @@ public class SysMLHtmlModelTraceabilityTest {
         }
 
         final Map<Element, String> links = Map.of(type, "#type");
-        final String html = new SysMLSerializer().serializeToHtml(SerializationRequest.forParseResult(result)
+        final String html = new SysMLSerializer().serializeToHtml(new SerializationRequest(result)
                 .withHtmlLinks(target -> Optional.ofNullable(links.get(target))));
 
         final String elementIdAttribute = "data-element-id=\"%s\"";

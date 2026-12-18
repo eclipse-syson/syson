@@ -16,13 +16,13 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
@@ -47,9 +47,11 @@ public final class ImportRenderer {
             "parseMembershipImport", "parseNamespaceImport",
             "parseMembershipExpose", "parseNamespaceExpose");
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -78,7 +80,7 @@ public final class ImportRenderer {
      *            the serialization context
      */
     public ImportRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final SerializationContext context) {
@@ -102,12 +104,12 @@ public final class ImportRenderer {
      */
     void serializeImport(final Import importRelationship) {
         this.declarations.serializeLeadingComments(importRelationship);
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.writePrefix(importRelationship, output);
         final Import effectiveImport = this.navigation.nestedImport(importRelationship);
         this.referenceWriter.writeReferencePath(output, this.importTargetName(effectiveImport),
                 this.referenceTargets.importTargetElement(effectiveImport))
-                .token(importSuffix(effectiveImport));
+                .token(this.importSuffix(effectiveImport));
         this.writeFilterConditions(importRelationship, output);
         this.writeRelationshipBody(importRelationship, output);
     }
@@ -116,7 +118,7 @@ public final class ImportRenderer {
      * Writes visibility, keyword and {@code all}. Expose statements take neither visibility nor {@code all}, which their
      * grammar does not allow.
      */
-    private void writePrefix(final Import importRelationship, final TextOutput output) {
+    private void writePrefix(final Import importRelationship, final ITextOutput output) {
         if (importRelationship instanceof Expose) {
             output.token(SysMLTokens.EXPOSE_KEYWORD).space();
             return;
@@ -129,7 +131,7 @@ public final class ImportRenderer {
     }
 
     /** Writes each filter condition of a filtered import as a {@code [expression]} suffix, skipping empty ones. */
-    private void writeFilterConditions(final Import importRelationship, final TextOutput output) {
+    private void writeFilterConditions(final Import importRelationship, final ITextOutput output) {
         for (final Expression filterExpression : this.navigation.importFilterExpressions(importRelationship)) {
             final String text = this.referenceWriter.expressionText(filterExpression);
             if (!text.isBlank()) {
@@ -144,7 +146,7 @@ public final class ImportRenderer {
      * Ends the statement: an expose with metadata gets a metadata body, an import parser fragment (whose rule has no
      * terminator) only a line break, anything else the shared statement end.
      */
-    private void writeRelationshipBody(final Import importRelationship, final TextOutput output) {
+    private void writeRelationshipBody(final Import importRelationship, final ITextOutput output) {
         final List<Element> exposeMetadata = this.exposeMetadataUsages(importRelationship);
         final String entryPoint = this.context.options().parserEntryPoint();
         if (!exposeMetadata.isEmpty()) {
@@ -152,7 +154,7 @@ public final class ImportRenderer {
             exposeMetadata.forEach(this.dispatch::serializeElement);
             output.endBlock().newline();
         } else if (TERMINATOR_FREE_IMPORT_ENTRY_POINTS.contains(entryPoint)
-                && SourceSyntax.isRootParserEntry(this.context.options(), importRelationship, entryPoint)) {
+                && this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), importRelationship, entryPoint)) {
             output.newline();
         } else {
             this.declarations.serializeStatementEnd(importRelationship);
@@ -184,7 +186,7 @@ public final class ImportRenderer {
      * Returns the target suffix of grammar rules {@code importedMembership} ({@code ::**} when recursive) and
      * {@code importedNamespace} ({@code ::*}, or {@code ::*::**} when recursive).
      */
-    private static String importSuffix(final Import effectiveImport) {
+    private String importSuffix(final Import effectiveImport) {
         final boolean namespaceImport = effectiveImport instanceof NamespaceImport;
         String suffix = "";
         if (effectiveImport.isRecursive() && namespaceImport) {

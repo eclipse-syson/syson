@@ -15,7 +15,7 @@ package org.eclipse.syson.sysml.serializer.rendering.declarations;
 import java.util.List;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
@@ -27,7 +27,7 @@ import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
@@ -49,9 +49,11 @@ public final class MetadataRenderer {
 
     private static final String TYPE_REFERENCE = "type";
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -92,7 +94,7 @@ public final class MetadataRenderer {
      *            supplies the run's output, options and parser-aware model queries
      */
     public MetadataRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -132,9 +134,9 @@ public final class MetadataRenderer {
                 || this.metadataBodyUsagePrefix(element).isBlank()) {
             return false;
         }
-        final boolean parserEntry = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean parserEntry = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.METADATA_BODY_USAGE)
-                || SourceSyntax.isParserEntryChild(this.context.options(), element,
+                || this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), element,
                         ParserFragments.METADATA_BODY_USAGE_MEMBER);
         return parserEntry || element.eContainer() == null
                 && this.metadataBodyUsageRedefinitionsAfterPrefix(element).isEmpty();
@@ -145,7 +147,7 @@ public final class MetadataRenderer {
      * modifiers, the value, then {@code ;}. A metadata body field has no body of its own.
      */
     public void serializeMetadataBodyUsage(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.flags.hasExplicitRefPrefix(element)) {
             output.token(SysMLTokens.REF_KEYWORD).space();
         }
@@ -163,7 +165,7 @@ public final class MetadataRenderer {
      */
     private void writeMetadataBodyUsageSpecializationsAndValue(final Element element,
             final List<String> redefinedFeatures) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final List<String> referencedFeatures = this.specializationTargets
                 .referencedFeatureNames(element,
                         this.context.danglingReferenceIndex(),
@@ -188,7 +190,7 @@ public final class MetadataRenderer {
      * otherwise the usage ends with {@code ;}.
      */
     public void serializeMetadataUsage(final Element metadataUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String metadataType = this.specializationTargets
                 .featureTypeNames(metadataUsage,
                         this.context.danglingReferenceIndex(),
@@ -224,7 +226,7 @@ public final class MetadataRenderer {
      * name followed by {@code :}, or a bare {@code :} when the source wrote one without identification.
      */
     private void writeMetadataUsageIdentification(final Element metadataUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String shortName = this.context.nameRenderer().declaredShortName(metadataUsage);
         if (!shortName.isBlank()) {
             output.token(SysMLTokens.SHORT_NAME_START)
@@ -245,7 +247,7 @@ public final class MetadataRenderer {
      * Writes {@code about a, b} from the metadata's annotations, using the parser spellings so unresolved targets are kept.
      */
     private void writeAboutClause(final Element metadataUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final List<ModelReference> annotatedElements = this
                 .metadataAnnotatedElements(metadataUsage);
         if (!annotatedElements.isEmpty()) {
@@ -303,7 +305,7 @@ public final class MetadataRenderer {
      * {@code metadataBodyUsage} rejects.
      */
     private void serializeMetadataField(final MetadataFieldRenderingPlan plan) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final Element field = plan.field();
         this.declarations.serializeLeadingComments(field);
         if (this.flags.hasExplicitRefPrefix(field)) {

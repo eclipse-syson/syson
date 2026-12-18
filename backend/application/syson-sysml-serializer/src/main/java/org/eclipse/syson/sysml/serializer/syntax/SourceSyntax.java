@@ -25,7 +25,7 @@ import org.omg.sysml.lang.sysml.Element;
  */
 public final class SourceSyntax {
 
-    private SourceSyntax() {
+    public SourceSyntax() {
     }
 
     /**
@@ -33,7 +33,7 @@ public final class SourceSyntax {
      * Renderers use a negative answer to pick a canonical form for models created elsewhere (e.g. diagrams), where no
      * source choice exists to preserve.
      */
-    public static boolean hasTextAdapter(final EObject object) {
+    public boolean hasTextAdapter(final EObject object) {
         for (final var adapter : object.eAdapters()) {
             if (adapter instanceof ITextAdapter) {
                 return true;
@@ -47,7 +47,7 @@ public final class SourceSyntax {
      * roots have no container, so grammar context that the enclosing rule would normally supply must be inferred from
      * the entry point.
      */
-    public static boolean isRootParserEntry(final SerializationOptions options, final Element element,
+    public boolean isRootParserEntry(final SerializationOptions options, final Element element,
             final String parserEntryPoint) {
         return element != null && element.eContainer() == null
                 && parserEntryPoint
@@ -58,7 +58,7 @@ public final class SourceSyntax {
      * Tells whether {@code element} is directly owned by the root relationship of a fragment parsed with
      * {@code parserEntryPoint}, as happens for {@code ...Member} entry rules whose root is the membership.
      */
-    public static boolean isParserEntryChild(final SerializationOptions options, final Element element,
+    public boolean isParserEntryChild(final SerializationOptions options, final Element element,
             final String parserEntryPoint) {
         return element != null && element.eContainer() != null
                 && element.eContainer().eContainer() == null && parserEntryPoint

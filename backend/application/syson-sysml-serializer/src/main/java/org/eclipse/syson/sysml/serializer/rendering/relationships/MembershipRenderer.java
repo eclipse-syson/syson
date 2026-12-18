@@ -15,7 +15,7 @@ package org.eclipse.syson.sysml.serializer.rendering.relationships;
 import java.util.List;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
@@ -26,7 +26,7 @@ import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -53,9 +53,14 @@ public final class MembershipRenderer {
 
     private static final String MEMBER_ELEMENT_REFERENCE = "memberElement";
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -90,7 +95,7 @@ public final class MembershipRenderer {
      *            the serialization context
      */
     public MembershipRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -162,7 +167,7 @@ public final class MembershipRenderer {
      */
     private boolean serializeParserInitialNodeMember(final Membership membership,
             final List<Element> relatedElements) {
-        if (!relatedElements.isEmpty() || !SourceSyntax.isRootParserEntry(this.context.options(), membership,
+        if (!relatedElements.isEmpty() || !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), membership,
                 ParserFragments.INITIAL_NODE_MEMBER)) {
             return false;
         }
@@ -238,7 +243,7 @@ public final class MembershipRenderer {
         final Element owner = this.navigation.containingElement(membership);
         final boolean actionOwner = (owner instanceof ActionDefinition || owner instanceof ActionUsage)
                 && !(owner instanceof TransitionUsage);
-        final boolean featureMember = StoredModel.memberElement(membership) instanceof Feature
+        final boolean featureMember = this.storedModelHelper.memberElement(membership) instanceof Feature
                 || this.context.danglingReferenceIndex().hasTargetOfType(membership,
                         SysMLPackage.eINSTANCE.getMembership_MemberElement(), SysMLPackage.eINSTANCE.getFeature());
         return actionOwner && this.isUnnamed(membership) && featureMember;
@@ -288,7 +293,7 @@ public final class MembershipRenderer {
      * target and a name, or for the alias parser rule even when unnamed. Returns false with nothing written otherwise.
      */
     private boolean serializeAliasMembership(final Membership membership) {
-        final boolean parserAliasMember = SourceSyntax.isRootParserEntry(this.context.options(), membership,
+        final boolean parserAliasMember = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), membership,
                 ParserFragments.ALIAS_MEMBER);
         if (!parserAliasMember && !this.navigation.isMetaclass(membership, SysMLPackage.eINSTANCE.getMembership())) {
             return false;
@@ -322,7 +327,7 @@ public final class MembershipRenderer {
     /** Writes {@code [visibility] alias [<short>] [name] for target}, without the body. */
     private void writeAliasDeclaration(final Membership membership, final String aliasName,
             final String aliasTarget) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.declarations.serializeMembershipVisibility(membership);
         output.token(SysMLTokens.ALIAS_KEYWORD).space();
         final String aliasShortName = this.flags.memberShortName(membership);
@@ -340,7 +345,7 @@ public final class MembershipRenderer {
      * Writes the alias's comments and metadata in braces, or {@code ;} when it has none and the source used no braces.
      */
     private void writeAliasBody(final Membership membership) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final List<Element> aliasBody = this.navigation.ownedRelationships(membership).stream()
                 .flatMap(relationship -> this.navigation.ownedRelatedElements(relationship).stream())
                 .filter(related -> !this.syntax.isAnonymousGeneratedElement(related))
@@ -359,7 +364,7 @@ public final class MembershipRenderer {
      * payload parameter fragment dispatches generated members too.
      */
     private void serializeMembershipElements(final Membership membership, final List<Element> relatedElements) {
-        final boolean payloadParameterFragment = SourceSyntax.isRootParserEntry(this.context.options(), membership,
+        final boolean payloadParameterFragment = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), membership,
                 ParserFragments.PAYLOAD_PARAMETER_MEMBER);
         for (final Element related : relatedElements) {
             if (payloadParameterFragment || !this.syntax.isAnonymousGeneratedElement(related)) {

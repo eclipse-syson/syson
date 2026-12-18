@@ -59,11 +59,21 @@ public final class StoredModel {
 
     private static final EReference RELATIONSHIP_TARGET = SysMLPackage.eINSTANCE.getRelationship_Target();
 
-    /** The private field of {@link ElementAdapter} that holds an assigned element id, or {@code null}. */
-    private static final Field ELEMENT_ID_FIELD = elementIdField();
+    /** Stored identifier metadata is resolved once without assigning any model identifiers. */
+    private static final Field ELEMENT_ID_FIELD = new ElementIdFieldLookup().read();
 
-    private StoredModel() {
-        // Utility class.
+    private final NameEscaper nameEscaperHelper = new NameEscaper();
+
+
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
+    /** The private field of {@link ElementAdapter} that holds an assigned element id, or {@code null}. */
+
+    /**
+     * Creates queries for stored model values.
+     */
+    public StoredModel() {
+        // Stateless helper.
     }
 
     /**
@@ -75,8 +85,8 @@ public final class StoredModel {
      *            the reference to read
      * @return the first referenced element, or {@code null}
      */
-    public static Element value(final EObject object, final EReference reference) {
-        return values(object, reference).stream().findFirst().orElse(null);
+    public Element value(final EObject object, final EReference reference) {
+        return this.values(object, reference).stream().findFirst().orElse(null);
     }
 
     /**
@@ -88,8 +98,8 @@ public final class StoredModel {
      *            the reference to read
      * @return the referenced elements in list order
      */
-    public static List<Element> values(final EObject object, final EReference reference) {
-        return SafeEmfAccess.unresolvedValues(object, reference).stream()
+    public List<Element> values(final EObject object, final EReference reference) {
+        return this.safeEmfAccessHelper.unresolvedValues(object, reference).stream()
                 .filter(Element.class::isInstance)
                 .map(Element.class::cast)
                 .toList();
@@ -104,12 +114,12 @@ public final class StoredModel {
      *            the relationship, or {@code null}
      * @return the targets, without duplicates
      */
-    public static List<Element> targets(final Relationship relationship) {
+    public List<Element> targets(final Relationship relationship) {
         List<Element> targets = List.of();
         if (relationship instanceof OwningMembership) {
             targets = relationship.getOwnedRelatedElement().stream().limit(1).toList();
         } else if (relationship != null) {
-            targets = values(relationship, RELATIONSHIP_TARGET);
+            targets = this.values(relationship, RELATIONSHIP_TARGET);
         }
         return targets;
     }
@@ -122,12 +132,12 @@ public final class StoredModel {
      *            the membership, or {@code null}
      * @return the member, or {@code null}
      */
-    public static Element memberElement(final Membership membership) {
+    public Element memberElement(final Membership membership) {
         Element member = null;
         if (membership instanceof OwningMembership) {
             member = membership.getOwnedRelatedElement().stream().findFirst().orElse(null);
         } else if (membership != null) {
-            member = value(membership, SysMLPackage.eINSTANCE.getMembership_MemberElement());
+            member = this.value(membership, SysMLPackage.eINSTANCE.getMembership_MemberElement());
         }
         return member;
     }
@@ -140,10 +150,10 @@ public final class StoredModel {
      *            the membership, or {@code null}
      * @return the member name, or {@code null}
      */
-    public static String memberName(final Membership membership) {
+    public String memberName(final Membership membership) {
         String name = null;
         if (membership instanceof OwningMembership) {
-            name = name(memberElement(membership));
+            name = this.name(this.memberElement(membership));
         } else if (membership != null) {
             name = membership.getMemberName();
         }
@@ -157,10 +167,10 @@ public final class StoredModel {
      *            the membership, or {@code null}
      * @return the member short name, or {@code null}
      */
-    public static String memberShortName(final Membership membership) {
+    public String memberShortName(final Membership membership) {
         String shortName = null;
         if (membership instanceof OwningMembership) {
-            shortName = shortName(memberElement(membership));
+            shortName = this.shortName(this.memberElement(membership));
         } else if (membership != null) {
             shortName = membership.getMemberShortName();
         }
@@ -175,7 +185,7 @@ public final class StoredModel {
      *            the element, or {@code null}
      * @return the owner, or {@code null} for a root or a {@code null} element
      */
-    public static Element owner(final Element element) {
+    public Element owner(final Element element) {
         if (element == null) {
             return null;
         }
@@ -198,9 +208,9 @@ public final class StoredModel {
      *            the element, or {@code null}
      * @return the original port definition, or {@code null} for any other element
      */
-    public static Element originalPortDefinition(final Element element) {
+    public Element originalPortDefinition(final Element element) {
         Element original = null;
-        if (element instanceof ConjugatedPortDefinition && !element.eIsProxy() && owner(element) instanceof final PortDefinition owner) {
+        if (element instanceof ConjugatedPortDefinition && !element.eIsProxy() && this.owner(element) instanceof final PortDefinition owner) {
             original = owner;
         }
         return original;
@@ -213,7 +223,7 @@ public final class StoredModel {
      *            the element, or {@code null}
      * @return the owning namespace, or {@code null} when the element is {@code null} or not owned through a membership
      */
-    public static Namespace owningNamespace(final Element element) {
+    public Namespace owningNamespace(final Element element) {
         Namespace namespace = null;
         if (element != null && element.eContainer() instanceof final OwningMembership membership && membership.eContainer() instanceof final Namespace owner) {
             namespace = owner;
@@ -228,7 +238,7 @@ public final class StoredModel {
      *            the feature, or {@code null}
      * @return the owning type, or {@code null}
      */
-    public static Type owningType(final Feature feature) {
+    public Type owningType(final Feature feature) {
         Type type = null;
         if (feature != null && feature.eContainer() instanceof final Relationship relationship && relationship.eContainer() instanceof final Type owner) {
             type = owner;
@@ -244,8 +254,8 @@ public final class StoredModel {
      *            the element, or {@code null}
      * @return the name, or {@code null}
      */
-    public static String name(final Element element) {
-        return effectiveName(element, true, Collections.newSetFromMap(new IdentityHashMap<>()));
+    public String name(final Element element) {
+        return this.effectiveName(element, true, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
     /**
@@ -255,8 +265,8 @@ public final class StoredModel {
      *            the element, or {@code null}
      * @return the short name, or {@code null}
      */
-    public static String shortName(final Element element) {
-        return effectiveName(element, false, Collections.newSetFromMap(new IdentityHashMap<>()));
+    public String shortName(final Element element) {
+        return this.effectiveName(element, false, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
     /**
@@ -267,14 +277,14 @@ public final class StoredModel {
      *            the element
      * @return the escaped name, or {@code null} when the element has neither
      */
-    public static String escapedName(final Element element) {
+    public String escapedName(final Element element) {
         String escapedName = null;
-        String name = name(element);
+        String name = this.name(element);
         if (name == null) {
-            name = shortName(element);
+            name = this.shortName(element);
         }
         if (name != null) {
-            escapedName = new NameEscaper().escapeDeclaredName(name);
+            escapedName = this.nameEscaperHelper.escapeDeclaredName(name);
         }
         return escapedName;
     }
@@ -287,13 +297,13 @@ public final class StoredModel {
      *            the element
      * @return the qualified name, or {@code null}
      */
-    public static String qualifiedName(final Element element) {
-        final Namespace owningNamespace = owningNamespace(element);
-        final String escapedName = escapedName(element);
+    public String qualifiedName(final Element element) {
+        final Namespace owningNamespace = this.owningNamespace(element);
+        final String escapedName = this.escapedName(element);
         if (owningNamespace == null || escapedName == null) {
             return null;
         }
-        final String qualification = qualification(owningNamespace);
+        final String qualification = this.qualification(owningNamespace);
         String qualifiedName = null;
         if (qualification != null && qualification.isEmpty()) {
             qualifiedName = escapedName;
@@ -304,12 +314,120 @@ public final class StoredModel {
     }
 
     /** Returns the qualified name of a namespace as a qualification: empty for a root namespace, which has no name. */
-    private static String qualification(final Namespace namespace) {
+    private String qualification(final Namespace namespace) {
         String qualification = "";
-        if (owner(namespace) != null) {
-            qualification = qualifiedName(namespace);
+        if (this.owner(namespace) != null) {
+            qualification = this.qualifiedName(namespace);
         }
         return qualification;
+    }
+
+
+
+    /**
+     * Computes an effective name with a guard against naming cycles. The naming feature of a variant usage is its
+     * referenced feature; that of another feature is the feature its first owned redefinition redefines. A proxy has
+     * no name.
+     */
+    private String effectiveName(final Element element, final boolean declaredName, final Set<Element> visited) {
+        if (element == null || element.eIsProxy() || !visited.add(element)) {
+            return null;
+        }
+        String name = element.getDeclaredShortName();
+        if (declaredName) {
+            name = element.getDeclaredName();
+        }
+        if (element instanceof final Feature feature && element.getDeclaredName() == null && element.getDeclaredShortName() == null) {
+            name = this.effectiveName(this.namingFeature(feature), declaredName, visited);
+        }
+        return name;
+    }
+
+    /**
+     * Returns the feature an unnamed feature is named after, from its explicit relationships only: the redefined
+     * feature of its first owned redefinition, or, for a variant usage, the referenced feature of its owned reference
+     * subsetting. A perform action usage, such as {@code perform massTests;}, is named after the action it performs,
+     * the referenced feature of its owned reference subsetting or the last feature of that chain, else as any other
+     * feature. As in the SysML logic, a relationship is owned by the feature only when the feature is its specific end
+     * (the redefining or referencing feature).
+     *
+     * @param feature
+     *            the feature
+     * @return the naming feature, possibly a proxy, or {@code null}
+     */
+    public Feature namingFeature(final Feature feature) {
+        Feature naming = null;
+        if (feature instanceof final PerformActionUsage performAction) {
+            naming = this.performedAction(performAction);
+        }
+        if (naming == null) {
+            naming = this.firstNamingTarget(feature, feature instanceof Usage && feature.eContainer() instanceof VariantMembership);
+        }
+        return naming;
+    }
+
+    /** Returns the action a perform action usage performs, as the SysML logic derives it, or {@code null}. */
+    private Feature performedAction(final PerformActionUsage performAction) {
+        Element performed = this.firstNamingTarget(performAction, true);
+        if (performed instanceof final Feature referenced) {
+            final List<Element> chain = referenced.getOwnedRelationship().stream()
+                    .filter(FeatureChaining.class::isInstance)
+                    .map(chaining -> this.value(chaining, SysMLPackage.eINSTANCE.getFeatureChaining_ChainingFeature()))
+                    .toList();
+            if (!chain.isEmpty()) {
+                performed = chain.get(chain.size() - 1);
+            }
+        }
+        Feature action = null;
+        if (performed instanceof final ActionUsage actionUsage) {
+            action = actionUsage;
+        }
+        return action;
+    }
+
+    private Feature firstNamingTarget(final Feature feature, final boolean referencing) {
+        return feature.getOwnedRelationship().stream()
+                .filter(relationship -> !relationship.isImplied())
+                .map(relationship -> this.namingTarget(feature, relationship, referencing))
+                .filter(target -> target != null)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Returns the feature that one owned relationship names the feature after: the referenced feature of its reference
+     * subsetting when the feature is named after the feature it references, else the redefined feature of its
+     * redefinition, when the feature is the specific end of the relationship.
+     */
+    private Feature namingTarget(final Feature feature, final Relationship relationship, final boolean referencing) {
+        final SysMLPackage sysml = SysMLPackage.eINSTANCE;
+        Feature target = null;
+        if (referencing && relationship instanceof ReferenceSubsetting
+                && this.isReferencingEnd(feature, relationship)) {
+            target = this.featureValue(relationship, sysml.getReferenceSubsetting_ReferencedFeature());
+        } else if (!referencing && relationship instanceof Redefinition
+                && this.value(relationship, sysml.getRedefinition_RedefiningFeature()) == feature) {
+            target = this.featureValue(relationship, sysml.getRedefinition_RedefinedFeature());
+        }
+        return target;
+    }
+
+    /**
+     * Tells whether a feature is the referencing end of a reference subsetting it owns: the stored end, else, when the
+     * end is not stored, the owning feature, as SysON derives it. A model projected from SysON never stores that end,
+     * which a parsed model does.
+     */
+    private boolean isReferencingEnd(final Feature feature, final Relationship relationship) {
+        final Element storedEnd = this.value(relationship, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencingFeature());
+        return storedEnd == feature || storedEnd == null && relationship.getOwningRelatedElement() == feature;
+    }
+
+    private Feature featureValue(final Relationship relationship, final EReference reference) {
+        Feature feature = null;
+        if (this.value(relationship, reference) instanceof final Feature target) {
+            feature = target;
+        }
+        return feature;
     }
 
     /**
@@ -322,7 +440,7 @@ public final class StoredModel {
      * @return the assigned element id, or {@code null}
      */
     @SuppressWarnings("checkstyle:IllegalCatch")
-    public static String existingElementId(final Element element) {
+    public String existingElementId(final Element element) {
         String elementId = null;
         if (ELEMENT_ID_FIELD != null) {
             for (final Adapter adapter : element.eAdapters()) {
@@ -340,120 +458,49 @@ public final class StoredModel {
     }
 
     /**
-     * Computes an effective name with a guard against naming cycles. The naming feature of a variant usage is its
-     * referenced feature; that of another feature is the feature its first owned redefinition redefines. A proxy has
-     * no name.
-     */
-    private static String effectiveName(final Element element, final boolean declaredName, final Set<Element> visited) {
-        if (element == null || element.eIsProxy() || !visited.add(element)) {
-            return null;
-        }
-        String name = element.getDeclaredShortName();
-        if (declaredName) {
-            name = element.getDeclaredName();
-        }
-        if (element instanceof final Feature feature && element.getDeclaredName() == null && element.getDeclaredShortName() == null) {
-            name = effectiveName(namingFeature(feature), declaredName, visited);
-        }
-        return name;
-    }
-
-    /**
-     * Returns the feature an unnamed feature is named after, from its explicit relationships only: the redefined
-     * feature of its first owned redefinition, or, for a variant usage, the referenced feature of its owned reference
-     * subsetting. A perform action usage, such as {@code perform massTests;}, is named after the action it performs,
-     * the referenced feature of its owned reference subsetting or the last feature of that chain, else as any other
-     * feature. As in the SysML logic, a relationship is owned by the feature only when the feature is its specific end
-     * (the redefining or referencing feature).
+     * Tells whether the context a usage is read back in is part of the serialized model: a usage without owner, such as
+     * the root of a parser fragment, or a variant of a variation without owner, may be inserted anywhere, and its
+     * featuring type is then unknown rather than absent.
      *
-     * @param feature
-     *            the feature
-     * @return the naming feature, possibly a proxy, or {@code null}
+     * @param usage
+     *         the usage to write
+     * @return {@code true} if the usage and, for a variant, its variation have an owner
      */
-    public static Feature namingFeature(final Feature feature) {
-        Feature naming = null;
-        if (feature instanceof final PerformActionUsage performAction) {
-            naming = performedAction(performAction);
-        }
-        if (naming == null) {
-            naming = firstNamingTarget(feature, feature instanceof Usage && feature.eContainer() instanceof VariantMembership);
-        }
-        return naming;
-    }
-
-    /** Returns the action a perform action usage performs, as the SysML logic derives it, or {@code null}. */
-    private static Feature performedAction(final PerformActionUsage performAction) {
-        Element performed = firstNamingTarget(performAction, true);
-        if (performed instanceof final Feature referenced) {
-            final List<Element> chain = referenced.getOwnedRelationship().stream()
-                    .filter(FeatureChaining.class::isInstance)
-                    .map(chaining -> value(chaining, SysMLPackage.eINSTANCE.getFeatureChaining_ChainingFeature()))
-                    .toList();
-            if (!chain.isEmpty()) {
-                performed = chain.get(chain.size() - 1);
+    public boolean hasKnownReadBackContext(final Usage usage) {
+        boolean known = false;
+        if (usage.eContainer() instanceof final Membership membership && membership.eContainer() != null) {
+            known = true;
+            if (membership instanceof VariantMembership && membership.eContainer() instanceof final Usage variation && variation.isVariation()) {
+                known = this.hasKnownReadBackContext(variation);
             }
         }
-        Feature action = null;
-        if (performed instanceof final ActionUsage actionUsage) {
-            action = actionUsage;
+        return known;
+    }
+
+    /** Resolves optional reflective metadata without depending on a model instance. */
+    private static final class ElementIdFieldLookup {
+
+        /** Creates the metadata lookup used during class initialization. */
+        private ElementIdFieldLookup() {
+            // Single initialization helper.
         }
-        return action;
-    }
 
-    private static Feature firstNamingTarget(final Feature feature, final boolean referencing) {
-        return feature.getOwnedRelationship().stream()
-                .filter(relationship -> !relationship.isImplied())
-                .map(relationship -> namingTarget(feature, relationship, referencing))
-                .filter(target -> target != null)
-                .findFirst()
-                .orElse(null);
-    }
-
-    /**
-     * Returns the feature that one owned relationship names the feature after: the referenced feature of its reference
-     * subsetting when the feature is named after the feature it references, else the redefined feature of its
-     * redefinition, when the feature is the specific end of the relationship.
-     */
-    private static Feature namingTarget(final Feature feature, final Relationship relationship, final boolean referencing) {
-        final SysMLPackage sysml = SysMLPackage.eINSTANCE;
-        Feature target = null;
-        if (referencing && relationship instanceof ReferenceSubsetting
-                && isReferencingEnd(feature, relationship)) {
-            target = featureValue(relationship, sysml.getReferenceSubsetting_ReferencedFeature());
-        } else if (!referencing && relationship instanceof Redefinition
-                && value(relationship, sysml.getRedefinition_RedefiningFeature()) == feature) {
-            target = featureValue(relationship, sysml.getRedefinition_RedefinedFeature());
-        }
-        return target;
-    }
-
-    /**
-     * Tells whether a feature is the referencing end of a reference subsetting it owns: the stored end, else, when the
-     * end is not stored, the owning feature, as SysON derives it. A model projected from SysON never stores that end,
-     * which a parsed model does.
-     */
-    private static boolean isReferencingEnd(final Feature feature, final Relationship relationship) {
-        final Element storedEnd = value(relationship, SysMLPackage.eINSTANCE.getReferenceSubsetting_ReferencingFeature());
-        return storedEnd == feature || storedEnd == null && relationship.getOwningRelatedElement() == feature;
-    }
-
-    private static Feature featureValue(final Relationship relationship, final EReference reference) {
-        Feature feature = null;
-        if (value(relationship, reference) instanceof final Feature target) {
-            feature = target;
-        }
-        return feature;
-    }
-
-    @SuppressWarnings("checkstyle:IllegalCatch")
-    private static Field elementIdField() {
-        try {
-            final Field field = ElementAdapter.class.getDeclaredField("elementId");
-            field.setAccessible(true);
-            return field;
-        } catch (final NoSuchFieldException | RuntimeException exception) {
-            // Without access to the stored id, no element id can be read without assigning one.
-            return null;
+        /**
+         * Reads the stored element identifier field when reflective access is available.
+         *
+         * @return the accessible field, or null when the runtime denies access
+         */
+        @SuppressWarnings("checkstyle:IllegalCatch")
+        private Field read() {
+            try {
+                final Field field = ElementAdapter.class.getDeclaredField("elementId");
+                field.setAccessible(true);
+                return field;
+            } catch (final NoSuchFieldException | RuntimeException exception) {
+                // Without access to the stored id, no element id can be read without assigning one.
+                return null;
+            }
         }
     }
+
 }

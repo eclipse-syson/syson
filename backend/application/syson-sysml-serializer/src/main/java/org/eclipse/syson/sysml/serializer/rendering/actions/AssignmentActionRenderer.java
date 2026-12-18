@@ -19,7 +19,7 @@ import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.NestedTargetSearch;
 import org.eclipse.syson.sysml.serializer.model.SafeEmfAccess;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.AssignmentActionUsage;
@@ -36,7 +36,9 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class AssignmentActionRenderer {
+public final class AssignmentActionRenderer {
+
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
 
     private final ReferenceResolver referenceResolver;
 
@@ -70,7 +72,7 @@ final class AssignmentActionRenderer {
      * @param bodyWriter
      *            writes the statement body or end
      */
-    AssignmentActionRenderer(final ReferenceResolver referenceResolver,
+    public AssignmentActionRenderer(final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final SerializationContext context,
             final ActionExpressionSupport expressionSupport,
@@ -95,12 +97,12 @@ final class AssignmentActionRenderer {
      */
     void serializeAssignment(
             final AssignmentActionUsage assignmentActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.prefixRenderer.writeActionNodePrefix(assignmentActionUsage);
         output.token(SysMLTokens.ASSIGN_KEYWORD).space();
         String target = this.assignmentTargetName(assignmentActionUsage);
         if (target.isBlank()) {
-            final Feature referent = SafeEmfAccess.get(assignmentActionUsage::getReferent, null);
+            final Feature referent = this.safeEmfAccessHelper.get(assignmentActionUsage::getReferent, null);
             target = this.context.nameRenderer().referenceName(referent);
         }
         this.referenceWriter.writeReferenceText(output, target, assignmentActionUsage)

@@ -17,7 +17,7 @@ import java.util.List;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
 import org.eclipse.syson.sysml.serializer.expression.ExpressionRenderer;
@@ -25,7 +25,7 @@ import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
@@ -55,7 +55,7 @@ public final class DeclarationRenderer {
 
     private final ElementSyntaxQueries syntax;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final CommentRenderer comments;
 
@@ -87,7 +87,7 @@ public final class DeclarationRenderer {
      */
     public DeclarationRenderer(final SerializationContext context, final ReferenceResolver referenceResolver,
             final ExpressionRenderer expressions, final ExpressionAndReferenceWriter referenceWriter,
-            final ElementSyntaxQueries syntax, final ElementDispatch dispatch, final CommentRenderer comments) {
+            final ElementSyntaxQueries syntax, final IElementDispatch dispatch, final CommentRenderer comments) {
         this.context = context;
         this.navigation = context.modelQueries().navigation();
         this.flags = context.modelQueries().flags();
@@ -280,7 +280,7 @@ public final class DeclarationRenderer {
     public void serializeMembershipFeature(final String prefix,
             final Element element) {
         this.comments.serializeLeadingComments(element);
-        final TextOutput output = this.context.output().token(prefix);
+        final ITextOutput output = this.context.output().token(prefix);
         final String shortName = this.context.nameRenderer()
                 .declaredShortName(element);
         if (!shortName.isBlank()) {
@@ -343,7 +343,7 @@ public final class DeclarationRenderer {
      * Writes the redefinition clause of {@code element} with reference traces, keeping the source keyword and grouping
      * in round-trip mode.
      */
-    public void writeRedefinition(final TextOutput output, final Element element,
+    public void writeRedefinition(final ITextOutput output, final Element element,
             final List<String> redefinedFeatures) {
         this.specializations.writeRedefinition(
                 output, element, redefinedFeatures);
@@ -369,7 +369,7 @@ public final class DeclarationRenderer {
      * variation is abstract by definition.
      */
     public void serializePrefixModifiers(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.flags.isDerived(element)) {
             output.token(SysMLTokens.DERIVED_KEYWORD).space();
         }
@@ -393,7 +393,7 @@ public final class DeclarationRenderer {
      * that is neither {@code abstract} nor {@code variation}, so the non-composite flag stays explicit.
      */
     public void serializeOccurrenceUsagePrefix(final Element usage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String direction = this.flags.direction(usage);
         if (!direction.isBlank()) {
             output.token(direction).space();

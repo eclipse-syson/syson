@@ -20,7 +20,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.syson.sysml.serializer.HtmlReferenceLinkResolver;
+import org.eclipse.syson.sysml.serializer.IHtmlReferenceLinkResolver;
 import org.eclipse.syson.sysml.serializer.output.ElementTrace.ElementRange;
 import org.eclipse.syson.sysml.serializer.tokens.AtomicTokenScanner;
 import org.eclipse.syson.sysml.serializer.tokens.ReferenceNameSyntax;
@@ -28,7 +28,7 @@ import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 
 /**
- * {@link TextOutput} producing a standalone, syntax-highlighted HTML document.
+ * {@link ITextOutput} producing a standalone, syntax-highlighted HTML document.
  *
  * <p>
  * Plain SysML emission is delegated to {@link StringTextOutput}, so marks and trace offsets always refer to the
@@ -37,11 +37,17 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-public final class HtmlTextOutput implements TextOutput {
+public final class HtmlTextOutput implements ITextOutput {
 
     private static final char ASCII_LIMIT = 128;
 
     private static final char FRAGMENT_END = '"';
+
+    private final AtomicTokenScanner atomicTokenScannerHelper = new AtomicTokenScanner();
+
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
+
+    private final SysMLHtmlDocumentRenderer sysMLHtmlDocumentRendererHelper = new SysMLHtmlDocumentRenderer();
 
     private final ElementTrace trace = new ElementTrace();
 
@@ -49,7 +55,7 @@ public final class HtmlTextOutput implements TextOutput {
 
     private final StringTextOutput textOutput;
 
-    private final HtmlReferenceLinkResolver linkResolver;
+    private final IHtmlReferenceLinkResolver linkResolver;
 
     private final FormattingOptions formatting;
 
@@ -75,7 +81,7 @@ public final class HtmlTextOutput implements TextOutput {
      * @param linkResolver
      *            the resolver of reference hyperlinks, or {@code null} for no links
      */
-    public HtmlTextOutput(final FormattingOptions formatting, final HtmlReferenceLinkResolver linkResolver) {
+    public HtmlTextOutput(final FormattingOptions formatting, final IHtmlReferenceLinkResolver linkResolver) {
         this.linkResolver = linkResolver;
         this.formatting = formatting;
         this.textOutput = new StringTextOutput(formatting, this.trace, (target, startOffset, endOffset) -> this.referenceRanges
@@ -90,7 +96,7 @@ public final class HtmlTextOutput implements TextOutput {
      *            writes the body to a separate output using the same formatting
      * @return the slot, or empty text when the body emitted nothing
      */
-    public String bufferFragment(final Consumer<TextOutput> render) {
+    public String bufferFragment(final Consumer<ITextOutput> render) {
         final HtmlTextOutput buffer = new HtmlTextOutput(this.formatting);
         render.accept(buffer);
         final String text = buffer.textOutput.content();
@@ -107,25 +113,25 @@ public final class HtmlTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput beginElement(final Element element) {
+    public ITextOutput beginElement(final Element element) {
         this.textOutput.beginElement(element);
         return this;
     }
 
     @Override
-    public TextOutput endElement(final Element element) {
+    public ITextOutput endElement(final Element element) {
         this.textOutput.endElement(element);
         return this;
     }
 
     @Override
-    public TextOutput token(final String token) {
+    public ITextOutput token(final String token) {
         this.writeText(token, this.textOutput::token);
         return this;
     }
 
     @Override
-    public TextOutput referenceName(final String name, final EObject target) {
+    public ITextOutput referenceName(final String name, final EObject target) {
         if (this.fragmentStart(name, 0) >= 0) {
             this.token(name);
         } else {
@@ -140,7 +146,7 @@ public final class HtmlTextOutput implements TextOutput {
      * skipped and stays plain text.
      */
     @Override
-    public TextOutput referenceText(final String text, final List<Reference> references) {
+    public ITextOutput referenceText(final String text, final List<Reference> references) {
         int nextTextOffset = 0;
         for (final Reference reference : references) {
             final ReferenceMatch match = this.findReferenceOrLeafMatch(text, reference.name(), nextTextOffset);
@@ -161,31 +167,31 @@ public final class HtmlTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput space() {
+    public ITextOutput space() {
         this.textOutput.space();
         return this;
     }
 
     @Override
-    public TextOutput newline() {
+    public ITextOutput newline() {
         this.textOutput.newline();
         return this;
     }
 
     @Override
-    public TextOutput beginBlock() {
+    public ITextOutput beginBlock() {
         this.textOutput.beginBlock();
         return this;
     }
 
     @Override
-    public TextOutput endBlock() {
+    public ITextOutput endBlock() {
         this.textOutput.endBlock();
         return this;
     }
 
     @Override
-    public TextOutput raw(final String text) {
+    public ITextOutput raw(final String text) {
         this.writeText(text, this.textOutput::raw);
         return this;
     }
@@ -249,14 +255,14 @@ public final class HtmlTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput ensureTrailingNewlineIfChanged(final int mark) {
+    public ITextOutput ensureTrailingNewlineIfChanged(final int mark) {
         this.textOutput.ensureTrailingNewlineIfChanged(mark);
         return this;
     }
 
     @Override
     public String content() {
-        return SysMLHtmlDocumentRenderer.render(this.textOutput.content(),
+        return this.sysMLHtmlDocumentRendererHelper.render(this.textOutput.content(),
                 this.trace.ranges(), this.referenceRanges, this.linkResolver);
     }
 
@@ -269,11 +275,11 @@ public final class HtmlTextOutput implements TextOutput {
         if (name == null || name.isBlank()) {
             return new ReferenceMatch(-1, "");
         }
-        final int start = tokenIndexOf(text, name, searchOffset);
+        final int start = this.tokenIndexOf(text, name, searchOffset);
         ReferenceMatch match = new ReferenceMatch(start, name);
         if (start < 0) {
-            final String leaf = referenceLeaf(name);
-            match = new ReferenceMatch(tokenIndexOf(text, leaf, searchOffset), leaf);
+            final String leaf = this.referenceLeaf(name);
+            match = new ReferenceMatch(this.tokenIndexOf(text, leaf, searchOffset), leaf);
         }
         return match;
     }
@@ -286,40 +292,40 @@ public final class HtmlTextOutput implements TextOutput {
      *
      * @return the match offset, or {@code -1} when there is none
      */
-    private static int tokenIndexOf(final String text, final String name, final int searchOffset) {
+    private int tokenIndexOf(final String text, final String name, final int searchOffset) {
         int index = searchOffset;
         while (index < text.length()) {
-            if (text.startsWith(name, index) && !continuesIdentifier(text, name, index)) {
+            if (text.startsWith(name, index) && !this.continuesIdentifier(text, name, index)) {
                 return index;
             }
-            index = nextTokenStart(text, index);
+            index = this.nextTokenStart(text, index);
         }
         return -1;
     }
 
     /** Tells whether a match of {@code name} at {@code start} would cut an identifier or number token after it. */
-    private static boolean continuesIdentifier(final String text, final String name, final int start) {
+    private boolean continuesIdentifier(final String text, final String name, final int start) {
         final int end = start + name.length();
-        return end < text.length() && isIdentifierPart(name.charAt(name.length() - 1))
-                && isIdentifierPart(text.charAt(end));
+        return end < text.length() && this.isIdentifierPart(name.charAt(name.length() - 1))
+                && this.isIdentifierPart(text.charAt(end));
     }
 
     /** Skips a whole string literal, unrestricted name, comment or identifier/number token, or a single other character. */
-    private static int nextTokenStart(final String text, final int index) {
-        final int atomicTokenEnd = AtomicTokenScanner.atomicTokenEnd(text, index);
+    private int nextTokenStart(final String text, final int index) {
+        final int atomicTokenEnd = this.atomicTokenScannerHelper.atomicTokenEnd(text, index);
         if (atomicTokenEnd > index) {
             return atomicTokenEnd;
         }
         int next = index + 1;
-        if (isIdentifierPart(text.charAt(index))) {
-            while (next < text.length() && isIdentifierPart(text.charAt(next))) {
+        if (this.isIdentifierPart(text.charAt(index))) {
+            while (next < text.length() && this.isIdentifierPart(text.charAt(next))) {
                 next++;
             }
         }
         return next;
     }
 
-    private static boolean isIdentifierPart(final char character) {
+    private boolean isIdentifierPart(final char character) {
         final boolean asciiLetterOrDigit = character < ASCII_LIMIT && Character.isLetterOrDigit(character);
         return asciiLetterOrDigit || character == '_';
     }
@@ -328,10 +334,10 @@ public final class HtmlTextOutput implements TextOutput {
      * Returns the last segment of a qualified ({@code ::}) or feature-chain ({@code .}) name; separators inside a
      * quoted name belong to that name.
      */
-    private static String referenceLeaf(final String name) {
-        final int namespaceSeparator = ReferenceNameSyntax.lastSeparatorOutsideQuotes(name,
+    private String referenceLeaf(final String name) {
+        final int namespaceSeparator = this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(name,
                 SysMLTokens.NAMESPACE_SEPARATOR);
-        final int pathSeparator = ReferenceNameSyntax.lastSeparatorOutsideQuotes(name, SysMLTokens.PATH_SEPARATOR);
+        final int pathSeparator = this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(name, SysMLTokens.PATH_SEPARATOR);
         int leafStart = 0;
         if (namespaceSeparator > pathSeparator) {
             leafStart = namespaceSeparator + SysMLTokens.NAMESPACE_SEPARATOR.length();

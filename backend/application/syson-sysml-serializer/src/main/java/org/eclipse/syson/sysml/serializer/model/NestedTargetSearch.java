@@ -50,6 +50,11 @@ public final class NestedTargetSearch {
     private static final List<EClass> REFERENCE_USAGE_RELATIONSHIPS = List.of(SysMLPackage.eINSTANCE.getReferenceSubsetting(),
             SysMLPackage.eINSTANCE.getRedefinition(), SysMLPackage.eINSTANCE.getSubsetting());
 
+    private final NameEscaper nameEscaperHelper = new NameEscaper();
+
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
     private final ModelNavigation navigation;
 
     private final ReferenceTargets referenceTargets;
@@ -223,9 +228,9 @@ public final class NestedTargetSearch {
                 .findFirst()
                 .orElse(null);
         String segment = target;
-        final String installedName = StoredModel.name(installedTarget);
+        final String installedName = this.storedModelHelper.name(installedTarget);
         if (installedName != null && !this.isParsedSpelling(element, target, danglingReferences)) {
-            segment = new NameEscaper().escapeDeclaredName(installedName);
+            segment = this.nameEscaperHelper.escapeDeclaredName(installedName);
         }
         return segment;
     }

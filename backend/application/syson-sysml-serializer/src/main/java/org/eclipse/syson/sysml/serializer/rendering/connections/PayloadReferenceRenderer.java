@@ -17,7 +17,7 @@ import java.util.List;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
@@ -86,7 +86,7 @@ public final class PayloadReferenceRenderer {
      *            a reference usage accepted by {@link #canSerialize(Element)}
      */
     public void serialize(final Element payloadReference) {
-        final TextOutput output = this.context.output()
+        final ITextOutput output = this.context.output()
                 .token(SysMLTokens.REF_KEYWORD).space()
                 .token(SysMLTokens.REDEFINITION_OPERATOR).space();
         this.referenceWriter.writeRelationshipReferences(output,

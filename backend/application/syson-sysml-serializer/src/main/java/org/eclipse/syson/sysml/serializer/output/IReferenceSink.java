@@ -21,9 +21,9 @@ import org.eclipse.emf.ecore.EObject;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 @FunctionalInterface
-interface ReferenceSink {
+interface IReferenceSink {
 
-    ReferenceSink NONE = (target, startOffset, endOffset) -> {
+    IReferenceSink NONE = (target, startOffset, endOffset) -> {
         // Nothing to collect.
     };
 

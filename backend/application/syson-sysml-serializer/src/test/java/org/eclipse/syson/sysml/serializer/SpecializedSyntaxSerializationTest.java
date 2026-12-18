@@ -99,7 +99,7 @@ class SpecializedSyntaxSerializationTest {
     @EnumSource(SerializationMode.class)
     void preservesPartiallyLinkedProxyEndpoints(final SerializationMode mode) throws IOException {
         assertLinkedFixture("references/partial-dependency-proxy", mode,
-                SpecializedSyntaxSerializationTest::installDependencyProxy, ReferencePathResolver.NONE);
+                SpecializedSyntaxSerializationTest::installDependencyProxy, IReferencePathResolver.NONE);
     }
 
     /** A decision source installed by structural linking stays implicit when its guarded branch is written. */
@@ -107,16 +107,16 @@ class SpecializedSyntaxSerializationTest {
     @EnumSource(SerializationMode.class)
     void preservesImplicitDecisionSources(final SerializationMode mode) throws IOException {
         assertLinkedFixture("actions/decision-implicit-source", mode,
-                SpecializedSyntaxSerializationTest::installDecisionSource, ReferencePathResolver.NONE);
+                SpecializedSyntaxSerializationTest::installDecisionSource, IReferencePathResolver.NONE);
     }
 
     /** The public request must pass its confirmed alias path through to reference rendering in both modes. */
     @ParameterizedTest
     @EnumSource(SerializationMode.class)
     void preservesConfirmedAliasPaths(final SerializationMode mode) throws IOException {
-        final ReferencePathResolver paths = (context, reference, spelling, target) -> {
+        final IReferencePathResolver paths = (context, reference, spelling, target) -> {
             if ("Short::Component".equals(spelling) && target instanceof final PartDefinition definition) {
-                return List.of(StoredModel.owningNamespace(definition), definition);
+                return List.of(new StoredModel().owningNamespace(definition), definition);
             }
             return List.of();
         };
@@ -133,7 +133,7 @@ class SpecializedSyntaxSerializationTest {
                 .filter(action -> "Derived".equals(action.getDeclaredName())).findFirst().orElseThrow();
 
         assertEquals(List.of("Base"), new SerializerModelQueries().specializationTargets().supertypeNames(derived,
-                DanglingReferenceIndex.from(parsed.danglingLinks()), new NameRenderer()::referenceName));
+                new DanglingReferenceIndex(parsed.danglingLinks()), new NameRenderer()::referenceName));
     }
 
     /** A cached proxy name remains usable when its URI has no fragment; naming must not resolve the proxy. */
@@ -176,7 +176,7 @@ class SpecializedSyntaxSerializationTest {
     }
 
     private static void assertLinkedFixture(final String name, final SerializationMode mode,
-            final Consumer<ISysMLParseResult<? extends Element>> installReferences, final ReferencePathResolver paths) throws IOException {
+            final Consumer<ISysMLParseResult<? extends Element>> installReferences, final IReferencePathResolver paths) throws IOException {
         final var parsed = parse(name);
         installReferences.accept(parsed);
         final String expectedXmi = SerializerRoundTripTestSupport.toCanonicalXmi(parsed.model(), "expected.sysmlx");
@@ -184,7 +184,7 @@ class SpecializedSyntaxSerializationTest {
         if (mode == SerializationMode.NORMALIZED) {
             elements(parsed.model()).forEach(element -> element.eAdapters().removeIf(ITextAdapter.class::isInstance));
         }
-        final SerializationRequest request = SerializationRequest.forParseResult(parsed)
+        final SerializationRequest request = new SerializationRequest(parsed)
                 .withOptions(SerializationOptions.defaults().withMode(mode)).withReferencePaths(paths);
         final String serialized = new SysMLSerializer().serialize(request);
         final String source = ParserRuleFixture.document(TEST_CASES.resolve(name + ".sysml")).readSource();

@@ -50,6 +50,8 @@ public final class ExpressionAndReferenceWriter {
 
     private static final String GENERAL_REFERENCE = "general";
 
+    private final ReferenceNameMatcher referenceNameMatcherHelper = new ReferenceNameMatcher();
+
     private final ExpressionRenderer expressions;
 
     private final ReferenceResolver referenceResolver;
@@ -91,7 +93,7 @@ public final class ExpressionAndReferenceWriter {
      *            the expression to render, or {@code null} for empty text
      * @return {@code output}
      */
-    public TextOutput writeExpression(final TextOutput output,
+    public ITextOutput writeExpression(final ITextOutput output,
             final Expression expression) {
         final String text = this.expressions.expressionText(expression);
         return this.writeExpression(output, expression, text);
@@ -109,7 +111,7 @@ public final class ExpressionAndReferenceWriter {
      *            the text to write
      * @return {@code output}
      */
-    public TextOutput writeExpression(final TextOutput output,
+    public ITextOutput writeExpression(final ITextOutput output,
             final Expression expression, final String text) {
         return output.referenceText(text,
                 () -> this.expressions
@@ -129,7 +131,7 @@ public final class ExpressionAndReferenceWriter {
      *            the element whose subtree owns the references
      * @return {@code output}
      */
-    public TextOutput writeReferenceText(final TextOutput output, final String text,
+    public ITextOutput writeReferenceText(final ITextOutput output, final String text,
             final Element contextElement) {
         final String updatedText = this.expressions
                 .updatedReferenceText(contextElement, text);
@@ -150,18 +152,18 @@ public final class ExpressionAndReferenceWriter {
      *            the element owning the chaining features
      * @return {@code output}
      */
-    public TextOutput writeChainedFeatureReferences(final TextOutput output,
+    public ITextOutput writeChainedFeatureReferences(final ITextOutput output,
             final String text, final Element element) {
         return output.referenceText(text, () -> this.chainedFeatureReferenceOccurrences(element, text));
     }
 
-    private List<TextOutput.Reference> chainedFeatureReferenceOccurrences(final Element element, final String text) {
+    private List<ITextOutput.Reference> chainedFeatureReferenceOccurrences(final Element element, final String text) {
         return this.expressions.visibleReferenceOccurrences(text,
                 this.distinctReferenceOccurrences(this.chainedFeatureReferences(element).toList()));
     }
 
     /** Returns one reference per segment of the feature chains owned in {@code element}'s subtree. */
-    private Stream<TextOutput.Reference> chainedFeatureReferences(final Element element) {
+    private Stream<ITextOutput.Reference> chainedFeatureReferences(final Element element) {
         return this.nestedTargets
                 .chainedFeatureReferencesInSubtree(element,
                         this.context.danglingReferenceIndex(),
@@ -184,7 +186,7 @@ public final class ExpressionAndReferenceWriter {
      *            the rendered text
      * @return an immutable list in text order, possibly empty
      */
-    public List<TextOutput.Reference> referenceOccurrences(final Element element,
+    public List<ITextOutput.Reference> referenceOccurrences(final Element element,
             final String text) {
         return this.expressions
                 .referenceOccurrences(element, text);
@@ -204,11 +206,11 @@ public final class ExpressionAndReferenceWriter {
      *            the names of the EMF references to link
      * @return {@code output}
      */
-    public TextOutput writeRelationshipReference(final TextOutput output,
+    public ITextOutput writeRelationshipReference(final ITextOutput output,
             final String text, final Element relationship,
             final String... referenceNames) {
         return output.referenceText(text, () -> {
-            final List<TextOutput.Reference> references = this
+            final List<ITextOutput.Reference> references = this
                     .relationshipReferenceOccurrences(relationship,
                             referenceNames)
                     .toList();
@@ -216,7 +218,7 @@ public final class ExpressionAndReferenceWriter {
         });
     }
 
-    private Stream<TextOutput.Reference> relationshipReferenceOccurrences(
+    private Stream<ITextOutput.Reference> relationshipReferenceOccurrences(
             final Element relationship, final String... referenceNames) {
         return Arrays.stream(referenceNames)
                 .flatMap(referenceName -> this
@@ -224,7 +226,7 @@ public final class ExpressionAndReferenceWriter {
                                 referenceName));
     }
 
-    private Stream<TextOutput.Reference> relationshipReferenceOccurrences(
+    private Stream<ITextOutput.Reference> relationshipReferenceOccurrences(
             final Element relationship, final String referenceName) {
         final EStructuralFeature feature = relationship.eClass()
                 .getEStructuralFeature(referenceName);
@@ -255,7 +257,7 @@ public final class ExpressionAndReferenceWriter {
      *            the typed feature
      * @return {@code output}
      */
-    public TextOutput writeTypingReferences(final TextOutput output,
+    public ITextOutput writeTypingReferences(final ITextOutput output,
             final String text, final Element element) {
         return output.referenceText(text, () -> this.navigation.ownedRelationships(element).stream()
                 .filter(relationship -> this.navigation.isMetaclass(relationship,
@@ -278,7 +280,7 @@ public final class ExpressionAndReferenceWriter {
      *            the feature typings listed in the clause
      * @return {@code output}
      */
-    public TextOutput writeTypingReferences(final TextOutput output,
+    public ITextOutput writeTypingReferences(final ITextOutput output,
             final String text, final List<? extends Relationship> typings) {
         return output.referenceText(text, () -> typings.stream()
                 .flatMap(this::typingReferenceOccurrences).toList());
@@ -289,7 +291,7 @@ public final class ExpressionAndReferenceWriter {
      * references that expose the same target of this typing are merged, but a qualifier repeated by another typing of
      * the list ({@code : P::A, P::B}) is another occurrence to link.
      */
-    private Stream<TextOutput.Reference> typingReferenceOccurrences(
+    private Stream<ITextOutput.Reference> typingReferenceOccurrences(
             final Relationship relationship) {
         String[] referenceNames = { TYPE_REFERENCE };
         if (this.navigation.isMetaclass(relationship,
@@ -316,7 +318,7 @@ public final class ExpressionAndReferenceWriter {
      *            the referenced object, a proxy, or {@code null} for a dangling reference
      * @return {@code output}
      */
-    public TextOutput writeReferencePath(final TextOutput output, final String text,
+    public ITextOutput writeReferencePath(final ITextOutput output, final String text,
             final EObject target) {
         if (!(target instanceof final Element element)
                 || !text.contains(SysMLTokens.PATH_SEPARATOR)) {
@@ -351,7 +353,7 @@ public final class ExpressionAndReferenceWriter {
     /**
      * Writes text naming the targets of {@code element}'s owned relationships of one metaclass (for example subsettings
      * of an event or payload), together with references from {@code element}'s subtree. Stale parser spellings are
-     * replaced as in {@link #writeReferenceText(TextOutput, String, Element)}.
+     * replaced as in {@link #writeReferenceText(ITextOutput, String, Element)}.
      *
      * @param output
      *            the output receiving the text
@@ -365,7 +367,7 @@ public final class ExpressionAndReferenceWriter {
      *            the EMF references of those relationships that hold the targets
      * @return {@code output}
      */
-    public TextOutput writeRelationshipReferences(final TextOutput output,
+    public ITextOutput writeRelationshipReferences(final ITextOutput output,
             final String text, final Element element,
             final EClass relationshipClass,
             final String... targetReferenceNames) {
@@ -375,29 +377,29 @@ public final class ExpressionAndReferenceWriter {
                 relationshipClass, targetReferenceNames));
     }
 
-    private List<TextOutput.Reference> visibleRelationshipReferenceOccurrences(final Element element, final String text,
+    private List<ITextOutput.Reference> visibleRelationshipReferenceOccurrences(final Element element, final String text,
             final EClass relationshipClass, final String... targetReferenceNames) {
         final List<Relationship> relationships = this.navigation.ownedRelationships(element);
-        final List<TextOutput.Reference> directReferences = relationships.stream()
+        final List<ITextOutput.Reference> directReferences = relationships.stream()
                 .filter(relationship -> this.navigation.isMetaclass(relationship, relationshipClass))
                 .flatMap(relationship -> this.relationshipReferenceOccurrences(relationship, targetReferenceNames)
                         .distinct())
                 .toList();
-        final List<TextOutput.Reference> references = Stream
+        final List<ITextOutput.Reference> references = Stream
                 .concat(directReferences.stream(), this.expressions.referenceOccurrences(element, text).stream())
                 .toList();
         return this.expressions.visibleReferenceOccurrences(text, this.distinctReferenceOccurrences(references));
     }
 
     /** Drops repeated occurrences of the same target under an equivalent spelling, keeping first-seen order. */
-    private List<TextOutput.Reference> distinctReferenceOccurrences(
-            final List<TextOutput.Reference> references) {
-        final List<TextOutput.Reference> distinctReferences = new ArrayList<>();
-        for (final TextOutput.Reference reference : references) {
+    private List<ITextOutput.Reference> distinctReferenceOccurrences(
+            final List<ITextOutput.Reference> references) {
+        final List<ITextOutput.Reference> distinctReferences = new ArrayList<>();
+        for (final ITextOutput.Reference reference : references) {
             // Matching spellings must still link to distinct model objects when their targets differ.
             final boolean alreadyPresent = distinctReferences.stream().anyMatch(
                     existing -> existing.target() == reference.target()
-                            && ReferenceNameMatcher.equivalent(existing.name(),
+                            && this.referenceNameMatcherHelper.equivalent(existing.name(),
                                     reference.name()));
             if (!alreadyPresent) {
                 distinctReferences.add(reference);

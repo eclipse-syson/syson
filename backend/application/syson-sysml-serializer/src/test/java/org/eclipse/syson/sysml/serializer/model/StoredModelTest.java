@@ -38,11 +38,11 @@ class StoredModelTest {
     /** Like their neighbours, the ownership and member-name queries must answer {@code null} for a missing element. */
     @Test
     void answersNullForMissingElements() {
-        assertNull(StoredModel.memberName(null));
-        assertNull(StoredModel.memberShortName(null));
-        assertNull(StoredModel.owner(null));
-        assertNull(StoredModel.owningNamespace(null));
-        assertNull(StoredModel.owningType(null));
+        assertNull(new StoredModel().memberName(null));
+        assertNull(new StoredModel().memberShortName(null));
+        assertNull(new StoredModel().owner(null));
+        assertNull(new StoredModel().owningNamespace(null));
+        assertNull(new StoredModel().owningType(null));
     }
 
     /**
@@ -55,7 +55,7 @@ class StoredModelTest {
         ActionUsage massTests = this.action("massTests");
         ActionUsage weighVehicle = this.action("weighVehicle");
 
-        assertEquals("massTests", StoredModel.name(this.perform(massTests)));
+        assertEquals("massTests", new StoredModel().name(this.perform(massTests)));
 
         Feature chain = SysMLFactory.eINSTANCE.createFeature();
         for (ActionUsage chained : new ActionUsage[] { massTests, weighVehicle }) {
@@ -65,9 +65,9 @@ class StoredModelTest {
         }
         PerformActionUsage chainedPerform = this.perform(chain);
         chainedPerform.getOwnedReferenceSubsetting().getOwnedRelatedElement().add(chain);
-        assertEquals("weighVehicle", StoredModel.name(chainedPerform));
+        assertEquals("weighVehicle", new StoredModel().name(chainedPerform));
 
-        assertNull(StoredModel.name(SysMLFactory.eINSTANCE.createPerformActionUsage()));
+        assertNull(new StoredModel().name(SysMLFactory.eINSTANCE.createPerformActionUsage()));
     }
 
     private ActionUsage action(String name) {

@@ -25,7 +25,7 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class CompactActionRenderer {
+public final class CompactActionRenderer {
 
     private final ModelNavigation navigation;
 
@@ -47,7 +47,7 @@ final class CompactActionRenderer {
      * @param prefixRenderer
      *            provides the inline {@code action name} declaration of accept and assignment nodes
      */
-    CompactActionRenderer(final ModelNavigation navigation,
+    public CompactActionRenderer(final ModelNavigation navigation,
             final AssignmentActionRenderer assignmentRenderer,
             final MessageActionRenderer messageRenderer,
             final ActionNodePrefixRenderer prefixRenderer) {

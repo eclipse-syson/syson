@@ -18,7 +18,6 @@ import java.util.stream.Collectors;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.parser.adapter.CommentKind;
 import org.eclipse.syson.sysml.parser.adapter.ParsedComment;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationMode;
@@ -27,7 +26,7 @@ import org.eclipse.syson.sysml.serializer.model.ModelReference;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.output.FormattingOptions;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Comment;
@@ -55,6 +54,10 @@ public final class CommentRenderer {
 
     /** The block comment terminator as exported inside a body, so that it no longer closes the comment. */
     private static final String ESCAPED_BLOCK_COMMENT_END = "* /";
+
+    private final SysMLTextSyntax sysMLTextSyntaxHelper = new SysMLTextSyntax();
+
+    private final SourceNoteRenderer sourceNotes = new SourceNoteRenderer();
 
     private final ReferenceResolver referenceResolver;
 
@@ -91,7 +94,7 @@ public final class CommentRenderer {
      *            the comment or documentation to write
      */
     public void serializeComment(final Comment comment) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final CommentRenderingPlan plan = this.planCommentRendering(comment);
         if (plan.isBareBody()) {
             output.raw(plan.body()).newline();
@@ -127,7 +130,7 @@ public final class CommentRenderer {
 
     /** Writes {@code comment|doc identification? (about refs)? (locale "x")?}, tracing each annotated element. */
     private void serializeCommentPrefix(final CommentRenderingPlan plan) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.token(plan.keyword());
         if (!plan.shortName().isBlank()) {
             output.space().token(SysMLTokens.SHORT_NAME_START).token(plan.shortName())
@@ -180,7 +183,7 @@ public final class CommentRenderer {
     private CommentRenderingPlan planCommentRendering(final Comment comment) {
         String locale = "";
         if (comment.getLocale() != null) {
-            locale = SysMLTextSyntax.quote(comment.getLocale());
+            locale = this.sysMLTextSyntaxHelper.quote(comment.getLocale());
         }
         return new CommentRenderingPlan(comment instanceof Documentation,
                 this.adapters.hasTextAdapter(comment, ITextAdapter.COMMENT_KEYWORD),
@@ -223,7 +226,7 @@ public final class CommentRenderer {
         } else if (this.context.options().mode() != SerializationMode.ROUND_TRIP) {
             body = this.indentedTextualRepresentationBody(body);
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String shortName = this.context.nameRenderer().declaredShortName(textualRepresentation);
         final String name = this.referenceResolver.declaredName(textualRepresentation);
         if (!shortName.isBlank() || !name.isBlank()
@@ -236,7 +239,7 @@ public final class CommentRenderer {
             output.token(name).space();
         }
         output.token(SysMLTokens.LANGUAGE_KEYWORD).space()
-                .token(SysMLTextSyntax.quote(textualRepresentation.getLanguage())).newline()
+                .token(this.sysMLTextSyntaxHelper.quote(textualRepresentation.getLanguage())).newline()
                 .raw(body).newline();
     }
 
@@ -302,28 +305,18 @@ public final class CommentRenderer {
     }
 
     /** Writes parser notes after a token, preserving the boundary between line comments and following syntax. */
-    public static void writeFollowingNotes(final TextOutput output, final List<ParsedComment> notes) {
-        if (!notes.isEmpty()) {
-            output.space().raw(terminatedCommentText(notes));
-        }
+    public void writeFollowingNotes(final ITextOutput output, final List<ParsedComment> notes) {
+        this.sourceNotes.writeFollowingNotes(output, notes);
     }
 
     /** Joins parser comments, terminating a final line comment so that it does not swallow the text that follows. */
-    public static String terminatedCommentText(final List<ParsedComment> parsedComments) {
-        final StringBuilder text = new StringBuilder();
-        for (final ParsedComment comment : parsedComments) {
-            text.append(comment.text());
-            if (comment.kind() == CommentKind.LINE && !comment.text().endsWith(SysMLTokens.LINE_FEED)
-                    && !comment.text().endsWith(SysMLTokens.CARRIAGE_RETURN)) {
-                text.append(SysMLTokens.LINE_FEED);
-            }
-        }
-        return text.toString();
+    public String terminatedCommentText(final List<ParsedComment> parsedComments) {
+        return this.sourceNotes.terminatedCommentText(parsedComments);
     }
 
     /** Writes each note verbatim and guarantees it ends a line, since a {@code //} note would swallow what follows. */
     private void serializeNotes(final List<ParsedComment> notes) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         for (final ParsedComment note : notes) {
             output.raw(note.text());
             if (!note.text().endsWith(SysMLTokens.LINE_FEED) && !note.text().endsWith(SysMLTokens.CARRIAGE_RETURN)) {

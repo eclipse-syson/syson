@@ -38,10 +38,10 @@ class ReferenceTextScannerTest {
     void closesQuotedNamesAfterEscapedBackslashes() {
         final String path = ESCAPED_BACKSLASH_NAME + "::b";
 
-        assertEquals(List.of(ESCAPED_BACKSLASH_NAME, "b"), ReferenceTextScanner.referenceSegments(path));
-        assertEquals("b", ReferenceTextScanner.lastReferenceSegment(path));
-        assertEquals(ESCAPED_BACKSLASH_NAME, ReferenceTextScanner.lastReferenceSegment("b::" + ESCAPED_BACKSLASH_NAME));
-        assertEquals(2, ExpressionReferenceCollector.atomicReferences(path, null).size());
+        assertEquals(List.of(ESCAPED_BACKSLASH_NAME, "b"), new ReferenceTextScanner().referenceSegments(path));
+        assertEquals("b", new ReferenceTextScanner().lastReferenceSegment(path));
+        assertEquals(ESCAPED_BACKSLASH_NAME, new ReferenceTextScanner().lastReferenceSegment("b::" + ESCAPED_BACKSLASH_NAME));
+        assertEquals(2, new ReferenceCandidateQueries().atomicReferences(path, null).size());
     }
 
     /** A quote after an odd number of backslashes is escaped and stays inside the name. */
@@ -49,21 +49,21 @@ class ReferenceTextScannerTest {
     void keepsEscapedQuotesInsideQuotedNames() {
         final String name = "'it\\'s::not'";
 
-        assertEquals(List.of(name, "x"), ReferenceTextScanner.referenceSegments(name + ".x"));
-        assertEquals("x", ReferenceTextScanner.lastReferenceSegment(name + ".x"));
+        assertEquals(List.of(name, "x"), new ReferenceTextScanner().referenceSegments(name + ".x"));
+        assertEquals("x", new ReferenceTextScanner().lastReferenceSegment(name + ".x"));
     }
 
     /** An apostrophe inside a string literal or a comment must not hide the reference that follows. */
     @ParameterizedTest
     @ValueSource(strings = { "\"it's\" + target", "//* it's */ target", "/* it's */ target", "// it's\ntarget" })
     void ignoresApostrophesInStringsAndComments(final String text) {
-        assertTrue(ReferenceTextScanner.referenceTokens(text).contains("target"), () -> String.valueOf(ReferenceTextScanner.referenceTokens(text)));
+        assertTrue(new ReferenceTextScanner().referenceTokens(text).contains("target"), () -> String.valueOf(new ReferenceTextScanner().referenceTokens(text)));
     }
 
     /** A path mixing qualification and navigation must expose its atomic segments and its prefixes. */
     @Test
     void extractsSegmentsOfMixedPaths() {
-        final Set<String> tokens = ReferenceTextScanner.referenceTokens("P::a.b");
+        final Set<String> tokens = new ReferenceTextScanner().referenceTokens("P::a.b");
 
         assertTrue(tokens.containsAll(Set.of("P::a.b", "P::a", "P", "a", "b")), tokens::toString);
     }

@@ -41,7 +41,7 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class SpecializationClausePlanner {
+public final class SpecializationClausePlanner {
 
     private final ParserAdapterQueries adapters;
 
@@ -51,7 +51,7 @@ final class SpecializationClausePlanner {
      * @param adapters
      *            parser markers recording the source spelling
      */
-    SpecializationClausePlanner(final ParserAdapterQueries adapters) {
+    public SpecializationClausePlanner(final ParserAdapterQueries adapters) {
         this.adapters = adapters;
     }
 
@@ -68,10 +68,10 @@ final class SpecializationClausePlanner {
         if (items.size() <= 1) {
             return this.singleClauseOrEmpty(element, items);
         }
-        final Map<ClauseKind, Deque<Boolean>> spellings = sourceSpellings(element);
+        final Map<ClauseKind, Deque<Boolean>> spellings = this.sourceSpellings(element);
         final boolean typingMarkers = items.stream().anyMatch(item -> item.kind() == ClauseKind.TYPING
                 && this.adapters.hasTextAdapter(item.relationship(), ITextAdapter.TYPING_CLAUSE_START));
-        final boolean[] splitStarts = splitStarts(items, extraSplits(items, spellings));
+        final boolean[] splitStarts = this.splitStarts(items, this.extraSplits(items, spellings));
         final List<SpecializationClause> clauses = new ArrayList<>();
         List<SourceItem> current = new ArrayList<>();
         boolean keyword = false;
@@ -115,7 +115,7 @@ final class SpecializationClausePlanner {
         final SourceItem item = items.get(0);
         final boolean typingMarkers = item.kind() == ClauseKind.TYPING
                 && this.adapters.hasTextAdapter(item.relationship(), ITextAdapter.TYPING_CLAUSE_START);
-        final boolean keyword = this.isKeywordSpelling(element, item, typingMarkers, sourceSpellings(element));
+        final boolean keyword = this.isKeywordSpelling(element, item, typingMarkers, this.sourceSpellings(element));
         return List.of(new SpecializationClause(item.kind(), keyword, List.copyOf(items)));
     }
 
@@ -137,11 +137,11 @@ final class SpecializationClausePlanner {
      */
     int modifierSlot(final Element element, final List<SpecializationClause> clauses) {
         int slot = -1;
-        final int multiplicityIndex = indexOfKind(clauses, ClauseKind.MULTIPLICITY);
+        final int multiplicityIndex = this.indexOfKind(clauses, ClauseKind.MULTIPLICITY);
         if (multiplicityIndex >= 0) {
             slot = multiplicityIndex;
         } else if (this.adapters.hasTextAdapter(element, ITextAdapter.LATE_NONUNIQUE) && !clauses.isEmpty()) {
-            slot = slotAfterNonTypingClauses(clauses, clauseMarkersBeforeLateModifiers(element));
+            slot = this.slotAfterNonTypingClauses(clauses, this.clauseMarkersBeforeLateModifiers(element));
         }
         return slot;
     }
@@ -151,7 +151,7 @@ final class SpecializationClausePlanner {
      * or the last index when there is no such clause. Typing clauses carry no element marker, so those that follow the
      * counted clauses are kept before the modifiers.
      */
-    private static int slotAfterNonTypingClauses(final List<SpecializationClause> clauses, final int count) {
+    private int slotAfterNonTypingClauses(final List<SpecializationClause> clauses, final int count) {
         int nonTypingClauses = 0;
         for (int index = 0; index < clauses.size(); index++) {
             final boolean nonTyping = clauses.get(index).kind() != ClauseKind.TYPING;
@@ -191,7 +191,7 @@ final class SpecializationClausePlanner {
      * Counts, per kind, how many runs of consecutive items the source split into further clauses: the recorded clause
      * count minus the number of runs, bounded by the number of items that could open a clause.
      */
-    private static Map<ClauseKind, Integer> extraSplits(final List<SourceItem> items,
+    private Map<ClauseKind, Integer> extraSplits(final List<SourceItem> items,
             final Map<ClauseKind, Deque<Boolean>> spellings) {
         final Map<ClauseKind, Integer> itemCounts = new EnumMap<>(ClauseKind.class);
         final Map<ClauseKind, Integer> runCounts = new EnumMap<>(ClauseKind.class);
@@ -218,7 +218,7 @@ final class SpecializationClausePlanner {
      * {@code subsets a subsets b, c}, the spelling of the standard library ({@code subsets nestedReference, parameter
      * subsets Metadata::metadataItems}).
      */
-    private static boolean[] splitStarts(final List<SourceItem> items, final Map<ClauseKind, Integer> extraSplits) {
+    private boolean[] splitStarts(final List<SourceItem> items, final Map<ClauseKind, Integer> extraSplits) {
         final boolean[] starts = new boolean[items.size()];
         for (int index = items.size() - 1; index > 0; index--) {
             final ClauseKind kind = items.get(index).kind();
@@ -231,7 +231,7 @@ final class SpecializationClausePlanner {
     }
 
     /** Returns the index of the first clause of the given kind, or {@code -1}. */
-    private static int indexOfKind(final List<SpecializationClause> clauses, final ClauseKind kind) {
+    private int indexOfKind(final List<SpecializationClause> clauses, final ClauseKind kind) {
         for (int index = 0; index < clauses.size(); index++) {
             if (clauses.get(index).kind() == kind) {
                 return index;
@@ -241,7 +241,7 @@ final class SpecializationClausePlanner {
     }
 
     /** Collects, per clause kind, the keyword ({@code true}) or symbol ({@code false}) spelling of each source clause. */
-    private static Map<ClauseKind, Deque<Boolean>> sourceSpellings(final Element element) {
+    private Map<ClauseKind, Deque<Boolean>> sourceSpellings(final Element element) {
         final Map<ClauseKind, Deque<Boolean>> spellings = new EnumMap<>(ClauseKind.class);
         for (final Adapter adapter : element.eAdapters()) {
             final ClauseMarker marker = ClauseMarker.of(adapter);
@@ -257,7 +257,7 @@ final class SpecializationClausePlanner {
      * Counts the non-typing clause markers of the clauses written before the late-modifier marker. The parser
      * attaches an element's markers in reverse source order, so these are the markers that follow it.
      */
-    private static int clauseMarkersBeforeLateModifiers(final Element element) {
+    private int clauseMarkersBeforeLateModifiers(final Element element) {
         int count = 0;
         boolean afterLateModifiers = false;
         for (final Adapter adapter : element.eAdapters()) {
@@ -280,7 +280,7 @@ final class SpecializationClausePlanner {
      * @param items
      *            the items listed in the clause
      */
-    record SpecializationClause(ClauseKind kind, boolean keyword, List<SourceItem> items) {
+    public record SpecializationClause(ClauseKind kind, boolean keyword, List<SourceItem> items) {
 
         /**
          * Returns the target names listed in the clause.

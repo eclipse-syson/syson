@@ -30,10 +30,15 @@ import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ReferenceTextScanner {
+public final class ReferenceTextScanner {
 
-    private ReferenceTextScanner() {
-        // Prevent instantiation.
+    private final AtomicTokenScanner atomicTokenScannerHelper = new AtomicTokenScanner();
+
+    /**
+     * Creates a scanner for reference spellings.
+     */
+    public ReferenceTextScanner() {
+        // Stateless helper.
     }
 
     /**
@@ -48,10 +53,10 @@ final class ReferenceTextScanner {
      *            the renames, earlier ones taking precedence
      * @return the text with the claimed occurrences replaced
      */
-    static String replaceFirstReferences(final String text, final List<ReferenceRename> renames) {
+    String replaceFirstReferences(final String text, final List<ReferenceRename> renames) {
         final NavigableMap<Integer, ReferenceRename> claimedOccurrences = new TreeMap<>();
         for (final ReferenceRename rename : renames) {
-            final int index = firstUnclaimedReferenceIndex(text, rename.original(), claimedOccurrences);
+            final int index = this.firstUnclaimedReferenceIndex(text, rename.original(), claimedOccurrences);
             if (index >= 0) {
                 claimedOccurrences.put(index, rename);
             }
@@ -66,20 +71,20 @@ final class ReferenceTextScanner {
     }
 
     /** Returns the first reference occurrence of {@code original} not overlapping a claimed one, or -1. */
-    private static int firstUnclaimedReferenceIndex(final String text, final String original,
+    private int firstUnclaimedReferenceIndex(final String text, final String original,
             final NavigableMap<Integer, ReferenceRename> claimedOccurrences) {
-        int index = firstReferenceIndex(text, original, 0);
-        int overlappedEnd = overlappedClaimEnd(claimedOccurrences, index, original.length());
+        int index = this.firstReferenceIndex(text, original, 0);
+        int overlappedEnd = this.overlappedClaimEnd(claimedOccurrences, index, original.length());
         while (index >= 0 && overlappedEnd >= 0) {
             // Claimed occurrences start and end on token boundaries, so scanning resumes in step with the lexer.
-            index = firstReferenceIndex(text, original, overlappedEnd);
-            overlappedEnd = overlappedClaimEnd(claimedOccurrences, index, original.length());
+            index = this.firstReferenceIndex(text, original, overlappedEnd);
+            overlappedEnd = this.overlappedClaimEnd(claimedOccurrences, index, original.length());
         }
         return index;
     }
 
     /** Returns the end of the claimed occurrence overlapping {@code [start, start + length)}, or -1 if none does. */
-    private static int overlappedClaimEnd(final NavigableMap<Integer, ReferenceRename> claimedOccurrences,
+    private int overlappedClaimEnd(final NavigableMap<Integer, ReferenceRename> claimedOccurrences,
             final int start, final int length) {
         int overlappedEnd = -1;
         // Claims never overlap each other, so only the last one starting before the end can reach the start.
@@ -98,14 +103,14 @@ final class ReferenceTextScanner {
      * or -1. Occurrences inside string literals, comments or other quoted names are skipped; a quoted
      * {@code original} still matches the quoted name it spells.
      */
-    static int firstReferenceIndex(final String text, final String original, final int from) {
+    int firstReferenceIndex(final String text, final String original, final int from) {
         int index = from;
         while (index < text.length()) {
             if (text.startsWith(original, index)
-                    && isReferenceBoundary(text, index, index + original.length())) {
+                    && this.isReferenceBoundary(text, index, index + original.length())) {
                 return index;
             }
-            index = Math.max(index + 1, AtomicTokenScanner.atomicTokenEnd(text, index));
+            index = Math.max(index + 1, this.atomicTokenScannerHelper.atomicTokenEnd(text, index));
         }
         return -1;
     }
@@ -115,13 +120,13 @@ final class ReferenceTextScanner {
      * of a longer qualified name, since the parser records a qualified name as one spelling ({@code B} does not occur
      * in {@code Q::B}). Feature chain segments ({@code x.v}) are recorded one by one and stay eligible.
      */
-    private static boolean isReferenceBoundary(final String text,
+    private boolean isReferenceBoundary(final String text,
             final int start, final int end) {
         final boolean startsAtBoundary = start == 0
-                || !isIdentifierCharacter(text.charAt(start - 1))
+                || !this.isIdentifierCharacter(text.charAt(start - 1))
                         && !text.startsWith(SysMLTokens.NAMESPACE_SEPARATOR, start - SysMLTokens.NAMESPACE_SEPARATOR.length());
         final boolean endsAtBoundary = end == text.length()
-                || !isIdentifierCharacter(text.charAt(end))
+                || !this.isIdentifierCharacter(text.charAt(end))
                         && !text.startsWith(SysMLTokens.NAMESPACE_SEPARATOR, end);
         return startsAtBoundary && endsAtBoundary;
     }
@@ -130,7 +135,7 @@ final class ReferenceTextScanner {
      * Tells whether the character at {@code index} opens or closes a quoted name, that is a quote preceded by an even
      * number of backslashes: in {@code 'a\\'} the two backslashes encode one, and the quote ends the name.
      */
-    private static boolean isQuoteDelimiter(final String text, final int index) {
+    private boolean isQuoteDelimiter(final String text, final int index) {
         int backslashes = 0;
         while (index - backslashes > 0 && text.charAt(index - backslashes - 1) == '\\') {
             backslashes++;
@@ -138,23 +143,23 @@ final class ReferenceTextScanner {
         return text.charAt(index) == '\'' && backslashes % 2 == 0;
     }
 
-    private static boolean isIdentifierCharacter(final char character) {
+    private boolean isIdentifierCharacter(final char character) {
         return Character.isLetterOrDigit(character) || character == '_';
     }
 
     /** Returns the last {@code ::} or {@code .} segment of a spelling, which names the referenced element itself. */
-    static String lastReferenceSegment(final String name) {
-        return name.substring(lastReferenceSegmentStart(name));
+    String lastReferenceSegment(final String name) {
+        return name.substring(this.lastReferenceSegmentStart(name));
     }
 
     /** Returns where the last {@code ::} or {@code .} segment starts, ignoring separators inside quotes. */
-    private static int lastReferenceSegmentStart(final String name) {
+    private int lastReferenceSegmentStart(final String name) {
         int segmentStart = 0;
         boolean quoted = false;
         int index = 0;
         while (index < name.length()) {
             final char character = name.charAt(index);
-            if (isQuoteDelimiter(name, index)) {
+            if (this.isQuoteDelimiter(name, index)) {
                 quoted = !quoted;
             } else if (!quoted && character == '.') {
                 segmentStart = index + 1;
@@ -173,73 +178,73 @@ final class ReferenceTextScanner {
      * unquoted form of quoted segments, as lookup keys for the indexed references. String literals and comments are
      * skipped whole, so an apostrophe inside them never opens a quoted name.
      */
-    static Set<String> referenceTokens(final String text) {
+    Set<String> referenceTokens(final String text) {
         final Set<String> tokens = new HashSet<>();
         final StringBuilder token = new StringBuilder();
         int index = 0;
         while (index < text.length()) {
             final char character = text.charAt(index);
-            final int atomicTokenEnd = AtomicTokenScanner.atomicTokenEnd(text, index);
+            final int atomicTokenEnd = this.atomicTokenScannerHelper.atomicTokenEnd(text, index);
             if (atomicTokenEnd > index && character == '\'') {
                 token.append(text, index, atomicTokenEnd);
                 index = atomicTokenEnd;
             } else if (atomicTokenEnd > index) {
-                addReferenceToken(tokens, token);
+                this.addReferenceToken(tokens, token);
                 index = atomicTokenEnd;
             } else {
-                if (isReferenceTokenCharacter(character)) {
+                if (this.isReferenceTokenCharacter(character)) {
                     token.append(character);
                 } else {
-                    addReferenceToken(tokens, token);
+                    this.addReferenceToken(tokens, token);
                 }
                 index++;
             }
         }
-        addReferenceToken(tokens, token);
+        this.addReferenceToken(tokens, token);
         return tokens;
     }
 
-    private static boolean isReferenceTokenCharacter(final char character) {
-        return Character.isLetterOrDigit(character) || isReferencePunctuation(character);
+    private boolean isReferenceTokenCharacter(final char character) {
+        return Character.isLetterOrDigit(character) || this.isReferencePunctuation(character);
     }
 
-    private static boolean isReferencePunctuation(final char character) {
+    private boolean isReferencePunctuation(final char character) {
         return character == '_' || character == '.' || character == ':';
     }
 
-    private static void addReferenceToken(final Set<String> tokens,
+    private void addReferenceToken(final Set<String> tokens,
             final StringBuilder token) {
         if (token.length() == 0) {
             return;
         }
         final String value = token.toString();
         tokens.add(value);
-        addReferenceSegments(tokens, value, SysMLTokens.NAMESPACE_SEPARATOR);
-        addReferenceSegments(tokens, value, SysMLTokens.PATH_SEPARATOR);
+        this.addReferenceSegments(tokens, value, SysMLTokens.NAMESPACE_SEPARATOR);
+        this.addReferenceSegments(tokens, value, SysMLTokens.PATH_SEPARATOR);
         // A path mixing both separators, such as P::a.b, also yields its atomic segments, a included.
-        referenceSegments(value).forEach(segment -> addReferenceSegment(tokens, segment));
+        this.referenceSegments(value).forEach(segment -> this.addReferenceSegment(tokens, segment));
         token.setLength(0);
     }
 
-    private static void addReferenceSegments(final Set<String> tokens,
+    private void addReferenceSegments(final Set<String> tokens,
             final String text, final String separator) {
         int start = 0;
         boolean quoted = false;
         int index = 0;
         while (index < text.length()) {
-            if (isQuoteDelimiter(text, index)) {
+            if (this.isQuoteDelimiter(text, index)) {
                 quoted = !quoted;
             } else if (!quoted && text.startsWith(separator, index)) {
-                addReferenceSegment(tokens, text.substring(start, index));
+                this.addReferenceSegment(tokens, text.substring(start, index));
                 index += separator.length() - 1;
                 start = index + 1;
             }
             index++;
         }
-        addReferenceSegment(tokens, text.substring(start));
+        this.addReferenceSegment(tokens, text.substring(start));
     }
 
-    private static void addReferenceSegment(final Set<String> tokens,
+    private void addReferenceSegment(final Set<String> tokens,
             final String segment) {
         if (segment.isBlank()) {
             return;
@@ -253,7 +258,7 @@ final class ReferenceTextScanner {
     }
 
     /** Returns the segments of a spelling; a null text gives none and a blank or simple one is a single segment. */
-    static List<String> referenceSegments(final String text) {
+    List<String> referenceSegments(final String text) {
         List<String> segments = List.of();
         if (text == null) {
             return segments;
@@ -261,23 +266,23 @@ final class ReferenceTextScanner {
             segments = List.of(text);
         } else if (text.contains(SysMLTokens.NAMESPACE_SEPARATOR)
                 || text.contains(SysMLTokens.PATH_SEPARATOR)) {
-            segments = splitOutsideQuotes(text);
+            segments = this.splitOutsideQuotes(text);
         } else {
             segments = List.of(text);
         }
         return segments;
     }
 
-    private static List<String> splitOutsideQuotes(final String text) {
+    private List<String> splitOutsideQuotes(final String text) {
         final List<String> segments = new ArrayList<>();
         int start = 0;
         boolean quoted = false;
         int index = 0;
         while (index < text.length()) {
-            if (isQuoteDelimiter(text, index)) {
+            if (this.isQuoteDelimiter(text, index)) {
                 quoted = !quoted;
             }
-            final int separatorLength = referenceSeparatorLength(text, index);
+            final int separatorLength = this.referenceSeparatorLength(text, index);
             if (!quoted && separatorLength > 0) {
                 final String segment = text.substring(start, index);
                 if (!segment.isBlank()) {
@@ -295,7 +300,7 @@ final class ReferenceTextScanner {
         return List.copyOf(segments);
     }
 
-    private static int referenceSeparatorLength(final String text,
+    private int referenceSeparatorLength(final String text,
             final int index) {
         int length = 0;
         if (text.startsWith(SysMLTokens.NAMESPACE_SEPARATOR, index)) {

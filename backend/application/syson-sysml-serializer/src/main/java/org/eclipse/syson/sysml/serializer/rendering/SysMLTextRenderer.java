@@ -15,15 +15,15 @@ package org.eclipse.syson.sysml.serializer.rendering;
 import java.util.List;
 import java.util.Set;
 
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.expression.ExpressionRenderer;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
 import org.eclipse.syson.sysml.serializer.output.HtmlTextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.output.StringTextOutput;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
@@ -34,11 +34,11 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
 
 /**
  * Starts a rendering session and scopes recursive dispatch with reference-name contexts and element traces.
- * Domain renderers receive their concrete collaborators; only recursive traversal uses ElementDispatch.
+ * Domain renderers receive their concrete collaborators; only recursive traversal uses IElementDispatch.
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-public final class SysMLTextRenderer implements ElementDispatch {
+public final class SysMLTextRenderer implements IElementDispatch {
 
     /** Parser rules that build helper model elements without any syntax of their own. */
     private static final Set<String> EMPTY_SYNTAX_FRAGMENTS = Set.of(
@@ -82,12 +82,12 @@ public final class SysMLTextRenderer implements ElementDispatch {
         if (this.context.output() instanceof HtmlTextOutput html) {
             return html.bufferFragment(output -> this.renderExpressionBody(body, output));
         }
-        final TextOutput output = new StringTextOutput(this.context.options().formatting());
+        final ITextOutput output = new StringTextOutput(this.context.options().formatting());
         this.renderExpressionBody(body, output);
         return output.content();
     }
 
-    private void renderExpressionBody(final Element body, final TextOutput output) {
+    private void renderExpressionBody(final Element body, final ITextOutput output) {
         final List<Relationship> relationships = this.navigation.bodyRelationships(body);
         final SysMLTextRenderer renderer = new SysMLTextRenderer(this.context.withOutput(output));
         for (int index = 0; index < relationships.size(); index++) {
@@ -126,7 +126,7 @@ public final class SysMLTextRenderer implements ElementDispatch {
                 && relationship.isImplied()) {
             return;
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.beginElement(element);
         this.context.nameRenderer().beginContext(element);
         try {
