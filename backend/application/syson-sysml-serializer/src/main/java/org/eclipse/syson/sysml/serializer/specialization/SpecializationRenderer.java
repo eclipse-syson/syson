@@ -24,7 +24,7 @@ import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationClausePlanner.SpecializationClause;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationFacts.ClauseKind;
@@ -221,7 +221,7 @@ public final class SpecializationRenderer {
      * @param redefinedFeatures
      *            the redefined feature names to write
      */
-    public void writeRedefinition(final TextOutput output, final Element element,
+    public void writeRedefinition(final ITextOutput output, final Element element,
             final List<String> redefinedFeatures) {
         this.clauseRenderer.writeRedefinition(output, element, redefinedFeatures);
     }
@@ -267,7 +267,7 @@ public final class SpecializationRenderer {
     private void writeMultiplicity(final Element element, final SpecializationFacts facts,
             final boolean afterRedefinition) {
         if (!facts.multiplicity().isBlank()) {
-            final TextOutput output = this.context.output();
+            final ITextOutput output = this.context.output();
             if (afterRedefinition || this.context.options().mode() == SerializationMode.NORMALIZED) {
                 output.space();
             }

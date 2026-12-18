@@ -44,6 +44,8 @@ public final class ReferenceResolver {
 
     private static final String UNNAMED_QUALIFIED_NAME_SUFFIX = "::''";
 
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
+
     private final SysMLNameFormatter nameFormatter;
 
     private final SerializationContext context;
@@ -128,7 +130,7 @@ public final class ReferenceResolver {
             path = this.nameFormatter.referenceName(pathParts.stream()
                     .filter(part -> !part.isBlank())
                     .collect(Collectors.joining(SysMLTokens.PATH_SEPARATOR)));
-        } else if (isDottedSimpleName(pathParts.get(0))) {
+        } else if (this.isDottedSimpleName(pathParts.get(0))) {
             path = this.nameFormatter.quotedName(pathParts.get(0));
         } else if (pathParts.get(0).contains(SysMLTokens.NAMESPACE_SEPARATOR)) {
             path = this.nameFormatter.quoteQualifiedNameSegments(pathParts.get(0));
@@ -139,7 +141,7 @@ public final class ReferenceResolver {
     }
 
     /** Tells whether an unquoted, unqualified name contains a dot, which then belongs to the name itself. */
-    private static boolean isDottedSimpleName(final String name) {
+    private boolean isDottedSimpleName(final String name) {
         return name.contains(SysMLTokens.PATH_SEPARATOR)
                 && !name.contains(SysMLTokens.NAMESPACE_SEPARATOR)
                 && !name.startsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER);
@@ -150,7 +152,7 @@ public final class ReferenceResolver {
         final List<String> pathParts = new ArrayList<>();
         this.specializationTargets.directReferenceSubsettingTargetNames(endpoint, this.context.danglingReferenceIndex(),
                 this.context.nameRenderer()::referenceName).stream().findFirst()
-                .ifPresent(target -> pathParts.addAll(ReferenceNameSyntax.splitOutsideQuotes(target, SysMLTokens.PATH_SEPARATOR)));
+                .ifPresent(target -> pathParts.addAll(this.referenceNameSyntaxHelper.splitOutsideQuotes(target, SysMLTokens.PATH_SEPARATOR)));
         if (pathParts.isEmpty()) {
             pathParts.addAll(this.nestedTargets.chainedFeatureNames(endpoint, this.context.danglingReferenceIndex()));
         }

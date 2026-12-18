@@ -28,7 +28,7 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-public interface TextOutput {
+public interface ITextOutput {
 
     /**
      * Starts the text range emitted for the given model element.
@@ -42,7 +42,7 @@ public interface TextOutput {
      *            the element whose text starts at the current output offset
      * @return this output
      */
-    TextOutput beginElement(Element element);
+    ITextOutput beginElement(Element element);
 
     /**
      * Ends the text range emitted for the given model element. Scopes close in reverse opening order using the same
@@ -52,7 +52,7 @@ public interface TextOutput {
      *            the element whose text ends at the current output offset
      * @return this output
      */
-    TextOutput endElement(Element element);
+    ITextOutput endElement(Element element);
 
     /**
      * Emits an inline token, preceded by any pending indentation and token separator. Null or empty tokens are ignored
@@ -62,7 +62,7 @@ public interface TextOutput {
      *            the token text, or {@code null}
      * @return this output
      */
-    TextOutput token(String token);
+    ITextOutput token(String token);
 
     /**
      * Emits the textual name of a model reference.
@@ -77,7 +77,7 @@ public interface TextOutput {
      *            the resolved or proxy target, or {@code null} for a dangling reference
      * @return this output
      */
-    TextOutput referenceName(String name, EObject target);
+    ITextOutput referenceName(String name, EObject target);
 
     /**
      * Emits text containing reference occurrences. Plain text outputs may treat this as one token; structured outputs
@@ -89,7 +89,7 @@ public interface TextOutput {
      *            the reference occurrences of {@code text}, in textual order
      * @return this output
      */
-    default TextOutput referenceText(final String text,
+    default ITextOutput referenceText(final String text,
             final List<Reference> references) {
         return this.token(text);
     }
@@ -104,7 +104,7 @@ public interface TextOutput {
      *            the reference descriptions required by structured outputs
      * @return this output
      */
-    default TextOutput referenceText(final String text,
+    default ITextOutput referenceText(final String text,
             final Supplier<List<Reference>> references) {
         return this.referenceText(text, references.get());
     }
@@ -115,21 +115,21 @@ public interface TextOutput {
      *
      * @return this output
      */
-    TextOutput space();
+    ITextOutput space();
 
     /**
      * Ends the current line; the next token is indented at the current block depth.
      *
      * @return this output
      */
-    TextOutput newline();
+    ITextOutput newline();
 
     /**
      * Opens a {@code {}} body: emits the opening brace, ends the line and increases indentation.
      *
      * @return this output
      */
-    TextOutput beginBlock();
+    ITextOutput beginBlock();
 
     /**
      * Closes the body opened by {@link #beginBlock()}, putting the closing brace on its own line at the outer
@@ -137,7 +137,7 @@ public interface TextOutput {
      *
      * @return this output
      */
-    TextOutput endBlock();
+    ITextOutput endBlock();
 
     /**
      * Emits text verbatim, bypassing token spacing within it. Used for source fragments that already carry their own
@@ -147,7 +147,7 @@ public interface TextOutput {
      *            the text to copy, or {@code null}
      * @return this output
      */
-    TextOutput raw(String text);
+    ITextOutput raw(String text);
 
     /** Returns the current UTF-16 offset in plain SysML text, without flushing pending whitespace. */
     int mark();
@@ -170,7 +170,7 @@ public interface TextOutput {
      *            an offset previously returned by {@link #mark()}
      * @return this output
      */
-    TextOutput ensureTrailingNewlineIfChanged(int mark);
+    ITextOutput ensureTrailingNewlineIfChanged(int mark);
 
     /**
      * Returns the final document: the SysML text itself, or its rendered form for structured outputs such as HTML.

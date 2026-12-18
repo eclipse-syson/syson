@@ -28,10 +28,10 @@ import org.eclipse.emf.ecore.EReference;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 @FunctionalInterface
-public interface ReferencePathResolver {
+public interface IReferencePathResolver {
 
     /** Confirms no path: qualified references are attributed to their terminal target only. */
-    ReferencePathResolver NONE = (context, reference, qualifiedName, terminalTarget) -> List.of();
+    IReferencePathResolver NONE = (context, reference, qualifiedName, terminalTarget) -> List.of();
 
     /**
      * Returns the target of each segment, in qualified-name segment order. A leading root-namespace marker

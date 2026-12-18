@@ -38,20 +38,20 @@ public final class SerializationRequest {
 
     private final DanglingReferenceIndex danglingReferences;
 
-    private final ReferenceNameResolver contextualNameResolver;
+    private final IReferenceNameResolver contextualNameResolver;
 
-    private final ReferencePathResolver referencePathResolver;
+    private final IReferencePathResolver referencePathResolver;
 
-    private final HtmlReferenceLinkResolver htmlLinkResolver;
+    private final IHtmlReferenceLinkResolver htmlLinkResolver;
 
     private SerializationRequest(final Element root, final SerializationOptions options,
-            final DanglingReferenceIndex danglingReferences, final ReferenceNameResolver contextualNameResolver,
-            final ReferencePathResolver referencePathResolver, final HtmlReferenceLinkResolver htmlLinkResolver) {
+            final DanglingReferenceIndex danglingReferences, final IReferenceNameResolver contextualNameResolver,
+            final IReferencePathResolver referencePathResolver, final IHtmlReferenceLinkResolver htmlLinkResolver) {
         this.root = root;
         this.options = Objects.requireNonNullElseGet(options, SerializationOptions::defaults);
-        this.danglingReferences = Objects.requireNonNullElseGet(danglingReferences, DanglingReferenceIndex::empty);
+        this.danglingReferences = Objects.requireNonNullElseGet(danglingReferences, DanglingReferenceIndex::new);
         this.contextualNameResolver = contextualNameResolver;
-        this.referencePathResolver = Objects.requireNonNullElse(referencePathResolver, ReferencePathResolver.NONE);
+        this.referencePathResolver = Objects.requireNonNullElse(referencePathResolver, IReferencePathResolver.NONE);
         this.htmlLinkResolver = htmlLinkResolver;
     }
 
@@ -60,25 +60,31 @@ public final class SerializationRequest {
      *
      * @param root
      *            the element to serialize, or {@code null} to produce empty output
-     * @return a request using the default options and no unresolved parser references
      */
-    public static SerializationRequest forElement(final Element root) {
-        return new SerializationRequest(root, null, null, null, null, null);
+    public SerializationRequest(final Element root) {
+        this(root, null, null, null, null, null);
     }
 
     /**
-     * Starts a request for a freshly parsed model. Prefer this over {@link #forElement(Element)} when the parse result
+     * Starts a request for a freshly parsed model. Prefer this over {@link #SerializationRequest(Element)} when the parse result
      * is available: its dangling links are the only record of references the linker could not resolve.
      *
      * @param parseResult
      *            the parser output, or {@code null} to produce empty output
-     * @return a request carrying the parsed root and its unresolved references
      */
-    public static SerializationRequest forParseResult(final ISysMLParseResult<? extends Element> parseResult) {
-        if (parseResult == null) {
-            return forElement(null);
+    public SerializationRequest(final ISysMLParseResult<? extends Element> parseResult) {
+        Element parsedRoot = null;
+        DanglingReferenceIndex references = new DanglingReferenceIndex();
+        if (parseResult != null) {
+            parsedRoot = parseResult.model();
+            references = new DanglingReferenceIndex(parseResult.danglingLinks());
         }
-        return forElement(parseResult.model()).withDanglingReferences(DanglingReferenceIndex.from(parseResult.danglingLinks()));
+        this.root = parsedRoot;
+        this.options = SerializationOptions.defaults();
+        this.danglingReferences = references;
+        this.contextualNameResolver = null;
+        this.referencePathResolver = IReferencePathResolver.NONE;
+        this.htmlLinkResolver = null;
     }
 
     /**
@@ -115,7 +121,7 @@ public final class SerializationRequest {
      *            the contextual name resolver
      * @return a copy of this request using this resolver
      */
-    public SerializationRequest withContextualNames(final ReferenceNameResolver resolver) {
+    public SerializationRequest withContextualNames(final IReferenceNameResolver resolver) {
         return new SerializationRequest(this.root, this.options, this.danglingReferences, Objects.requireNonNull(resolver),
                 this.referencePathResolver, this.htmlLinkResolver);
     }
@@ -128,7 +134,7 @@ public final class SerializationRequest {
      *            the reference path resolver
      * @return a copy of this request using this resolver
      */
-    public SerializationRequest withReferencePaths(final ReferencePathResolver resolver) {
+    public SerializationRequest withReferencePaths(final IReferencePathResolver resolver) {
         return new SerializationRequest(this.root, this.options, this.danglingReferences, this.contextualNameResolver,
                 Objects.requireNonNull(resolver), this.htmlLinkResolver);
     }
@@ -140,7 +146,7 @@ public final class SerializationRequest {
      *            the link resolver
      * @return a copy of this request using this resolver
      */
-    public SerializationRequest withHtmlLinks(final HtmlReferenceLinkResolver resolver) {
+    public SerializationRequest withHtmlLinks(final IHtmlReferenceLinkResolver resolver) {
         return new SerializationRequest(this.root, this.options, this.danglingReferences, this.contextualNameResolver,
                 this.referencePathResolver, Objects.requireNonNull(resolver));
     }
@@ -177,7 +183,7 @@ public final class SerializationRequest {
      *
      * @return the contextual name resolver, if any
      */
-    public Optional<ReferenceNameResolver> contextualNameResolver() {
+    public Optional<IReferenceNameResolver> contextualNameResolver() {
         return Optional.ofNullable(this.contextualNameResolver);
     }
 
@@ -186,7 +192,7 @@ public final class SerializationRequest {
      *
      * @return the reference path resolver, never {@code null}
      */
-    public ReferencePathResolver referencePathResolver() {
+    public IReferencePathResolver referencePathResolver() {
         return this.referencePathResolver;
     }
 
@@ -195,7 +201,7 @@ public final class SerializationRequest {
      *
      * @return the HTML link resolver, if any
      */
-    public Optional<HtmlReferenceLinkResolver> htmlLinkResolver() {
+    public Optional<IHtmlReferenceLinkResolver> htmlLinkResolver() {
         return Optional.ofNullable(this.htmlLinkResolver);
     }
 }

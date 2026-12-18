@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.SerializationOptions;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
@@ -25,7 +25,7 @@ import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.NestedTargetSearch;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.actions.TransitionRenderer;
 import org.eclipse.syson.sysml.serializer.rendering.connections.ConnectorEndRenderer;
@@ -49,11 +49,13 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  */
 public final class StructuredParserFragmentRenderer {
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final TransitionRenderer transitions;
 
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -93,7 +95,7 @@ public final class StructuredParserFragmentRenderer {
      */
     public StructuredParserFragmentRenderer(final TransitionRenderer transitions,
             final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final SerializationContext context,
@@ -116,11 +118,11 @@ public final class StructuredParserFragmentRenderer {
      * Matches the root of a {@code MessageEvent} / {@code MessageEventMember} parse, whose text is only the event's feature chain.
      */
     public boolean canSerializeMessageEvent(final Element element) {
-        final boolean event = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean event = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.MESSAGE_EVENT)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getEventOccurrenceUsage());
-        final boolean member = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean member = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.MESSAGE_EVENT_MEMBER)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getParameterMembership());
@@ -140,7 +142,7 @@ public final class StructuredParserFragmentRenderer {
         if (event != null) {
             path = this.referenceResolver.directReferencedElementTarget(event);
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.referenceWriter.writeReferenceText(output, path, event);
         output.newline();
     }
@@ -150,9 +152,9 @@ public final class StructuredParserFragmentRenderer {
      * occurrence usage rule, where the end has no {@code port}/{@code ref} keyword.
      */
     public boolean canSerializeDefaultInterfaceEnd(final Element element) {
-        final boolean matchingEntry = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean matchingEntry = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.DEFAULT_INTERFACE_END)
-                || SourceSyntax.isRootParserEntry(this.context.options(), element,
+                || this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                         ParserFragments.INTERFACE_OCCURRENCE_USAGE_ELEMENT)
                         && this.flags.isEnd(element);
         final boolean matchingType = this.navigation.isMetaclass(element,
@@ -164,7 +166,7 @@ public final class StructuredParserFragmentRenderer {
 
     /** Writes {@code [end] name specializations [= value]} without the usage keyword, then {@code ;} or a statement body. */
     public void serializeDefaultInterfaceEnd(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.flags.isEnd(element)) {
             output.token(SysMLTokens.END_KEYWORD).space();
         }
@@ -179,7 +181,7 @@ public final class StructuredParserFragmentRenderer {
 
     /** Matches the detached feature value produced by a {@code FeatureValue} parse. */
     public boolean canSerializeFeatureValue(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.FEATURE_VALUE)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getFeatureValue());
@@ -200,7 +202,7 @@ public final class StructuredParserFragmentRenderer {
         if (expressionText.isBlank()) {
             expressionText = SysMLTokens.EMPTY_ARGUMENT_LIST;
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.token(this.declarations.featureValueOperator(value)).space();
         this.referenceWriter.writeReferenceText(output, expressionText, value);
         output.newline();
@@ -208,7 +210,7 @@ public final class StructuredParserFragmentRenderer {
 
     /** Matches the root feature reference expression of a {@code BodyExpression} parse, which wraps an expression body. */
     public boolean canSerializeBodyExpression(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.BODY_EXPRESSION)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE
@@ -218,7 +220,7 @@ public final class StructuredParserFragmentRenderer {
     /** Writes <code>{ ... }</code> with the members of the expression wrapped by the feature reference. */
     public void serializeBodyExpression(final Element element) {
         final Element body = this.navigation.firstOwnedExpression(element);
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.beginBlock();
         if (body != null) {
             this.navigation.bodyRelationships(body)
@@ -232,9 +234,9 @@ public final class StructuredParserFragmentRenderer {
      * {@code ExpressionBodyMember} parse.
      */
     public boolean canSerializeExpressionBody(final Element element) {
-        final boolean entry = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean entry = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.EXPRESSION_BODY)
-                || SourceSyntax.isParserEntryChild(this.context.options(), element,
+                || this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), element,
                         ParserFragments.EXPRESSION_BODY_MEMBER);
         return entry && this.navigation.isMetaclass(element,
                 SysMLPackage.eINSTANCE.getExpression());
@@ -242,7 +244,7 @@ public final class StructuredParserFragmentRenderer {
 
     /** Writes the expression's members in braces, as the <code>{ ... }</code> expression body rule spells them. */
     public void serializeExpressionBody(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.beginBlock();
         this.navigation.bodyRelationships(element)
                 .forEach(this.dispatch::serializeRelationship);
@@ -251,7 +253,7 @@ public final class StructuredParserFragmentRenderer {
 
     /** Matches the root transition feature membership of an {@code EffectBehaviorMember} parse. */
     public boolean canSerializeEffectBehavior(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.EFFECT_BEHAVIOR_MEMBER)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE
@@ -297,12 +299,12 @@ public final class StructuredParserFragmentRenderer {
      */
     private boolean isPayloadParserFragment(final Element element) {
         final SerializationOptions options = this.context.options();
-        final boolean payloadParameter = SourceSyntax.isRootParserEntry(options, element,
+        final boolean payloadParameter = this.sourceSyntaxHelper.isRootParserEntry(options, element,
                 ParserFragments.PAYLOAD_PARAMETER)
-                || SourceSyntax.isParserEntryChild(options, element, ParserFragments.PAYLOAD_PARAMETER_MEMBER);
-        final boolean payloadFeature = SourceSyntax.isRootParserEntry(options, element,
+                || this.sourceSyntaxHelper.isParserEntryChild(options, element, ParserFragments.PAYLOAD_PARAMETER_MEMBER);
+        final boolean payloadFeature = this.sourceSyntaxHelper.isRootParserEntry(options, element,
                 ParserFragments.PAYLOAD_FEATURE)
-                || SourceSyntax.isParserEntryChild(options, element, ParserFragments.PAYLOAD_FEATURE_MEMBER);
+                || this.sourceSyntaxHelper.isParserEntryChild(options, element, ParserFragments.PAYLOAD_FEATURE_MEMBER);
         return payloadParameter && this.navigation.isMetaclass(element, SysMLPackage.eINSTANCE.getReferenceUsage())
                 || payloadFeature && this.navigation.isMetaclass(element, SysMLPackage.eINSTANCE.getPayloadFeature());
     }
@@ -316,7 +318,7 @@ public final class StructuredParserFragmentRenderer {
             multiplicity = this.multiplicities.crossFeatureMultiplicityText(element,
                     this.referenceWriter::expressionText);
         }
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (this.isPayloadMultiplicityBeforeTarget(element)) {
             this.referenceWriter.writeReferenceText(output, multiplicity, element)
                     .space();
@@ -361,11 +363,11 @@ public final class StructuredParserFragmentRenderer {
      * {@code ConstructorResultMember} parse.
      */
     public boolean canSerializeConstructorResult(final Element element) {
-        final boolean directResult = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean directResult = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.CONSTRUCTOR_RESULT)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getFeature());
-        final boolean resultMember = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean resultMember = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.CONSTRUCTOR_RESULT_MEMBER)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getReturnParameterMembership());
@@ -392,7 +394,7 @@ public final class StructuredParserFragmentRenderer {
                 .map(this::constructorArgumentText)
                 .collect(Collectors
                         .joining(SysMLTokens.ARGUMENT_SEPARATOR));
-        final TextOutput output = this.context.output()
+        final ITextOutput output = this.context.output()
                 .token(SysMLTokens.OPEN_PARENTHESIS);
         this.referenceWriter.writeReferenceText(output, text, element)
                 .token(SysMLTokens.CLOSE_PARENTHESIS)
@@ -426,10 +428,10 @@ public final class StructuredParserFragmentRenderer {
      */
     public boolean canSerializeInterfaceEnd(final Element element) {
         final SerializationOptions options = this.context.options();
-        final boolean rootEnd = SourceSyntax.isRootParserEntry(options, element, ParserFragments.INTERFACE_END)
-                || SourceSyntax.isRootParserEntry(options, element, ParserFragments.CONNECTOR_END);
-        final boolean memberEnd = SourceSyntax.isParserEntryChild(options, element, ParserFragments.INTERFACE_END_MEMBER)
-                || SourceSyntax.isParserEntryChild(options, element, ParserFragments.CONNECTOR_END_MEMBER);
+        final boolean rootEnd = this.sourceSyntaxHelper.isRootParserEntry(options, element, ParserFragments.INTERFACE_END)
+                || this.sourceSyntaxHelper.isRootParserEntry(options, element, ParserFragments.CONNECTOR_END);
+        final boolean memberEnd = this.sourceSyntaxHelper.isParserEntryChild(options, element, ParserFragments.INTERFACE_END_MEMBER)
+                || this.sourceSyntaxHelper.isParserEntryChild(options, element, ParserFragments.CONNECTOR_END_MEMBER);
         final boolean endElement = this.navigation.isMetaclass(element,
                 SysMLPackage.eINSTANCE.getPortUsage())
                 || this.navigation.isMetaclass(element,
@@ -443,6 +445,5 @@ public final class StructuredParserFragmentRenderer {
                 element);
         this.context.output().newline();
     }
-
 
 }

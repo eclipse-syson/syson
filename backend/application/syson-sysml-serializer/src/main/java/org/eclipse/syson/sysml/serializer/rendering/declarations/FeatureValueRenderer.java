@@ -23,7 +23,7 @@ import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.ConstructorExpression;
 import org.omg.sysml.lang.sysml.Element;
@@ -95,7 +95,7 @@ public final class FeatureValueRenderer {
      */
     private void serializeFeatureValue(final Element element,
             final FeatureValue value) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final Expression valueExpression = this.navigation
                 .featureValueExpression(value);
         if (valueExpression instanceof TriggerInvocationExpression) {

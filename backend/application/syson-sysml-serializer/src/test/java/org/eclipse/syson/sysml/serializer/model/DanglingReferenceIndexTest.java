@@ -61,7 +61,7 @@ class DanglingReferenceIndexTest {
     void toleratesIncompleteLinks() {
         final FeatureTyping typing = SysMLFactory.eINSTANCE.createFeatureTyping();
         final FeatureTyping incomplete = SysMLFactory.eINSTANCE.createFeatureTyping();
-        final DanglingReferenceIndex index = DanglingReferenceIndex.from(Set.of(
+        final DanglingReferenceIndex index = new DanglingReferenceIndex(Set.of(
                 new DanglingLink(typing, TYPE_REFERENCE, TYPE_CLASS, List.of(TARGET_NAME)),
                 new DanglingLink(incomplete, TYPE_REFERENCE, TYPE_CLASS, null),
                 new DanglingLink(null, TYPE_REFERENCE, TYPE_CLASS, List.of("U")),
@@ -75,7 +75,7 @@ class DanglingReferenceIndexTest {
         assertEquals(List.of(), index.targets(incomplete));
         assertEquals(Set.of(typing), index.contexts());
         assertFalse(index.hasResolvedTargets());
-        for (final DanglingReferenceIndex queried : List.of(index, DanglingReferenceIndex.empty())) {
+        for (final DanglingReferenceIndex queried : List.of(index, new DanglingReferenceIndex())) {
             assertEquals(List.of(), queried.targets(null, TYPE_REFERENCE.getName()));
             assertEquals(List.of(), queried.targets(typing, null));
             assertEquals(List.of(), queried.targets(null));
@@ -90,9 +90,9 @@ class DanglingReferenceIndexTest {
         final Set<DanglingLink> links = new HashSet<>();
         links.add(null);
 
-        final DanglingReferenceIndex onlyNull = DanglingReferenceIndex.from(Collections.singleton(null));
+        final DanglingReferenceIndex onlyNull = new DanglingReferenceIndex(Collections.singleton(null));
         links.add(new DanglingLink(typing, TYPE_REFERENCE, TYPE_CLASS, List.of(TARGET_NAME)));
-        final DanglingReferenceIndex withNull = DanglingReferenceIndex.from(links);
+        final DanglingReferenceIndex withNull = new DanglingReferenceIndex(links);
 
         assertEquals(Set.of(), onlyNull.contexts());
         assertFalse(onlyNull.hasResolvedTargets());
@@ -105,7 +105,7 @@ class DanglingReferenceIndexTest {
     void snapshotsTargetLists() {
         final FeatureTyping typing = SysMLFactory.eINSTANCE.createFeatureTyping();
         final List<String> names = new ArrayList<>(List.of(TARGET_NAME));
-        final DanglingReferenceIndex index = DanglingReferenceIndex.from(Set.of(new DanglingLink(typing, TYPE_REFERENCE, TYPE_CLASS, names)));
+        final DanglingReferenceIndex index = new DanglingReferenceIndex(Set.of(new DanglingLink(typing, TYPE_REFERENCE, TYPE_CLASS, names)));
 
         names.clear();
 
@@ -124,7 +124,7 @@ class DanglingReferenceIndexTest {
         links.add(new DanglingLink(dependency, supplier, TYPE_CLASS, List.of("b1")));
         links.add(new DanglingLink(dependency, client, TYPE_CLASS, List.of("a2")));
 
-        final DanglingReferenceIndex index = DanglingReferenceIndex.from(links);
+        final DanglingReferenceIndex index = new DanglingReferenceIndex(links);
 
         assertEquals(List.of("a1", "b1", "a2"), index.targets(dependency));
         assertEquals(List.of("a1", "a2"), index.targets(dependency, client.getName()));

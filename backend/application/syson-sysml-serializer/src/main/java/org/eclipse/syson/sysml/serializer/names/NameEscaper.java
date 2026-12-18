@@ -35,7 +35,24 @@ public final class NameEscaper {
 
     private static final String ESCAPED_UNRESTRICTED_NAME_DELIMITER = "\\'";
 
-    private static final Set<String> RESERVED_WORDS = collectLexerReservedWords();
+    /** Keywords are derived once from the lexer vocabulary and shared by every name escaper. */
+    private static final Set<String> RESERVED_WORDS;
+
+    static {
+        final Set<String> words = new HashSet<>();
+        for (int tokenType = 1; tokenType < SysMLLexer.ID; tokenType++) {
+            final String literal = SysMLLexer.VOCABULARY.getLiteralName(tokenType);
+            if (literal != null && literal.length() > 2) {
+                final String text = literal.substring(1, literal.length() - 1);
+                if (text.chars().allMatch(character -> Character.isLetterOrDigit(character) || character == '_')) {
+                    words.add(text);
+                }
+            }
+        }
+        RESERVED_WORDS = Set.copyOf(words);
+    }
+
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
 
     /**
      * Escapes one raw declared name. {@code null} means absent and gives an empty string; an empty name becomes
@@ -50,7 +67,7 @@ public final class NameEscaper {
             return "";
         }
         String escapedName = name;
-        if (!isIdentifier(name) || RESERVED_WORDS.contains(name)) {
+        if (!this.isIdentifier(name) || RESERVED_WORDS.contains(name)) {
             escapedName = this.escapeUnrestrictedName(name);
         }
         return escapedName;
@@ -69,13 +86,13 @@ public final class NameEscaper {
     public String escapeUnrestrictedName(final String name) {
         final StringBuilder escaped = new StringBuilder(name.length() + 2).append(SysMLTokens.UNRESTRICTED_NAME_DELIMITER);
         for (final char character : name.toCharArray()) {
-            escaped.append(escapedCharacter(character));
+            escaped.append(this.escapedCharacter(character));
         }
         return escaped.append(SysMLTokens.UNRESTRICTED_NAME_DELIMITER).toString();
     }
 
     /** Returns the spelling of one character inside an unrestricted name. */
-    private static String escapedCharacter(final char character) {
+    private String escapedCharacter(final char character) {
         return switch (character) {
             case '\\' -> ESCAPED_BACKSLASH;
             case '\'' -> ESCAPED_UNRESTRICTED_NAME_DELIMITER;
@@ -100,7 +117,7 @@ public final class NameEscaper {
         final String escapedName;
         if (name == null || name.isBlank()) {
             escapedName = "";
-        } else if (isQuotedName(name)) {
+        } else if (this.isQuotedName(name)) {
             escapedName = name;
         } else if (name.startsWith(SysMLTokens.CONJUGATION_OPERATOR) || name.contains(SysMLTokens.NAMESPACE_SEPARATOR)
                 || name.contains(SysMLTokens.PATH_SEPARATOR)) {
@@ -125,7 +142,7 @@ public final class NameEscaper {
             prefix = SysMLTokens.CONJUGATION_OPERATOR;
             qualifiedName = name.substring(prefix.length());
         }
-        final List<String> segments = ReferenceNameSyntax.splitOutsideQuotes(qualifiedName,
+        final List<String> segments = this.referenceNameSyntaxHelper.splitOutsideQuotes(qualifiedName,
                 SysMLTokens.NAMESPACE_SEPARATOR);
         final StringJoiner escaped = new StringJoiner(SysMLTokens.NAMESPACE_SEPARATOR, prefix, "");
         final int lastIndex = segments.size() - 1;
@@ -148,16 +165,16 @@ public final class NameEscaper {
      * intact so that escaping twice is harmless.
      */
     private String escapeFeatureChain(final String name) {
-        if (isQuotedName(name)) {
+        if (this.isQuotedName(name)) {
             return name;
         }
-        return ReferenceNameSyntax.splitOutsideQuotes(name, SysMLTokens.PATH_SEPARATOR).stream()
+        return this.referenceNameSyntaxHelper.splitOutsideQuotes(name, SysMLTokens.PATH_SEPARATOR).stream()
                 .map(this::escapeFeatureChainStep)
                 .collect(Collectors.joining(SysMLTokens.PATH_SEPARATOR));
     }
 
     private String escapeFeatureChainStep(final String step) {
-        if (isWildcard(step) || isQuotedName(step)) {
+        if (this.isWildcard(step) || this.isQuotedName(step)) {
             return step;
         }
         return this.escapeDeclaredName(step);
@@ -168,15 +185,15 @@ public final class NameEscaper {
      * valid identifier nor a wildcard, meaning the dots belong to the name itself.
      */
     private boolean isNameContainingDots(final String segment) {
-        if (isQuotedName(segment)) {
+        if (this.isQuotedName(segment)) {
             return false;
         }
-        final List<String> parts = ReferenceNameSyntax.splitOutsideQuotes(segment, SysMLTokens.PATH_SEPARATOR);
+        final List<String> parts = this.referenceNameSyntaxHelper.splitOutsideQuotes(segment, SysMLTokens.PATH_SEPARATOR);
         return parts.size() > 1
-                && parts.stream().anyMatch(part -> !isWildcard(part) && !isQuotedName(part) && !isIdentifier(part));
+                && parts.stream().anyMatch(part -> !this.isWildcard(part) && !this.isQuotedName(part) && !this.isIdentifier(part));
     }
 
-    private static boolean isWildcard(final String step) {
+    private boolean isWildcard(final String step) {
         return SysMLTokens.WILDCARD_SYMBOL.equals(step) || SysMLTokens.RECURSIVE_WILDCARD.equals(step);
     }
 
@@ -185,7 +202,7 @@ public final class NameEscaper {
      * unescaped closing quote is its last character. {@code 'a'::b::'c'} starts and ends with a quote but is a
      * qualified name whose middle segment still needs escaping.
      */
-    private static boolean isQuotedName(final String name) {
+    private boolean isQuotedName(final String name) {
         if (name.length() < 2 || !name.startsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER)) {
             return false;
         }
@@ -208,7 +225,7 @@ public final class NameEscaper {
      *            the character following the backslash
      * @return the decoded character
      */
-    public static char unescapedCharacter(final char escape) {
+    public char unescapedCharacter(final char escape) {
         return switch (escape) {
             case 'b' -> '\b';
             case 't' -> '\t';
@@ -227,36 +244,19 @@ public final class NameEscaper {
      *            the candidate name
      * @return {@code true} when the lexer reads {@code name} as a single {@code ID} or keyword token
      */
-    public static boolean isIdentifier(final String name) {
-        boolean identifier = !name.isEmpty() && isIdentifierStart(name.charAt(0));
+    public boolean isIdentifier(final String name) {
+        boolean identifier = !name.isEmpty() && this.isIdentifierStart(name.charAt(0));
         for (int index = 1; index < name.length() && identifier; index++) {
             final char character = name.charAt(index);
-            identifier = isIdentifierStart(character) || character >= '0' && character <= '9';
+            identifier = this.isIdentifierStart(character) || character >= '0' && character <= '9';
         }
         return identifier;
     }
 
-    private static boolean isIdentifierStart(final char character) {
+    private boolean isIdentifierStart(final char character) {
         final boolean uppercase = character >= 'A' && character <= 'Z';
         final boolean lowercase = character >= 'a' && character <= 'z';
         return uppercase || lowercase || character == '_';
     }
 
-    /**
-     * Derives the reserved words from the generated lexer's word literals, so names that collide with any keyword of
-     * the grammar get quoted without maintaining a separate keyword list.
-     */
-    private static Set<String> collectLexerReservedWords() {
-        final Set<String> words = new HashSet<>();
-        for (int tokenType = 1; tokenType < SysMLLexer.ID; tokenType++) {
-            final String literal = SysMLLexer.VOCABULARY.getLiteralName(tokenType);
-            if (literal != null && literal.length() > 2) {
-                final String text = literal.substring(1, literal.length() - 1);
-                if (text.chars().allMatch(character -> Character.isLetterOrDigit(character) || character == '_')) {
-                    words.add(text);
-                }
-            }
-        }
-        return Set.copyOf(words);
-    }
 }

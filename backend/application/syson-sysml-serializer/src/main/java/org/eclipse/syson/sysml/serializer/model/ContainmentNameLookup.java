@@ -34,7 +34,7 @@ import org.omg.sysml.lang.sysml.Type;
  * This replaces {@code Namespace.resolve}, which the SysML logic computes through imports and specializations and
  * which therefore resolves proxies and attaches the logic's caches. A spelling that is only visible through an import
  * or an inherited membership is not found here; callers treat "not found" as "cannot tell" and fall back to comparing
- * the spelling with the target's qualified name, or to the caller's {@code ReferencePathResolver}.
+ * the spelling with the target's qualified name, or to the caller's {@code IReferencePathResolver}.
  * </p>
  * <p>
  * The memberships of each namespace are indexed by name the first time a lookup visits it, so that a lookup costs one
@@ -45,6 +45,13 @@ import org.omg.sysml.lang.sysml.Type;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 public final class ContainmentNameLookup {
+
+    private final NameEscaper nameEscaperHelper = new NameEscaper();
+
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
 
     /** The first explicit membership of each name and short name, per visited namespace. */
     private final Map<Namespace, Map<String, Membership>> membershipsByName = new IdentityHashMap<>();
@@ -64,7 +71,7 @@ public final class ContainmentNameLookup {
     public Lookup resolve(final Element context, final String spelling) {
         Lookup lookup = Lookup.UNKNOWN;
         if (context != null && spelling != null) {
-            final List<String> segments = ReferenceNameSyntax.splitOutsideQuotes(spelling, SysMLTokens.NAMESPACE_SEPARATOR);
+            final List<String> segments = this.referenceNameSyntaxHelper.splitOutsideQuotes(spelling, SysMLTokens.NAMESPACE_SEPARATOR);
             if (segments.stream().noneMatch(String::isBlank)) {
                 lookup = this.resolveSegments(context, segments);
             }
@@ -74,14 +81,14 @@ public final class ContainmentNameLookup {
 
     /** Resolves non-blank segments from the root namespace after {@code $}, else from the qualifier's binding. */
     private Lookup resolveSegments(final Element context, final List<String> segments) {
-        final List<String> names = segments.stream().map(ContainmentNameLookup::unquoted).toList();
+        final List<String> names = segments.stream().map(this::unquoted).toList();
         Lookup lookup = Lookup.UNKNOWN;
         if (!SysMLTokens.ROOT_NAMESPACE_MARKER.equals(segments.get(0))) {
             final Namespace binding = this.innermostBinding(context, names.get(0));
             if (binding != null) {
                 lookup = this.resolvePath(binding, names);
             }
-        } else if (root(context) instanceof final Namespace rootNamespace && segments.size() > 1) {
+        } else if (this.root(context) instanceof final Namespace rootNamespace && segments.size() > 1) {
             lookup = this.resolvePath(rootNamespace, names.subList(1, names.size()));
         }
         return lookup;
@@ -113,7 +120,7 @@ public final class ContainmentNameLookup {
                 lookup = Lookup.notFound(this.showsOwnedMembershipsOnly(current));
             } else if (index == names.size() - 1) {
                 lookup = Lookup.found(membership);
-            } else if (StoredModel.memberElement(membership) instanceof final Namespace next && !next.eIsProxy()) {
+            } else if (this.storedModelHelper.memberElement(membership) instanceof final Namespace next && !next.eIsProxy()) {
                 current = next;
                 index++;
             } else {
@@ -130,19 +137,19 @@ public final class ContainmentNameLookup {
 
     /** Returns the first explicit membership of the namespace whose member name or short name is {@code name}. */
     private Membership ownedMembership(final Namespace namespace, final String name) {
-        return this.membershipsByName.computeIfAbsent(namespace, ContainmentNameLookup::indexMemberships).get(name);
+        return this.membershipsByName.computeIfAbsent(namespace, this::indexMemberships).get(name);
     }
 
     /** Indexes the explicit memberships of a namespace by member name and short name, keeping the first of each. */
-    private static Map<String, Membership> indexMemberships(final Namespace namespace) {
+    private Map<String, Membership> indexMemberships(final Namespace namespace) {
         final Map<String, Membership> memberships = new HashMap<>();
         for (final Relationship relationship : namespace.getOwnedRelationship()) {
             if (!relationship.isImplied() && relationship instanceof final Membership membership) {
-                final String name = StoredModel.memberName(membership);
+                final String name = this.storedModelHelper.memberName(membership);
                 if (name != null) {
                     memberships.putIfAbsent(name, membership);
                 }
-                final String shortName = StoredModel.memberShortName(membership);
+                final String shortName = this.storedModelHelper.memberShortName(membership);
                 if (shortName != null) {
                     memberships.putIfAbsent(shortName, membership);
                 }
@@ -155,7 +162,7 @@ public final class ContainmentNameLookup {
      * Returns the name a segment spells: the segment itself, or the content of an unrestricted name with its escape
      * sequences decoded. Decoding the segment once lets every member name be compared as is.
      */
-    private static String unquoted(final String segment) {
+    private String unquoted(final String segment) {
         final String delimiter = SysMLTokens.UNRESTRICTED_NAME_DELIMITER;
         if (segment.length() < 2 || !segment.startsWith(delimiter) || !segment.endsWith(delimiter)) {
             return segment;
@@ -166,7 +173,7 @@ public final class ContainmentNameLookup {
         while (index < end) {
             final char character = segment.charAt(index);
             if (character == '\\' && index + 1 < end) {
-                name.append(NameEscaper.unescapedCharacter(segment.charAt(index + 1)));
+                name.append(this.nameEscaperHelper.unescapedCharacter(segment.charAt(index + 1)));
                 index += 2;
             } else {
                 name.append(character);
@@ -176,7 +183,7 @@ public final class ContainmentNameLookup {
         return name.toString();
     }
 
-    private static EObject root(final Element element) {
+    private EObject root(final Element element) {
         EObject root = element;
         while (root != null && root.eContainer() != null) {
             root = root.eContainer();

@@ -193,7 +193,7 @@ class NameRendererTest {
         helperMembership.setIsImplied(true);
         part.getOwnedRelationship().move(0, helperMembership);
 
-        final String text = new SysMLSerializer().serialize(SerializationRequest.forElement(parseResult.model())
+        final String text = new SysMLSerializer().serialize(new SerializationRequest(parseResult.model())
                 .withContextualNames((element, context) -> {
                     String name = "P::T";
                     if (context.eContainer() == helper) {

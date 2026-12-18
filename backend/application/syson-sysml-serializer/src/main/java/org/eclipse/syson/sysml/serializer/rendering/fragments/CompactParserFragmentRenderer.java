@@ -29,7 +29,7 @@ import org.eclipse.syson.sysml.serializer.model.ReferenceTargets;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -74,6 +74,10 @@ public final class CompactParserFragmentRenderer {
 
     private static final String SUBSETTED_FEATURE_REFERENCE = "subsettedFeature";
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final DeclarationRenderer declarations;
 
@@ -96,7 +100,7 @@ public final class CompactParserFragmentRenderer {
     private final ReferenceTargets referenceTargets;
 
     /** Text of each single-line parser rule, keyed by entry point; see {@link #simpleFragmentTexts()}. */
-    private final Map<String, SimpleFragmentText> simpleFragmentTexts;
+    private final Map<String, ISimpleFragmentText> simpleFragmentTexts;
 
     /**
      * Creates rendering for compact parser-rule fragments, retaining the syntax and spellings of each entry point.
@@ -134,7 +138,7 @@ public final class CompactParserFragmentRenderer {
     public boolean canSerializeSimpleFragment(final Element element) {
         final String entryPoint = this.context.options().parserEntryPoint();
         return this.simpleFragmentTexts.containsKey(entryPoint)
-                && SourceSyntax.isRootParserEntry(this.context.options(), element, entryPoint);
+                && this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, entryPoint);
     }
 
     /**
@@ -150,7 +154,7 @@ public final class CompactParserFragmentRenderer {
                     .findFirst().orElse(null);
         }
         final String text = this.simpleFragmentTexts.get(entryPoint).text(element, related);
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         Element referenceContext = related;
         if (referenceContext == null) {
             referenceContext = element;
@@ -164,16 +168,16 @@ public final class CompactParserFragmentRenderer {
      * element its membership owns for {@code ...Member} rules (the root itself otherwise, possibly null). Most of these
      * rules parse without name resolution, so the texts come from parser spellings rather than resolved targets.
      */
-    private Map<String, SimpleFragmentText> simpleFragmentTexts() {
-        final SimpleFragmentText featureValue = (root, related) -> this.parserFeatureValueText(related);
-        final SimpleFragmentText featureType = (root, related) -> this.parserFeatureTypeText(related);
-        final SimpleFragmentText flowFeature = (root, related) -> this.parserRelationshipTargetText(related,
+    private Map<String, ISimpleFragmentText> simpleFragmentTexts() {
+        final ISimpleFragmentText featureValue = (root, related) -> this.parserFeatureValueText(related);
+        final ISimpleFragmentText featureType = (root, related) -> this.parserFeatureTypeText(related);
+        final ISimpleFragmentText flowFeature = (root, related) -> this.parserRelationshipTargetText(related,
                 SysMLPackage.eINSTANCE.getRedefinition());
-        final SimpleFragmentText flowEnd = (root, related) -> this.parserFlowEndText(related);
-        final SimpleFragmentText danglingTarget = (root, related) -> this.referenceResolver.referenceName(this.currentParsedTarget(root));
-        final SimpleFragmentText multiplicity = (root, related) -> this.parserMultiplicityText(related);
-        final SimpleFragmentText filterImport = (root, related) -> this.parserFilterImportText(root);
-        final SimpleFragmentText namedArgument = (root, related) -> this.parserNamedArgumentText(related);
+        final ISimpleFragmentText flowEnd = (root, related) -> this.parserFlowEndText(related);
+        final ISimpleFragmentText danglingTarget = (root, related) -> this.referenceResolver.referenceName(this.currentParsedTarget(root));
+        final ISimpleFragmentText multiplicity = (root, related) -> this.parserMultiplicityText(related);
+        final ISimpleFragmentText filterImport = (root, related) -> this.parserFilterImportText(root);
+        final ISimpleFragmentText namedArgument = (root, related) -> this.parserNamedArgumentText(related);
         return Map.ofEntries(
                 Map.entry(ParserFragments.ARGUMENT, featureValue),
                 Map.entry(ParserFragments.ARGUMENT_EXPRESSION, featureValue),
@@ -450,11 +454,11 @@ public final class CompactParserFragmentRenderer {
 
     /** Matches the root of a {@code TargetParameter} parse or the root membership of an {@code AssignmentTargetMember} parse. */
     public boolean canSerializeTargetParameter(final Element element) {
-        final boolean targetParameter = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean targetParameter = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.TARGET_PARAMETER)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getReferenceUsage());
-        final boolean assignmentTarget = SourceSyntax.isRootParserEntry(this.context.options(), element,
+        final boolean assignmentTarget = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                         ParserFragments.ASSIGNMENT_TARGET_MEMBER)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getParameterMembership());
@@ -492,7 +496,7 @@ public final class CompactParserFragmentRenderer {
 
     /** Matches the root feature membership of a {@code ForVariableDeclarationMember} parse. */
     public boolean canSerializeForVariableDeclaration(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.FOR_VARIABLE_DECLARATION_MEMBER)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getFeatureMembership());
@@ -500,7 +504,7 @@ public final class CompactParserFragmentRenderer {
 
     /** Writes the loop variable declaration without a keyword, after its non-default visibility. */
     public void serializeForVariableDeclaration(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (element instanceof final Membership membership
                 && (this.flags.isPrivate(membership)
                         || this.flags.isProtected(membership))) {
@@ -515,13 +519,13 @@ public final class CompactParserFragmentRenderer {
      * references a feature chain; both are written as the referenced feature rather than as a declaration.
      */
     public boolean canSerializeVariantReference(final Element element) {
-        final boolean variantUsageElement = SourceSyntax.isRootParserEntry(this.context.options(),
+        final boolean variantUsageElement = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(),
                 element, ParserFragments.VARIANT_USAGE_ELEMENT)
                 && !this.flags.hasExplicitRefPrefix(element)
                 && !this.nestedTargets.firstChainedFeatureName(element,
                         ReferenceSubsetting.class,
                         this.context.danglingReferenceIndex()).isBlank();
-        return (SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.VARIANT_REFERENCE) || variantUsageElement)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getReferenceUsage());
@@ -532,7 +536,7 @@ public final class CompactParserFragmentRenderer {
      * {@code ;}.
      */
     public void serializeVariantReference(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.declarations.serializePrefixModifiers(element);
         final String baseReference = this.parserVariantBaseReference(element);
         this.referenceWriter.writeReferenceText(output,
@@ -575,7 +579,7 @@ public final class CompactParserFragmentRenderer {
      * Writes a {@code ::>}, {@code :} or crossing clause for one owned relationship; other relationships and unknown targets
      * produce nothing.
      */
-    private void writeParserVariantSpecialization(final TextOutput output,
+    private void writeParserVariantSpecialization(final ITextOutput output,
             final Relationship relationship) {
         final String target = this.parserRelationshipTarget(relationship);
         if (target.isBlank()) {
@@ -622,9 +626,9 @@ public final class CompactParserFragmentRenderer {
         boolean serializable = relationship.eContainer() == null
                 && !namedMembership;
         serializable = serializable
-                && !SourceSyntax.isRootParserEntry(this.context.options(), relationship,
+                && !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), relationship,
                         ParserFragments.INITIAL_NODE_MEMBER);
-        serializable = serializable && !SourceSyntax.isRootParserEntry(this.context.options(), relationship, ParserFragments.ALIAS_MEMBER);
+        serializable = serializable && !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), relationship, ParserFragments.ALIAS_MEMBER);
         return serializable
                 && !this.rootRelationshipTargetText(relationship).isBlank();
     }
@@ -653,7 +657,7 @@ public final class CompactParserFragmentRenderer {
                     .filter(name -> !name.isBlank()).findFirst().orElse("");
         }
         if (target.isBlank() && ownedRelatedElements.isEmpty()) {
-            target = StoredModel.targets(relationship).stream().findFirst()
+            target = this.storedModelHelper.targets(relationship).stream().findFirst()
                     .map(this.context.nameRenderer()::referenceName).orElse("");
         }
         if (relationship instanceof ConjugatedPortTyping && !target.isBlank()
@@ -807,7 +811,7 @@ public final class CompactParserFragmentRenderer {
 
     /** Text of a single-line parser rule, from the parse root and the element its root membership owns. */
     @FunctionalInterface
-    private interface SimpleFragmentText {
+    private interface ISimpleFragmentText {
 
         /**
          * Renders a fragment from its parse root and the member unwrapped by the caller.

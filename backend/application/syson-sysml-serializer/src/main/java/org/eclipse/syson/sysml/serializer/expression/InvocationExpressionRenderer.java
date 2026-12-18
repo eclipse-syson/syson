@@ -52,7 +52,11 @@ import org.omg.sysml.lang.sysml.VisibilityKind;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class InvocationExpressionRenderer {
+public final class InvocationExpressionRenderer {
+
+    private final ExpressionPathSupport expressionPathSupportHelper = new ExpressionPathSupport();
+
+    private final OperatorPrecedence operatorPrecedenceHelper = new OperatorPrecedence();
 
     private final ExpressionRenderer expressionRenderer;
 
@@ -92,7 +96,7 @@ final class InvocationExpressionRenderer {
      * @param bodyText
      *            renders the members of a full body expression
      */
-    InvocationExpressionRenderer(final ExpressionRenderer expressionRenderer,
+    public InvocationExpressionRenderer(final ExpressionRenderer expressionRenderer,
             final ReferenceResolver referenceResolver,
             final CommentRenderer comments,
             final SerializationContext context,
@@ -206,11 +210,11 @@ final class InvocationExpressionRenderer {
         if (!lambda.isBlank()) {
             String body = SysMLTokens.OPEN_BRACE_PREFIX + lambda + SysMLTokens.CLOSE_BRACE_SUFFIX;
             if (this.adapters.hasTextAdapter(operands.get(1), ITextAdapter.PARENTHESIZED_EXPRESSION)) {
-                body = ExpressionPathSupport.parenthesized(body);
+                body = this.expressionPathSupportHelper.parenthesized(body);
             }
             if (this.adapters.hasTextAdapter(expression, ITextAdapter.PARENTHESIZED_LAMBDA_ARGUMENT)
                     || this.lambdaUsesArgumentListSyntax(expression)) {
-                body = ExpressionPathSupport.parenthesized(body);
+                body = this.expressionPathSupportHelper.parenthesized(body);
             }
             text = this.navigationReceiver(operands.get(0), receiver)
                     + SysMLTokens.NAVIGATION_OPERATOR + function + body;
@@ -355,8 +359,8 @@ final class InvocationExpressionRenderer {
      * Groups an operator-expression receiver of {@code ->}, which would otherwise only apply to its last operand.
      */
     private String navigationReceiver(final Expression receiverExpression, final String receiver) {
-        if (OperatorPrecedence.mustParenthesizePostfixSource(receiverExpression, receiver)) {
-            return ExpressionPathSupport.parenthesized(receiver);
+        if (this.operatorPrecedenceHelper.mustParenthesizePostfixSource(receiverExpression, receiver)) {
+            return this.expressionPathSupportHelper.parenthesized(receiver);
         }
         return receiver;
     }

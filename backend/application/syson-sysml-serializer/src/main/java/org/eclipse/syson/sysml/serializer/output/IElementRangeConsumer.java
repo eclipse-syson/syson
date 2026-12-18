@@ -19,7 +19,7 @@ package org.eclipse.syson.sysml.serializer.output;
  * @author cbrun
  */
 @FunctionalInterface
-public interface ElementRangeConsumer<E> {
+public interface IElementRangeConsumer<E> {
 
     void accept(E element, int startOffset, int endOffset);
 }

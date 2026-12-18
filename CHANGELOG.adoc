@@ -19,12 +19,24 @@ Call `FeatureChainSourceTargetCompleter#completeSourceTarget(FeatureChainExpress
 Replace `NumericLiteralFormatAdapter.parse(text)` and `NumericLiteralFormatAdapter.parse(text, sourceLiteral)` with `new NumericLiteralFormatAdapter(text)` and `new NumericLiteralFormatAdapter(text, sourceLiteral)`.
 The internal `AbstractContext`, `StartContext`, and `RestartContext` classes are replaced by `ObjectContext`, which implements `IEObjectContext` using composition.
 Code constructing or extending those contexts must use `ObjectContext` with an `EObject` supplier and a flag indicating whether the context creates a new object; use `true` for creation and `false` for restarting an existing object.
+- [serializer] Align the interfaces and helper APIs of `syson-sysml-serializer` with the backend coding rules.
+Rename `ElementDispatch`, `HtmlReferenceLinkResolver`, `ReferenceNameResolver`, `ReferencePathResolver`, `ElementRangeConsumer`, and `TextOutput` to `IElementDispatch`, `IHtmlReferenceLinkResolver`, `IReferenceNameResolver`, `IReferencePathResolver`, `IElementRangeConsumer`, and `ITextOutput`, respectively.
+Update imports, implementations, callback declarations, and references to nested types such as `ITextOutput.Reference`.
+Replace `SerializationRequest.forElement(root)` and `SerializationRequest.forParseResult(result)` with `new SerializationRequest(root)` and `new SerializationRequest(result)`; cast a literal `null` to `Element` or `ISysMLParseResult<? extends Element>` to select the intended constructor.
+Replace `DanglingReferenceIndex.empty()` and `DanglingReferenceIndex.from(links)` with `new DanglingReferenceIndex()` and `new DanglingReferenceIndex(links)`.
+Replace `StringTextOutput.withElementTrace(formatting)` with `new StringTextOutput(formatting, new ElementTrace())`.
+Methods of `AtomicTokenScanner`, `ReferenceNameSyntax`, `SysMLTextSyntax`, `SourceSyntax`, `StoredModel`, `SafeEmfAccess`, and `ReferenceNameMatcher`, as well as `NameEscaper#unescapedCharacter(char)` and `NameEscaper#isIdentifier(String)`, are now instance methods; create these helpers using their public no-argument constructors.
+`ExpressionReferenceCollector#atomicReferences(...)` and `ExpressionReferenceCollector#resolveQuotedTargets(...)` are now instance methods; use `ReferenceCandidateQueries` for these operations when no configured collector is available.
+`CommentRenderer#writeFollowingNotes(...)` and `CommentRenderer#terminatedCommentText(...)` are now instance methods; use `SourceNoteRenderer` when replaying source notes without a configured comment renderer.
+`DefinitionAndUsageRenderer#hasKnownReadBackContext(Usage)` is now an instance method; the same query is available on `StoredModel` without constructing a renderer.
 
 === Dependency update
 
 === Bug fixes
 
 === Improvements
+
+- [serializer] Add shared architecture and coding-rule checks to the serializer module.
 
 === New features
 

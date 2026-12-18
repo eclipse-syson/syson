@@ -20,10 +20,10 @@ import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
-import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
+import org.eclipse.syson.sysml.serializer.syntax.SourceNoteRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.BindingConnectorAsUsage;
 import org.omg.sysml.lang.sysml.ConnectionUsage;
@@ -40,6 +40,8 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 public final class ConnectorRenderer {
+
+    private final SourceNoteRenderer sourceNoteRendererHelper = new SourceNoteRenderer();
 
     private final DeclarationRenderer declarations;
 
@@ -137,7 +139,7 @@ public final class ConnectorRenderer {
 
     /** Writes {@code connect a to b} for two ends and {@code connect (a, b, c)} for more or when the source did. */
     private void writeConnectorPart(final Element connector, final List<Element> ends) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.token(SysMLTokens.CONNECT_KEYWORD).space();
         if (this.usesNaryConnectorPart(connector, ends)) {
             this.endRenderer.writeParenthesizedEnds(output, ends, this.endRenderer::writeNaryConnectorEnd);
@@ -196,7 +198,7 @@ public final class ConnectorRenderer {
         this.declarations.serializeOccurrenceUsagePrefix(allocationUsage);
         this.writeAllocationDeclaration(allocationUsage);
         final boolean hasBody = this.syntax.hasExplicitActionBodyContent(allocationUsage, ends);
-        final TextOutput output = this.context.output().token(SysMLTokens.ALLOCATE_KEYWORD);
+        final ITextOutput output = this.context.output().token(SysMLTokens.ALLOCATE_KEYWORD);
         if (this.usesNaryConnectorPart(allocationUsage, ends)) {
             this.endRenderer.writeParenthesizedEnds(output.space(), ends, this.endRenderer::writeInterfaceEnd);
         } else {
@@ -251,7 +253,7 @@ public final class ConnectorRenderer {
      */
     public void serializeBindingConnector(final BindingConnectorAsUsage bindingConnector) {
         final List<Element> ends = this.navigation.referenceEnds(bindingConnector);
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         this.declarations.serializeOccurrenceUsagePrefix(bindingConnector);
         final boolean declared = this.writeUsageDeclarationPart(bindingConnector, SysMLTokens.BINDING_KEYWORD,
                 this.adapters.hasTextAdapter(bindingConnector, ITextAdapter.EXPLICIT_DECLARATION_KEYWORD));
@@ -267,21 +269,21 @@ public final class ConnectorRenderer {
     }
 
     /** Writes one side of {@code bind}: the optional end multiplicity, then the end reference. */
-    private void writeBindingEnd(final TextOutput output, final Element end) {
+    private void writeBindingEnd(final ITextOutput output, final Element end) {
         output.space();
         final String multiplicity = this.endRenderer.endMultiplicity(end);
         if (!multiplicity.isBlank()) {
             this.referenceWriter.writeReferenceText(output, multiplicity, end).space();
         }
         this.writeBindingEndReference(output, end);
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(end));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(end));
     }
 
     /**
      * Writes a binding end as {@code name ::> target} (or {@code name references target} as in the source) when it is
      * named, otherwise as its endpoint path.
      */
-    private void writeBindingEndReference(final TextOutput output, final Element end) {
+    private void writeBindingEndReference(final ITextOutput output, final Element end) {
         final String name = this.referenceResolver.declaredName(end);
         final String target = this.referenceResolver.firstDirectRelationshipTarget(end,
                 SysMLPackage.eINSTANCE.getReferenceSubsetting());

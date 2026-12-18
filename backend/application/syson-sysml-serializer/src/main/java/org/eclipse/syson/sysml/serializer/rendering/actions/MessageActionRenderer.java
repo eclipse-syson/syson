@@ -15,8 +15,8 @@ package org.eclipse.syson.sysml.serializer.rendering.actions;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
@@ -25,7 +25,7 @@ import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
@@ -47,11 +47,13 @@ import org.omg.sysml.lang.sysml.TriggerInvocationExpression;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class MessageActionRenderer {
+public final class MessageActionRenderer {
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final DeclarationRenderer declarations;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final ReferenceResolver referenceResolver;
 
@@ -95,8 +97,8 @@ final class MessageActionRenderer {
      * @param expressionSupport
      *            shared helper for expression-valued parameters
      */
-    MessageActionRenderer(final DeclarationRenderer declarations,
-            final ElementDispatch dispatch,
+    public MessageActionRenderer(final DeclarationRenderer declarations,
+            final IElementDispatch dispatch,
             final ReferenceResolver referenceResolver,
             final ExpressionAndReferenceWriter referenceWriter,
             final ElementSyntaxQueries syntax,
@@ -127,8 +129,8 @@ final class MessageActionRenderer {
      *            the accept action usage
      */
     void serializeAccept(final Element acceptActionUsage) {
-        final TextOutput output = this.context.output();
-        final boolean triggerActionFragment = SourceSyntax.isRootParserEntry(this.context.options(),
+        final ITextOutput output = this.context.output();
+        final boolean triggerActionFragment = this.sourceSyntaxHelper.isRootParserEntry(this.context.options(),
                 acceptActionUsage, ParserFragments.TRIGGER_ACTION);
         final AcceptActionFacts facts = this.acceptActionFacts(acceptActionUsage);
         this.writeActionNodeDeclaration(acceptActionUsage);
@@ -168,7 +170,7 @@ final class MessageActionRenderer {
      *            the send action usage
      */
     void serializeSend(final Element sendActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final SendActionFacts facts = this.sendActionFacts(sendActionUsage);
         this.writeActionNodeDeclaration(sendActionUsage);
         output.token(SysMLTokens.SEND_KEYWORD).space();
@@ -294,7 +296,7 @@ final class MessageActionRenderer {
      *            the send action usage
      */
     void serializeSendBody(final Element sendActionUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.space().beginBlock();
         for (final Relationship relationship : this.navigation
                 .bodyRelationships(sendActionUsage)) {

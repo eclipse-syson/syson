@@ -31,8 +31,11 @@ public final class AtomicTokenScanner {
 
     private static final String NOTE_START = SysMLTokens.LINE_COMMENT_PREFIX + SysMLTokens.BLOCK_COMMENT_ASTERISK;
 
-    private AtomicTokenScanner() {
-        // Prevent instantiation.
+    /**
+     * Creates a scanner for atomic grammar tokens.
+     */
+    public AtomicTokenScanner() {
+        // Stateless helper.
     }
 
     /**
@@ -46,23 +49,23 @@ public final class AtomicTokenScanner {
      *            a position in {@code text}
      * @return the end of the atomic token, or {@code index}
      */
-    public static int atomicTokenEnd(final String text, final int index) {
+    public int atomicTokenEnd(final String text, final int index) {
         final char character = text.charAt(index);
         int end = index;
         if (character == STRING_DELIMITER || character == NAME_DELIMITER) {
-            end = quotedTokenEnd(text, index, character);
+            end = this.quotedTokenEnd(text, index, character);
         } else if (text.startsWith(NOTE_START, index)) {
-            end = delimitedEnd(text, index + NOTE_START.length(), SysMLTokens.BLOCK_COMMENT_END);
+            end = this.delimitedEnd(text, index + NOTE_START.length(), SysMLTokens.BLOCK_COMMENT_END);
         } else if (text.startsWith(SysMLTokens.BLOCK_COMMENT_START, index)) {
-            end = delimitedEnd(text, index + SysMLTokens.BLOCK_COMMENT_START.length(), SysMLTokens.BLOCK_COMMENT_END);
+            end = this.delimitedEnd(text, index + SysMLTokens.BLOCK_COMMENT_START.length(), SysMLTokens.BLOCK_COMMENT_END);
         } else if (text.startsWith(SysMLTokens.LINE_COMMENT_PREFIX, index)) {
-            end = lineCommentEnd(text, index + SysMLTokens.LINE_COMMENT_PREFIX.length());
+            end = this.lineCommentEnd(text, index + SysMLTokens.LINE_COMMENT_PREFIX.length());
         }
         return end;
     }
 
     /** Returns the index after the closing delimiter matching the one at {@code start}, skipping escapes. */
-    private static int quotedTokenEnd(final String text, final int start, final char delimiter) {
+    private int quotedTokenEnd(final String text, final int start, final char delimiter) {
         int index = start + 1;
         while (index < text.length() && text.charAt(index) != delimiter) {
             if (text.charAt(index) == ESCAPE) {
@@ -74,7 +77,7 @@ public final class AtomicTokenScanner {
     }
 
     /** Skips a line comment through its CR, LF or CRLF ending, or to the end of the text. */
-    private static int lineCommentEnd(final String text, final int from) {
+    private int lineCommentEnd(final String text, final int from) {
         int index = from;
         while (index < text.length() && !text.startsWith(SysMLTokens.CARRIAGE_RETURN, index)
                 && !text.startsWith(SysMLTokens.LINE_FEED, index)) {
@@ -86,7 +89,7 @@ public final class AtomicTokenScanner {
         return Math.min(index + 1, text.length());
     }
 
-    private static int delimitedEnd(final String text, final int from, final String terminator) {
+    private int delimitedEnd(final String text, final int from, final String terminator) {
         final int terminatorIndex = text.indexOf(terminator, from);
         if (terminatorIndex < 0) {
             return text.length();

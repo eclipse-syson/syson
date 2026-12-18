@@ -30,7 +30,7 @@ import org.omg.sysml.lang.sysml.NullExpression;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class LiteralExpressionRenderer {
+public final class LiteralExpressionRenderer {
 
     private static final String NULL_METACLASS_NAME = "LiteralNull";
 
@@ -38,6 +38,8 @@ final class LiteralExpressionRenderer {
     private static final String OVERFLOWING_REAL = "1.0E309";
 
     private static final String ZERO_REAL = "0.0";
+
+    private final SysMLTextSyntax sysMLTextSyntaxHelper = new SysMLTextSyntax();
 
     private final ParserAdapterQueries adapters;
 
@@ -51,7 +53,7 @@ final class LiteralExpressionRenderer {
      * @param preserveNumericFormat
      *            whether numbers keep their source spelling ({@code 1e3}, {@code 0.50}); enabled in round-trip mode
      */
-    LiteralExpressionRenderer(final ParserAdapterQueries adapters,
+    public LiteralExpressionRenderer(final ParserAdapterQueries adapters,
             final boolean preserveNumericFormat) {
         this.adapters = adapters;
         this.preserveNumericFormat = preserveNumericFormat;
@@ -102,7 +104,7 @@ final class LiteralExpressionRenderer {
     private String renderString(final LiteralString literalString) {
         final String sourceSpelling = this.adapters.stringLiteralFormat(literalString);
         if (sourceSpelling.isBlank()) {
-            return SysMLTextSyntax.quote(literalString.getValue());
+            return this.sysMLTextSyntaxHelper.quote(literalString.getValue());
         }
         return sourceSpelling;
     }
@@ -116,7 +118,7 @@ final class LiteralExpressionRenderer {
     }
 
     private String renderRational(final LiteralRational literalRational) {
-        return this.numericText(literalRational, realValueText(literalRational.getValue()));
+        return this.numericText(literalRational, this.realValueText(literalRational.getValue()));
     }
 
     /**
@@ -126,7 +128,7 @@ final class LiteralExpressionRenderer {
      * ({@code 1.0E309}, negated for negative infinity, like any negative number); NaN has no literal and is written
      * as the grouped division {@code (0.0 / 0.0)}, whose value is NaN.
      */
-    private static String realValueText(final double value) {
+    private String realValueText(final double value) {
         final String text;
         if (Double.isNaN(value)) {
             text = SysMLTokens.OPEN_PARENTHESIS + ZERO_REAL + SysMLTokens.SPACE + SysMLTokens.DIVISION_OPERATOR

@@ -16,12 +16,12 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.emf.ecore.EClass;
-import org.eclipse.syson.sysml.serializer.ElementDispatch;
+import org.eclipse.syson.sysml.serializer.IElementDispatch;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
@@ -64,11 +64,13 @@ public final class ElementBodyRenderer {
             ParserFragments.PAYLOAD_PARAMETER,
             ParserFragments.PAYLOAD_PARAMETER_MEMBER);
 
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
     private final ElementSyntaxQueries syntax;
 
     private final CommentRenderer comments;
 
-    private final ElementDispatch dispatch;
+    private final IElementDispatch dispatch;
 
     private final SerializationContext context;
 
@@ -90,7 +92,7 @@ public final class ElementBodyRenderer {
      */
     public ElementBodyRenderer(final ElementSyntaxQueries syntax,
             final CommentRenderer comments,
-            final ElementDispatch dispatch,
+            final IElementDispatch dispatch,
             final SerializationContext context) {
         this.syntax = syntax;
         this.comments = comments;
@@ -106,7 +108,7 @@ public final class ElementBodyRenderer {
      * brace so they are not lost. Does not end the line.
      */
     public void serializeBody(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.space();
         if (this.flags.isParallel(element)) {
             output.token(SysMLTokens.PARALLEL_KEYWORD).space();
@@ -127,7 +129,7 @@ public final class ElementBodyRenderer {
      */
     public void serializeSelectedBodyOrStatementEnd(final Element element,
             final List<Relationship> relationships) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final boolean hasMembers = relationships.stream().anyMatch(this::hasBodyMember);
         if (!hasMembers && !this.syntax.hasStatementBody(element)) {
             this.writeStatementTerminator(element);
@@ -165,7 +167,7 @@ public final class ElementBodyRenderer {
     }
 
     private void writeStatementTerminator(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (!this.isUnterminatedStatementFragment(element)) {
             output.token(SysMLTokens.STATEMENT_TERMINATOR);
         }
@@ -180,9 +182,9 @@ public final class ElementBodyRenderer {
     private boolean isUnterminatedStatementFragment(final Element element) {
         final String entryPoint = this.context.options().parserEntryPoint();
         return UNTERMINATED_STATEMENT_FRAGMENTS.contains(entryPoint)
-                && (SourceSyntax.isRootParserEntry(this.context.options(), element, entryPoint)
+                && (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, entryPoint)
                         || entryPoint.endsWith(PARSER_MEMBER_SUFFIX)
-                                && SourceSyntax.isParserEntryChild(this.context.options(), element,
+                                && this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), element,
                                         entryPoint));
     }
 
@@ -192,7 +194,7 @@ public final class ElementBodyRenderer {
      */
     private void serializeStatementBody(final Element element,
             final boolean includeFeatureBindings) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.space().beginBlock();
         for (final Relationship relationship : this.navigation
                 .bodyRelationships(element)) {
@@ -221,7 +223,7 @@ public final class ElementBodyRenderer {
     public void serializeBodyExcludingImplicitFeatures(final Element element,
             final List<Element> additionalSkippedElements,
             final List<EClass> skippedRelationshipClasses) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         output.space().beginBlock();
         final List<Relationship> relationships = this.navigation
                 .bodyRelationships(element);
@@ -325,8 +327,8 @@ public final class ElementBodyRenderer {
     private boolean isUnterminatedDeclarationFragment(final Element element) {
         final String entryPoint = this.context.options().parserEntryPoint();
         return UNTERMINATED_DECLARATION_FRAGMENTS.contains(entryPoint)
-                && (SourceSyntax.isRootParserEntry(this.context.options(), element, entryPoint)
-                        || SourceSyntax.isParserEntryChild(this.context.options(), element, entryPoint));
+                && (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, entryPoint)
+                        || this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), element, entryPoint));
     }
 
 }

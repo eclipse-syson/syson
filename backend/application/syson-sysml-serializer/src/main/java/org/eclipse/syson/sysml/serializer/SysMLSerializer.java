@@ -15,10 +15,11 @@ package org.eclipse.syson.sysml.serializer;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.serializer.model.SerializerModelQueries;
 import org.eclipse.syson.sysml.serializer.names.NameRenderer;
-import org.eclipse.syson.sysml.serializer.output.ElementRangeConsumer;
+import org.eclipse.syson.sysml.serializer.output.ElementTrace;
 import org.eclipse.syson.sysml.serializer.output.HtmlTextOutput;
+import org.eclipse.syson.sysml.serializer.output.IElementRangeConsumer;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.output.StringTextOutput;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
 import org.eclipse.syson.sysml.serializer.rendering.SysMLTextRenderer;
 import org.omg.sysml.lang.sysml.Element;
 
@@ -44,7 +45,7 @@ public final class SysMLSerializer {
      * @return the SysML text
      */
     public String serialize(final Element root) {
-        return this.serialize(SerializationRequest.forElement(root));
+        return this.serialize(new SerializationRequest(root));
     }
 
     /**
@@ -57,7 +58,7 @@ public final class SysMLSerializer {
      * @return the SysML text
      */
     public String serialize(final Element root, final SerializationOptions options) {
-        return this.serialize(SerializationRequest.forElement(root).withOptions(options));
+        return this.serialize(new SerializationRequest(root).withOptions(options));
     }
 
     /**
@@ -68,7 +69,7 @@ public final class SysMLSerializer {
      * @return the SysML text
      */
     public String serialize(final ISysMLParseResult<? extends Element> parseResult) {
-        return this.serialize(SerializationRequest.forParseResult(parseResult));
+        return this.serialize(new SerializationRequest(parseResult));
     }
 
     /**
@@ -81,7 +82,7 @@ public final class SysMLSerializer {
      * @return the SysML text
      */
     public String serialize(final ISysMLParseResult<? extends Element> parseResult, final SerializationOptions options) {
-        return this.serialize(SerializationRequest.forParseResult(parseResult).withOptions(options));
+        return this.serialize(new SerializationRequest(parseResult).withOptions(options));
     }
 
     /**
@@ -99,11 +100,11 @@ public final class SysMLSerializer {
     }
 
     /** Serializes a document and reports the ranges of its emitted elements. */
-    public String serializeWithElementRanges(SerializationRequest request, ElementRangeConsumer<Element> consumer) {
+    public String serializeWithElementRanges(SerializationRequest request, IElementRangeConsumer<Element> consumer) {
         if (request.root() == null) {
             return "";
         }
-        var output = StringTextOutput.withElementTrace(request.options().formatting());
+        var output = new StringTextOutput(request.options().formatting(), new ElementTrace());
         String text = this.render(request, output);
         output.forEachElementRange(consumer);
         return text;
@@ -117,7 +118,7 @@ public final class SysMLSerializer {
      * @return the HTML document
      */
     public String serializeToHtml(final Element root) {
-        return this.serializeToHtml(SerializationRequest.forElement(root));
+        return this.serializeToHtml(new SerializationRequest(root));
     }
 
     /**
@@ -129,7 +130,7 @@ public final class SysMLSerializer {
      * @return the HTML document
      */
     public String serializeToHtml(final ISysMLParseResult<? extends Element> parseResult) {
-        return this.serializeToHtml(SerializationRequest.forParseResult(parseResult));
+        return this.serializeToHtml(new SerializationRequest(parseResult));
     }
 
     /**
@@ -144,20 +145,20 @@ public final class SysMLSerializer {
         if (request.root() == null) {
             return "";
         }
-        final HtmlReferenceLinkResolver linkResolver = request.htmlLinkResolver().orElse(null);
+        final IHtmlReferenceLinkResolver linkResolver = request.htmlLinkResolver().orElse(null);
         return this.render(request, new HtmlTextOutput(request.options().formatting(), linkResolver));
     }
 
     /**
      * Builds the per-call rendering state and writes the request root into the given output.
      */
-    private String render(final SerializationRequest request, final TextOutput output) {
+    private String render(final SerializationRequest request, final ITextOutput output) {
         final SerializationOptions options = request.options();
         final NameRenderer nameRenderer = request.contextualNameResolver()
                 .map(NameRenderer::new)
                 .orElseGet(NameRenderer::new);
         // Without contextual naming, the model queries still need a resolver; an empty name means "no opinion".
-        final ReferenceNameResolver modelQueryNameResolver = request.contextualNameResolver()
+        final IReferenceNameResolver modelQueryNameResolver = request.contextualNameResolver()
                 .orElse((target, context) -> "");
         final SerializerModelQueries modelQueries = new SerializerModelQueries(options.mode() == SerializationMode.ROUND_TRIP,
                 modelQueryNameResolver, request.referencePathResolver());

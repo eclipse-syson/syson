@@ -21,7 +21,7 @@ import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 
 /**
- * String-backed {@link TextOutput}.
+ * String-backed {@link ITextOutput}.
  *
  * <p>
  * This class is the default output implementation for tests and simple facade calls. It keeps spacing deterministic by
@@ -30,7 +30,7 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-public final class StringTextOutput implements TextOutput {
+public final class StringTextOutput implements ITextOutput {
 
     private final StringBuilder buffer = new StringBuilder();
 
@@ -38,7 +38,7 @@ public final class StringTextOutput implements TextOutput {
 
     private final ElementTrace trace;
 
-    private final ReferenceSink referenceSink;
+    private final IReferenceSink referenceSink;
 
     private boolean lineStart = true;
 
@@ -53,23 +53,35 @@ public final class StringTextOutput implements TextOutput {
      *            the line, indentation and token separators to use
      */
     public StringTextOutput(final FormattingOptions formatting) {
-        this(formatting, ElementTrace.NONE, ReferenceSink.NONE);
+        this(formatting, ElementTrace.NONE, IReferenceSink.NONE);
     }
 
-    StringTextOutput(final FormattingOptions formatting,
-            final ElementTrace trace, final ReferenceSink referenceSink) {
+    /**
+     * Creates an output with explicit element and reference tracing collaborators.
+     *
+     * @param formatting the output formatting
+     * @param trace the element trace collecting ranges
+     * @param referenceSink the sink collecting reference ranges
+     */
+    public StringTextOutput(final FormattingOptions formatting,
+            final ElementTrace trace, final IReferenceSink referenceSink) {
         this.formatting = Objects.requireNonNull(formatting);
         this.trace = Objects.requireNonNull(trace);
         this.referenceSink = Objects.requireNonNull(referenceSink);
     }
 
-    /** Creates plain text with element ranges measured in UTF-16 code units. */
-    public static StringTextOutput withElementTrace(FormattingOptions formatting) {
-        return new StringTextOutput(formatting, new ElementTrace(), ReferenceSink.NONE);
+    /**
+     * Creates plain text with element ranges measured in UTF-16 code units.
+     *
+     * @param formatting the output formatting
+     * @param trace the element trace collecting ranges
+     */
+    public StringTextOutput(FormattingOptions formatting, ElementTrace trace) {
+        this(formatting, trace, IReferenceSink.NONE);
     }
 
     /** Reports each non-empty element range starting at its first non-whitespace character. */
-    public void forEachElementRange(ElementRangeConsumer<Element> consumer) {
+    public void forEachElementRange(IElementRangeConsumer<Element> consumer) {
         for (var range : this.trace.ranges()) {
             int start = range.startOffset();
             while (start < range.endOffset() && Character.isWhitespace(this.buffer.charAt(start))) {
@@ -82,19 +94,19 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput beginElement(final Element element) {
+    public ITextOutput beginElement(final Element element) {
         this.trace.begin(element, this.buffer.length());
         return this;
     }
 
     @Override
-    public TextOutput endElement(final Element element) {
+    public ITextOutput endElement(final Element element) {
         this.trace.end(element, this.buffer.length());
         return this;
     }
 
     @Override
-    public TextOutput token(final String token) {
+    public ITextOutput token(final String token) {
         if (token == null || token.isEmpty()) {
             return this;
         }
@@ -104,7 +116,7 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput referenceName(final String name, final EObject target) {
+    public ITextOutput referenceName(final String name, final EObject target) {
         if (name == null || name.isEmpty()) {
             return this;
         }
@@ -117,13 +129,13 @@ public final class StringTextOutput implements TextOutput {
 
     /** Plain-text output never evaluates the reference metadata supplier. */
     @Override
-    public TextOutput referenceText(final String text,
+    public ITextOutput referenceText(final String text,
             final Supplier<List<Reference>> references) {
         return this.token(text);
     }
 
     @Override
-    public TextOutput space() {
+    public ITextOutput space() {
         if (!this.lineStart) {
             this.pendingTokenSeparator = true;
         }
@@ -131,7 +143,7 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput newline() {
+    public ITextOutput newline() {
         this.pendingTokenSeparator = false;
         this.buffer.append(this.formatting.lineSeparator());
         this.lineStart = true;
@@ -139,7 +151,7 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput beginBlock() {
+    public ITextOutput beginBlock() {
         this.token(SysMLTokens.OPEN_BRACE);
         this.newline();
         this.indentationLevel++;
@@ -147,7 +159,7 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput endBlock() {
+    public ITextOutput endBlock() {
         if (!this.lineStart) {
             this.newline();
         }
@@ -157,7 +169,7 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput raw(final String text) {
+    public ITextOutput raw(final String text) {
         if (text == null || text.isEmpty()) {
             return this;
         }
@@ -179,7 +191,7 @@ public final class StringTextOutput implements TextOutput {
     }
 
     @Override
-    public TextOutput ensureTrailingNewlineIfChanged(final int mark) {
+    public ITextOutput ensureTrailingNewlineIfChanged(final int mark) {
         if (this.changedSince(mark) && !this.endsWithLineSeparator()) {
             this.newline();
         }

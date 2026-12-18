@@ -38,7 +38,7 @@ import org.eclipse.syson.sysml.serializer.SerializationOptions;
 import org.eclipse.syson.sysml.serializer.SerializationRequest;
 import org.eclipse.syson.sysml.serializer.SysMLSerializer;
 import org.eclipse.syson.sysml.serializer.model.DanglingReferenceIndex;
-import org.eclipse.syson.sysml.serializer.output.ElementRangeConsumer;
+import org.eclipse.syson.sysml.serializer.output.IElementRangeConsumer;
 import org.eclipse.syson.sysml.serializer.output.FormattingOptions;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.util.NonResolvingReads;
@@ -76,7 +76,7 @@ public final class SysONTextSerializer {
     }
 
     /** Reports declaration positions against the original SysON elements. */
-    public String serializeWithElementRanges(Element element, ElementRangeConsumer<Element> consumer) {
+    public String serializeWithElementRanges(Element element, IElementRangeConsumer<Element> consumer) {
         return NonResolvingReads.compute(() -> this.render(element, "", consumer));
     }
 
@@ -86,7 +86,7 @@ public final class SysONTextSerializer {
     }
 
     /** Builds the request and drops only the renderer's final line separator. */
-    private String render(Element element, String entryPoint, ElementRangeConsumer<Element> consumer) {
+    private String render(Element element, String entryPoint, IElementRangeConsumer<Element> consumer) {
         if (element == null) {
             return "";
         }
@@ -122,7 +122,7 @@ public final class SysONTextSerializer {
         }
         var names = this.nameProvider.get();
         var options = new SerializationOptions(SerializationOptions.defaults().mode(), formatting, entryPoint, true);
-        var request = SerializationRequest.forElement(root).withOptions(options).withDanglingReferences(DanglingReferenceIndex.from(links))
+        var request = new SerializationRequest(root).withOptions(options).withDanglingReferences(new DanglingReferenceIndex(links))
                 .withContextualNames((target, scope) -> {
                     Element context = projection.originals.getOrDefault(scope, element);
                     Element original = this.loadedTarget(projection.originals.get(target), context);

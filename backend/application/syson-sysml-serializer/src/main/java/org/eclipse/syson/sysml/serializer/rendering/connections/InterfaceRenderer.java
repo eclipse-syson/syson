@@ -18,7 +18,7 @@ import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
@@ -90,7 +90,7 @@ public final class InterfaceRenderer {
      * grammar then requires it) or the source wrote it.
      */
     private void writeInterfaceDeclaration(final InterfaceUsage interfaceUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final boolean hasFeatureValue = !this.navigation.featureValues(interfaceUsage).isEmpty();
         final boolean declared = this.declarations.hasUsageDeclaration(interfaceUsage) || hasFeatureValue;
         this.declarations.serializeUserKeywords(interfaceUsage);
@@ -107,7 +107,7 @@ public final class InterfaceRenderer {
 
     /** Writes {@code a to b} for two ends or {@code (a, b, c)} for more, keeping comments attached to each end. */
     private void writeInterfaceEnds(final List<Element> ends) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (ends.size() > 2) {
             this.endRenderer.writeParenthesizedEnds(output, ends, this.endRenderer::writeCommentedInterfaceEnd);
         } else {
