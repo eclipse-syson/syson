@@ -48,7 +48,7 @@ import org.eclipse.syson.sysml.metamodel.services.textual.ImportedText;
  *
  * @author cbrun
  */
-final class SysMLDraftWording {
+public final class SysMLDraftWording {
 
     private final Comparison comparison;
 
@@ -56,7 +56,7 @@ final class SysMLDraftWording {
 
     private final SysMLExternalReferences externalReferences;
 
-    SysMLDraftWording(Comparison comparison, SysMLExternalReferences externalReferences) {
+    public SysMLDraftWording(Comparison comparison, SysMLExternalReferences externalReferences) {
         this.comparison = Objects.requireNonNull(comparison);
         this.externalReferences = Objects.requireNonNull(externalReferences);
     }

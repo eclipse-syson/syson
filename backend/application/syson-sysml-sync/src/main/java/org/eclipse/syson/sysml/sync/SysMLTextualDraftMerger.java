@@ -54,7 +54,7 @@ import org.eclipse.syson.sysml.util.ElementUtil;
  */
 public final class SysMLTextualDraftMerger {
 
-    private final SysMLDraftParser parser;
+    private final ISysMLDraftParser parser;
 
     private final SysMLThreeWayMerger merger = new SysMLThreeWayMerger();
 
@@ -64,7 +64,7 @@ public final class SysMLTextualDraftMerger {
      * @param parser
      *            imports the text of a document.
      */
-    public SysMLTextualDraftMerger(SysMLDraftParser parser) {
+    public SysMLTextualDraftMerger(ISysMLDraftParser parser) {
         this.parser = Objects.requireNonNull(parser);
     }
 
@@ -239,7 +239,7 @@ public final class SysMLTextualDraftMerger {
     private void takeDraftDeletions(SysMLMergeSession session) {
         var decisions = session.pendingConflicts().stream()
                 .filter(conflict -> conflict.resolutions().contains(ConflictResolution.TAKE_DRAFT))
-                .filter(conflict -> conflict.draftChanges().stream().anyMatch(SysMLTextualDraftMerger::isDeletion))
+                .filter(conflict -> conflict.draftChanges().stream().anyMatch(this::isDeletion))
                 .map(conflict -> new SysMLConflictDecision(conflict.id(), ConflictResolution.TAKE_DRAFT))
                 .toList();
         if (!decisions.isEmpty()) {
@@ -247,7 +247,14 @@ public final class SysMLTextualDraftMerger {
         }
     }
 
-    private static boolean isDeletion(SysMLChange change) {
+    /**
+     * Checks whether a change deletes a contained element.
+     *
+     * @param change
+     *            the change to inspect
+     * @return whether the change removes containment content
+     */
+    private boolean isDeletion(SysMLChange change) {
         return change.diff() instanceof ReferenceChange referenceChange && referenceChange.getKind() == DifferenceKind.DELETE
                 && referenceChange.getReference().isContainment();
     }
@@ -264,7 +271,7 @@ public final class SysMLTextualDraftMerger {
      */
     private List<String> deletionsMissingFromSnapshot(SysMLMergeSession session) {
         return session.changes().stream()
-                .filter(change -> change.source() == ChangeSource.DRAFT && isDeletion(change))
+                .filter(change -> change.source() == ChangeSource.DRAFT && this.isDeletion(change))
                 .filter(change -> {
                     var deletion = (ReferenceChange) change.diff();
                     Match owner = deletion.getMatch();
