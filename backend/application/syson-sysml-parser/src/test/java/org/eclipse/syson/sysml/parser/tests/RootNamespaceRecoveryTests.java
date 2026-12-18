@@ -12,7 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.tests;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,13 +25,16 @@ import org.antlr.v4.runtime.Token;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Exercises root parsing with a supplied lexer that fails after model construction has started.
  *
  * @author arichard
  */
+@ParameterizedClass(name = "{0}")
+@MethodSource("retrieveTestFolders()")
 public class RootNamespaceRecoveryTests extends AbstractSysMLRuleTestSuite {
 
     /**
@@ -49,7 +52,6 @@ public class RootNamespaceRecoveryTests extends AbstractSysMLRuleTestSuite {
      *
      * @return the fixture directories
      */
-    @Parameters(name = "{0}")
     public static Collection<Object[]> retrieveTestFolders() {
         return retrieveTestFolders("src/test/resources/rootNamespaceRecovery");
     }
@@ -67,7 +69,7 @@ public class RootNamespaceRecoveryTests extends AbstractSysMLRuleTestSuite {
     protected ISysMLParseResult<?> parse(SysMLModelParser parser, InputStream input, Charset charset) throws IOException {
         var lexer = new FailingLexer(CharStreams.fromStream(input, charset));
         var result = parser.parseRootNamespace(lexer);
-        assertTrue("The fixture must exercise the initial token adapter failure", lexer.failed);
+        assertTrue(lexer.failed, "The fixture must exercise the initial token adapter failure");
         return result;
     }
 

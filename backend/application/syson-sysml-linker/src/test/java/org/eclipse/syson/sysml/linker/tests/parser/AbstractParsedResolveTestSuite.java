@@ -101,6 +101,8 @@ public abstract class AbstractParsedResolveTestSuite {
      */
     private static final LibraryLoader LIBRARY_LOADER = new LibraryLoader();
 
+    private final EMFFragmentHelper fragmentHelper = new EMFFragmentHelper();
+
     /**
      * The test folder.
      */
@@ -388,7 +390,7 @@ public abstract class AbstractParsedResolveTestSuite {
         StringBuilder res = new StringBuilder();
 
         for (Entry<EObject, Map<EReference, Set<QualifiedName>>> contextEntry : links.entrySet()) {
-            String uriFragment = EMFFragmentHelper.getURIFragment(contextEntry.getKey());
+            String uriFragment = this.fragmentHelper.getURIFragment(contextEntry.getKey());
             for (Entry<EReference, Set<QualifiedName>> referenceEntry : contextEntry.getValue().entrySet()) {
                 String refName = referenceEntry.getKey().getName();
                 int index = 0;
@@ -536,7 +538,7 @@ public abstract class AbstractParsedResolveTestSuite {
     }
 
     private String getStableID(String stableSysMLPath, EObject eObject) {
-        String key = STABLE_ID_NAMESPACE + STABLE_ID_SEPARATOR + stableSysMLPath + STABLE_ID_SEPARATOR + EMFFragmentHelper.getURIFragment(eObject) + STABLE_ID_SEPARATOR + eObject.eClass().getName();
+        String key = STABLE_ID_NAMESPACE + STABLE_ID_SEPARATOR + stableSysMLPath + STABLE_ID_SEPARATOR + this.fragmentHelper.getURIFragment(eObject) + STABLE_ID_SEPARATOR + eObject.eClass().getName();
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
