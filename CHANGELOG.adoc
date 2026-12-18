@@ -34,6 +34,8 @@ Methods of `AtomicTokenScanner`, `ReferenceNameSyntax`, `SysMLTextSyntax`, `Sour
 
 === Bug fixes
 
+- https://github.com/eclipse-syson/syson/issues/2868[#2868] [export] Preserve user-defined keywords before `exhibit`, `event` and `message` when exporting SysML text.
+
 === Improvements
 
 - [serializer] Add shared architecture and coding-rule checks to the serializer module.
