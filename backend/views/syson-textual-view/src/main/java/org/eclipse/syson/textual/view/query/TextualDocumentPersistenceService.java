@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.sirius.components.core.api.IEditingContext;
 import org.eclipse.sirius.components.core.api.IEditingContextPersistenceService;
 import org.eclipse.sirius.components.core.api.IEditingContextProcessor;
@@ -50,6 +51,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class TextualDocumentPersistenceService implements IEditingContextProcessor {
+
+    private final TextualViewDescription textualViewDescription = new TextualViewDescription();
 
     private final IEditingContextPersistenceService delegate;
     private final TextualViewCreationService metadataService;
@@ -143,10 +146,10 @@ public class TextualDocumentPersistenceService implements IEditingContextProcess
         }
     }
 
-    /** Shares one tracker and committed snapshot for the lifetime of the resource set. */
+    /** Finds or attaches the tracker and committed snapshot shared for the lifetime of the resource set. */
     private TextualDocumentChangeTracker tracker(IEMFEditingContext context) {
         var resourceSet = context.getDomain().getResourceSet();
-        var tracker = TextualDocumentChangeTracker.find(resourceSet);
+        var tracker = (TextualDocumentChangeTracker) EcoreUtil.getExistingAdapter(resourceSet, TextualDocumentChangeTracker.class);
         if (tracker == null) {
             tracker = new TextualDocumentChangeTracker();
             resourceSet.eAdapters().add(tracker);
@@ -166,7 +169,7 @@ public class TextualDocumentPersistenceService implements IEditingContextProcess
                     var metadata = resource.eAdapters().stream().filter(ResourceMetadataAdapter.class::isInstance)
                             .map(ResourceMetadataAdapter.class::cast).findFirst();
                     headers.put(resource, new DocumentHeader(resource, position, id.toString(), metadata,
-                            metadata.map(ResourceMetadataAdapter::getName).orElse(""), TextualViewDescription.isEligible(resource)));
+                            metadata.map(ResourceMetadataAdapter::getName).orElse(""), this.textualViewDescription.isEligible(resource)));
                 });
             }
         }
