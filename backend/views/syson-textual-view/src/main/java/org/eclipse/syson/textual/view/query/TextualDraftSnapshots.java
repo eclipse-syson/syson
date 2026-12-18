@@ -187,7 +187,12 @@ public class TextualDraftSnapshots {
 
         private final int capacity;
 
-        LeastRecentlyUsed(int capacity) {
+        /**
+         * Creates an access-ordered cache with the given entry limit.
+         *
+         * @param capacity the maximum number of retained entries
+         */
+        private LeastRecentlyUsed(int capacity) {
             super(capacity + 1, 1f, true);
             this.capacity = capacity;
         }
