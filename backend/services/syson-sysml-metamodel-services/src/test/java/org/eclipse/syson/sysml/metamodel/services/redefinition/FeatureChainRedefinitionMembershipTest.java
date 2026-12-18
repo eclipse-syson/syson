@@ -29,7 +29,9 @@ import org.eclipse.syson.sysml.MetadataUsage;
 import org.eclipse.syson.sysml.PartDefinition;
 import org.eclipse.syson.sysml.PartUsage;
 import org.eclipse.syson.sysml.Relationship;
+import org.eclipse.syson.sysml.RequirementConstraintKind;
 import org.eclipse.syson.sysml.RequirementConstraintMembership;
+import org.eclipse.syson.sysml.RequirementVerificationMembership;
 import org.eclipse.syson.sysml.StateSubactionMembership;
 import org.eclipse.syson.sysml.StateUsage;
 import org.eclipse.syson.sysml.SysmlFactory;
@@ -369,10 +371,46 @@ public class FeatureChainRedefinitionMembershipTest {
     }
 
     /**
-     * shortcut: RequirementVerificationMembership.ownedRequirement and ViewRenderingMembership.ownedRendering return null in SysON.
-     * Once those metamodel getters are implemented, these selections should be accessible and materialization should succeed,
-     * preserving the RequirementVerificationMembership or ViewRenderingMembership (SysML 2.1 Beta 2, 8.3.24.2 and 8.3.26.10).
-     * Until then, the query excludes these features and the mutation must leave no partial prefix.
+     * A requirement verification membership exposes its owned requirement and keeps {@code kind = requirement} on the
+     * local redefinition (SysML 2.1 Beta 2, 8.3.24.2).
+     */
+    @Test
+    @DisplayName("GIVEN a requirement verification membership, WHEN materializing its requirement, THEN the membership and requirement kind are retained")
+    public void verifyRequirementVerificationMembership() throws IOException {
+        // GIVEN The verified requirement is owned by a RequirementVerificationMembership whose kind is requirement.
+        SysMLTestModel model = this.loadModel();
+        PartUsage context = model.get(PartUsage.class, CONTEXT);
+        Usage prefix = model.get(Usage.class, MODEL + ROOT_PREFIX + "requirementUse");
+        Usage source = model.get(Usage.class, MODEL + "Specification::verifiedRequirement");
+        FeatureMembership sourceMembership = source.getOwningFeatureMembership();
+        assertThat(sourceMembership).isInstanceOf(RequirementVerificationMembership.class);
+        RequirementVerificationMembership verification = (RequirementVerificationMembership) sourceMembership;
+        assertThat(verification.getKind()).isEqualTo(RequirementConstraintKind.REQUIREMENT);
+        assertThat(verification.getOwnedRequirement()).isSameAs(source);
+        assertThat(verification.getMemberElement()).isSameAs(source);
+        assertThat(this.queryService.streamFeatureChains(context, null, (owner, chain) -> chain.getLast() == source)).isNotEmpty();
+
+        // WHEN Materialize the path through the inherited requirement usage.
+        FeatureChainRedefinitionResult result = this.service.redefineFeatureChain(context, List.of(prefix, source));
+
+        // THEN Preserve the verification membership and its requirement kind on the local feature.
+        assertChainSuccess(result);
+        assertThat(result.chain()).hasSize(2);
+        Feature local = result.chain().getLast();
+        assertLocalRedefinition(local, result.chain().getFirst(), source);
+        this.assertMembershipRole(local.getOwningFeatureMembership(), sourceMembership);
+        assertThat(local.getOwningFeatureMembership()).isInstanceOf(RequirementVerificationMembership.class);
+        RequirementVerificationMembership localVerification = (RequirementVerificationMembership) local.getOwningFeatureMembership();
+        assertThat(localVerification.getKind()).isEqualTo(RequirementConstraintKind.REQUIREMENT);
+        assertThat(localVerification.getOwnedRequirement()).isSameAs(local);
+        assertThat(localVerification.getMemberElement()).isSameAs(local);
+    }
+
+    /**
+     * shortcut: ViewRenderingMembership.ownedRendering returns null in SysON.
+     * Once that metamodel getter is implemented, this selection should be accessible and materialization should succeed,
+     * preserving the ViewRenderingMembership (SysML 2.1 Beta 2, 8.3.26.10).
+     * Until then, the query excludes this feature and the mutation must leave no partial prefix.
      *
      * @param prefixName
      *            the intermediate usage name declared in Root
@@ -380,8 +418,8 @@ public class FeatureChainRedefinitionMembershipTest {
      *            the source usage name relative to the fixture namespace
      */
     @ParameterizedTest
-    @CsvSource({"requirementUse, Specification::verifiedRequirement", "viewUse, Visual::presentation"})
-    @DisplayName("GIVEN a specialized membership whose feature getter is not implemented, WHEN materializing its child, THEN segment 2 is reported as inaccessible without creating a prefix")
+    @CsvSource({"viewUse, Visual::presentation"})
+    @DisplayName("GIVEN a view rendering membership whose feature getter is not implemented, WHEN materializing its child, THEN segment 2 is reported as inaccessible without creating a prefix")
     public void verifyUnimplementedMembershipAccessors(String prefixName, String sourceName) throws IOException {
         // GIVEN The membership's owned-feature accessor is unimplemented and the query cannot expose its source.
         SysMLTestModel model = this.loadModel();

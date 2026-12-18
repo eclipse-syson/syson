@@ -1,5 +1,5 @@
 /*******************************************************************************
-* Copyright (c) 2023, 2025 Obeo.
+* Copyright (c) 2023, 2026 Obeo.
 * This program and the accompanying materials
 * are made available under the terms of the Eclipse Public License v2.0
 * which accompanies this distribution, and is available at
@@ -12,9 +12,12 @@
 *******************************************************************************/
 package org.eclipse.syson.sysml.impl;
 
+import java.util.Optional;
+
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.syson.sysml.ConstraintUsage;
+import org.eclipse.syson.sysml.RequirementConstraintKind;
 import org.eclipse.syson.sysml.RequirementUsage;
 import org.eclipse.syson.sysml.RequirementVerificationMembership;
 import org.eclipse.syson.sysml.SysmlPackage;
@@ -36,12 +39,44 @@ import org.eclipse.syson.sysml.SysmlPackage;
  */
 public class RequirementVerificationMembershipImpl extends RequirementConstraintMembershipImpl implements RequirementVerificationMembership {
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * SysML requires {@code kind = requirement}. The textual importer copies only features that are set on the pilot
+     * object, and the pilot leaves this redefined default unset, so the value must be applied here rather than
+     * inherited from {@link RequirementConstraintMembershipImpl}.
+     * <!-- end-user-doc -->
      *
-     * @generated
+     * @generated NOT
      */
     protected RequirementVerificationMembershipImpl() {
         super();
+        this.kind = RequirementConstraintKind.REQUIREMENT;
+    }
+
+    /**
+     * <!-- begin-user-doc -->
+     * {@code null} restores the verification default, {@code requirement}, rather than the assumption default of
+     * {@link RequirementConstraintMembershipImpl}.
+     * <!-- end-user-doc -->
+     *
+     * @generated NOT
+     */
+    @Override
+    public void setKind(RequirementConstraintKind newKind) {
+        super.setKind(newKind == null ? RequirementConstraintKind.REQUIREMENT : newKind);
+    }
+
+    /**
+     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     *
+     * @generated NOT
+     */
+    @Override
+    public void eUnset(int featureID) {
+        if (featureID == SysmlPackage.REQUIREMENT_CONSTRAINT_MEMBERSHIP__KIND) {
+            super.setKind(RequirementConstraintKind.REQUIREMENT);
+            return;
+        }
+        super.eUnset(featureID);
     }
 
     /**
@@ -66,15 +101,18 @@ public class RequirementVerificationMembershipImpl extends RequirementConstraint
     }
 
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * The first owned {@link RequirementUsage}, without resolving proxies.
+     * <!-- end-user-doc -->
      *
-     * @generated
+     * @generated NOT
      */
     public RequirementUsage basicGetOwnedRequirement() {
-        // TODO: implement this method to return the 'Owned Requirement' reference
-        // -> do not perform proxy resolution
-        // Ensure that you remove @generated or mark it @generated NOT
-        return null;
+        return this.getOwnedRelatedElement().stream()
+                .filter(RequirementUsage.class::isInstance)
+                .map(RequirementUsage.class::cast)
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -89,15 +127,20 @@ public class RequirementVerificationMembershipImpl extends RequirementConstraint
     }
 
     /**
-     * <!-- begin-user-doc --> <!-- end-user-doc -->
+     * <!-- begin-user-doc -->
+     * The referenced requirement when the owned requirement subsets one, otherwise the owned requirement itself.
+     * <!-- end-user-doc -->
      *
-     * @generated
+     * @generated NOT
      */
     public RequirementUsage basicGetVerifiedRequirement() {
-        // TODO: implement this method to return the 'Verified Requirement' reference
-        // -> do not perform proxy resolution
-        // Ensure that you remove @generated or mark it @generated NOT
-        return null;
+        var ownedRequirement = this.getOwnedRequirement();
+        return Optional.ofNullable(ownedRequirement)
+                .map(RequirementUsage::referencedFeatureTarget)
+                .filter(RequirementUsage.class::isInstance)
+                .map(RequirementUsage.class::cast)
+                .or(() -> Optional.ofNullable(ownedRequirement))
+                .orElse(null);
     }
 
     /**
