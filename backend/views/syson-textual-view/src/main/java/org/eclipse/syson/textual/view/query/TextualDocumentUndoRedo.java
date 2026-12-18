@@ -116,7 +116,7 @@ public class TextualDocumentUndoRedo implements IRepresentationChangeHandler {
     }
 
     /** A resource header that can be restored without replacing its model objects. */
-    record DocumentHeader(Resource resource, int index, String id, Optional<ResourceMetadataAdapter> metadata, String name, boolean eligible) {
+    public record DocumentHeader(Resource resource, int index, String id, Optional<ResourceMetadataAdapter> metadata, String name, boolean eligible) {
 
         /** Checks the retained adapter directly for names changed without a resource notification. */
         boolean isRenamed() {
@@ -125,7 +125,7 @@ public class TextualDocumentUndoRedo implements IRepresentationChangeHandler {
     }
 
     /** A change to a resource's membership or name. */
-    record HeaderChange(Resource resource, DocumentHeader before, DocumentHeader after) {
+    public record HeaderChange(Resource resource, DocumentHeader before, DocumentHeader after) {
 
         /** Selects the header to restore. */
         DocumentHeader header(boolean restoreBefore) {

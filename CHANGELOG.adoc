@@ -33,6 +33,9 @@ Methods of `AtomicTokenScanner`, `ReferenceNameSyntax`, `SysMLTextSyntax`, `Sour
 Update imports, custom parser implementations, and explicitly typed callbacks; `SysMLTextualDraftMerger` now accepts `ISysMLDraftParser` in its constructor.
 Replace `SysMLWeightProvider.registry()` with `new SysMLWeightProvider().registry()`; the registry returns the provider instance on which it was created.
 `SysMLFeatureFilter#derivedRedefinitions(EClass)` and `SysMLFeatureFilter#redefinedByReferences(EClass)` are now instance methods; create a `SysMLFeatureFilter` using its public no-argument constructor before calling them.
+- [textual-view] `TextualViewDescription#isEligible(Resource)` is now an instance method.
+Replace `TextualViewDescription.isEligible(document)` with `new TextualViewDescription().isEligible(document)`, or reuse an existing description instance.
+The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed; direct adapter lookups can use `EcoreUtil.getExistingAdapter(resourceSet, TextualDocumentChangeTracker.class)` and cast the result to `TextualDocumentChangeTracker`.
 
 === Dependency update
 
@@ -42,6 +45,7 @@ Replace `SysMLWeightProvider.registry()` with `new SysMLWeightProvider().registr
 
 - [serializer] Add shared architecture and coding-rule checks to the serializer module.
 - [sync] Add shared architecture and coding-rule checks to the synchronization module and replace Guava iterator filtering with lazy JDK filtering.
+- [textual-view] Add shared architecture and coding-rule checks to the textual view module.
 
 === New features
 
