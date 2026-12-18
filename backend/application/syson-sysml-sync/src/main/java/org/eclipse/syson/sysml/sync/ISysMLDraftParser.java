@@ -21,7 +21,7 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
  * </p>
  *
  * <pre>
- * SysMLDraftParser parser = (context, text) -&gt; {
+ * ISysMLDraftParser parser = (context, text) -&gt; {
  *     SysMLParsingResult result = parsingService.parseAndLink(context, null, new ByteArrayInputStream(text.getBytes(UTF_8)));
  *     List&lt;String&gt; blocking = result.messages().stream()
  *             .filter(message -&gt; message.level() == MessageLevel.ERROR || message.level() == MessageLevel.WARNING)
@@ -33,7 +33,7 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
  * @author cbrun
  */
 @FunctionalInterface
-public interface SysMLDraftParser {
+public interface ISysMLDraftParser {
 
     /**
      * Imports a document's text, resolving its references against the given resources and without modifying them.

@@ -12,15 +12,16 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.sync.compare;
 
-import com.google.common.collect.Iterators;
-
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import org.eclipse.emf.compare.Match;
 import org.eclipse.emf.compare.diff.FeatureFilter;
@@ -60,8 +61,10 @@ public final class SysMLFeatureFilter extends FeatureFilter {
         if (object == null) {
             object = match.getOrigin();
         }
-        final Set<EObject> computed = this.computedFeatures.computeIfAbsent(object.eClass(), SysMLFeatureFilter::derivedRedefinitions);
-        return Iterators.filter(super.getAttributesToCheck(match), attribute -> !computed.contains(attribute));
+        final Set<EObject> computed = this.computedFeatures.computeIfAbsent(object.eClass(), this::derivedRedefinitions);
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(super.getAttributesToCheck(match), Spliterator.ORDERED), false)
+                .filter(attribute -> !computed.contains(attribute))
+                .iterator();
     }
 
     /**
@@ -83,7 +86,7 @@ public final class SysMLFeatureFilter extends FeatureFilter {
      *            the element type.
      * @return the redefined features of the type.
      */
-    public static Set<EObject> derivedRedefinitions(final EClass type) {
+    public Set<EObject> derivedRedefinitions(final EClass type) {
         return type.getEAllStructuralFeatures().stream()
                 .filter(EStructuralFeature::isDerived)
                 .map(feature -> feature.getEAnnotation(REDEFINES))
@@ -104,7 +107,7 @@ public final class SysMLFeatureFilter extends FeatureFilter {
      *            the element type.
      * @return the features redefined by a reference of the type.
      */
-    public static Set<EObject> redefinedByReferences(final EClass type) {
+    public Set<EObject> redefinedByReferences(final EClass type) {
         return type.getEAllReferences().stream()
                 .map(reference -> reference.getEAnnotation(REDEFINES))
                 .filter(Objects::nonNull)

@@ -82,10 +82,10 @@ public final class SysMLThreeWayMerger {
 
     private SysMLMergePreparation prepare(List<? extends Resource> origin, List<? extends Resource> current, List<? extends Resource> draft, boolean textualDraft) {
         List<String> blocking = new ArrayList<>();
-        Set<URI> documents = documents(current);
-        if (!documents.equals(documents(origin)) || !documents.equals(documents(draft))) {
-            blocking.add("The origin, current and draft versions must hold the same documents: " + documents(origin) + ", " + documents + ", "
-                    + documents(draft));
+        Set<URI> documents = this.documents(current);
+        if (!documents.equals(this.documents(origin)) || !documents.equals(this.documents(draft))) {
+            blocking.add("The origin, current and draft versions must hold the same documents: " + this.documents(origin) + ", " + documents + ", "
+                    + this.documents(draft));
         }
         Optional<SysMLMergeSession> session = Optional.empty();
         if (blocking.isEmpty()) {
@@ -96,7 +96,7 @@ public final class SysMLThreeWayMerger {
             } else {
                 comparison = this.comparator.compare(current, draft, distinctOrigin);
             }
-            blocking.addAll(errors(comparison.getDiagnostic()));
+            blocking.addAll(this.errors(comparison.getDiagnostic()));
             if (blocking.isEmpty()) {
                 ResourceSet currentResourceSet = current.stream().map(Resource::getResourceSet).filter(Objects::nonNull).findFirst().orElse(null);
                 ResourceSet originResourceSet = origin.stream().map(Resource::getResourceSet).filter(Objects::nonNull).findFirst().orElse(null);
@@ -109,7 +109,7 @@ public final class SysMLThreeWayMerger {
     /**
      * Lists the errors EMF Compare reported while comparing, which make its comparison unfit for a merge.
      */
-    private static List<String> errors(Diagnostic diagnostic) {
+    private List<String> errors(Diagnostic diagnostic) {
         List<String> errors = new ArrayList<>();
         if (diagnostic != null && diagnostic.getSeverity() >= Diagnostic.ERROR) {
             errors.add("The comparison failed: " + diagnostic.getMessage());
@@ -141,7 +141,14 @@ public final class SysMLThreeWayMerger {
         return distinct;
     }
 
-    private static Set<URI> documents(List<? extends Resource> version) {
+    /**
+     * Lists the document identifiers held by a model version.
+     *
+     * @param version
+     *            the document resources of the version
+     * @return the document identifiers in encounter order
+     */
+    private Set<URI> documents(List<? extends Resource> version) {
         Set<URI> documents = new LinkedHashSet<>();
         version.forEach(resource -> documents.add(resource.getURI()));
         return documents;

@@ -97,7 +97,15 @@ public final class SysMLMergeSession {
     /** The conflicts on draft deletions of elements that other documents use, with the used elements. */
     private final Map<Conflict, List<EObject>> usedDeletions = new LinkedHashMap<>();
 
-    SysMLMergeSession(Comparison comparison, SysMLExternalReferences externalReferences) {
+    /**
+     * Creates a merge session for a comparison and its cross-document reference policy.
+     *
+     * @param comparison
+     *            the compared model versions and their differences
+     * @param externalReferences
+     *            maps references between the origin and current resource sets
+     */
+    public SysMLMergeSession(Comparison comparison, SysMLExternalReferences externalReferences) {
         this.externalReferences = externalReferences;
         this.wording = new SysMLDraftWording(comparison, externalReferences);
         this.groupUnits(comparison);

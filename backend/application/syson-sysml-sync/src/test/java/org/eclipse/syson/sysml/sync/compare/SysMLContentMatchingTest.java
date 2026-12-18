@@ -58,7 +58,7 @@ public class SysMLContentMatchingTest {
         right.setDeclaredName(SAME);
         left.setElementId(UUID.randomUUID().toString());
         right.setElementId(UUID.randomUUID().toString());
-        var hasher = new SysMLContentHasher(SysMLWeightProvider.registry());
+        var hasher = new SysMLContentHasher(new SysMLWeightProvider().registry());
         hasher.initialize(this.emptyComparison());
         assertThat(hasher.fingerprint(left).content()).isEqualTo(hasher.fingerprint(right).content());
 

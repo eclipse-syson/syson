@@ -99,7 +99,7 @@ public class SysMLHiddenModelDataTest {
 
     private final SysMLParsingService parsingService = new SysMLParsingService();
 
-    private SysMLDraftParser parser = this::parse;
+    private ISysMLDraftParser parser = this::parse;
 
     private Resource document;
 
