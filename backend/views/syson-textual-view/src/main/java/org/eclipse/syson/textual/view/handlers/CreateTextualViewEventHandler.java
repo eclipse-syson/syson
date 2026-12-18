@@ -41,6 +41,8 @@ import reactor.core.publisher.Sinks.One;
 @Service
 public class CreateTextualViewEventHandler implements IEditingContextEventHandler {
 
+    private final TextualViewDescription textualViewDescription = new TextualViewDescription();
+
     private final IObjectSearchService objectSearchService;
 
     private final TextualViewCreationService creationService;
@@ -72,7 +74,7 @@ public class CreateTextualViewEventHandler implements IEditingContextEventHandle
             if (target instanceof Element element) {
                 target = element.eResource();
             }
-            if (!(target instanceof Resource document) || !TextualViewDescription.isEligible(document)) {
+            if (!(target instanceof Resource document) || !this.textualViewDescription.isEligible(document)) {
                 payloadSink.tryEmitValue(new ErrorPayload(input.id(), "Select a SysML v2 document to create a textual representation."));
                 changeSink.tryEmitNext(new ChangeDescription(ChangeKind.NOTHING, editingContext.getId(), input));
                 return;
