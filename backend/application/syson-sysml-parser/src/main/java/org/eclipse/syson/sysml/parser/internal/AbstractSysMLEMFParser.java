@@ -116,11 +116,11 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     private final class ImportBodyPredictor extends ParserATNSimulator {
 
         /**
-         * Reuses the configured interpreter's grammar, caches and prediction mode.
+         * Creates an import-body predictor using the configured interpreter's grammar, caches and prediction mode.
          *
          * @param interpreter the configured interpreter
          */
-        ImportBodyPredictor(ParserATNSimulator interpreter) {
+        private ImportBodyPredictor(ParserATNSimulator interpreter) {
             super(AbstractSysMLEMFParser.this, interpreter.atn, interpreter.decisionToDFA, interpreter.getSharedContextCache());
             this.setPredictionMode(interpreter.getPredictionMode());
         }
@@ -141,7 +141,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     /**
      * Converts ANTLR syntax errors into EMF diagnostics returned with the parse result.
      */
-    private static final class DiagnosticErrorListener extends BaseErrorListener {
+    private final class DiagnosticErrorListener extends BaseErrorListener {
 
         /**
          * The ANTLR message for a missing semicolon, without the following token.
@@ -281,7 +281,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
         }
 
         /**
-         * Creates a {@link Diagnostic} after the given token for a missing semicolon.
+         * Creates a missing-semicolon {@link Diagnostic} at the insertion point, offset by any trailing spaces.
          *
          * @param token
          *            the token position
@@ -292,7 +292,7 @@ public abstract class AbstractSysMLEMFParser extends Parser {
          * @return the created {@link Diagnostic}
          */
         private Diagnostic missingSemicolonAfter(Token token, int trailingSpaces, String message) {
-            Token position = insertionPointAfter(token);
+            Token position = AbstractSysMLEMFParser.this.insertionPointAfter(token);
             return new BasicDiagnostic(Diagnostic.ERROR, null, 0, message, new Object[] { position.getLine(), position.getCharPositionInLine() + trailingSpaces });
         }
 
@@ -940,13 +940,13 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     /**
-     * Reports the tokens that can start a relationship body after an import target, leaving the following token
-     * available to the enclosing rule.
+     * Reports the expected relationship body openers at the insertion point after the import target, leaving the
+     * following token available to the enclosing rule.
      */
     protected void reportMissingImportTerminator() {
         Token targetEnd = this.getTokenStream().LT(-1);
         var expected = this.relationshipBodyStartTokens();
-        this.notifyErrorListeners(insertionPointAfter(targetEnd), "expecting " + expected.toString(this.getVocabulary()), null);
+        this.notifyErrorListeners(this.insertionPointAfter(targetEnd), "expecting " + expected.toString(this.getVocabulary()), null);
     }
 
     /**
@@ -960,13 +960,13 @@ public abstract class AbstractSysMLEMFParser extends Parser {
     }
 
     /**
-     * Creates a zero-width token at the end of the given token using ANTLR's code point columns.
+     * Creates a zero-width token immediately after the given token using ANTLR's code point columns.
      *
      * @param token
      *            the last token before the insertion point
      * @return the token marking the insertion point
      */
-    private static Token insertionPointAfter(Token token) {
+    private Token insertionPointAfter(Token token) {
         String text = token.getText();
         int line = token.getLine();
         int column = token.getCharPositionInLine();

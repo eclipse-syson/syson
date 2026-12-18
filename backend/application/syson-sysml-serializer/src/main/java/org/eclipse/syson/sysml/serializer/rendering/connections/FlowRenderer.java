@@ -195,9 +195,7 @@ public final class FlowRenderer {
      */
     public void serializeMessageUsage(final FlowUsage flowUsage) {
         this.declarations.serializeOccurrenceUsagePrefix(flowUsage);
-        if (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), flowUsage, ParserFragments.MESSAGE)) {
-            this.declarations.serializeUserKeywords(flowUsage);
-        }
+        this.declarations.serializeUserKeywords(flowUsage);
         this.context.output().token(SysMLTokens.MESSAGE_KEYWORD);
         final String name = this.referenceResolver.declaredName(flowUsage);
         this.declarations.renderOptionalName(name);
