@@ -20,8 +20,6 @@ import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
 import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
-import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
-import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 
@@ -33,8 +31,6 @@ import org.omg.sysml.lang.sysml.Element;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 public final class EventOccurrenceRenderer {
-
-    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
 
     private final DeclarationRenderer declarations;
 
@@ -105,8 +101,7 @@ public final class EventOccurrenceRenderer {
     }
 
     /**
-     * Writes the direction and prefix modifiers; user keywords too in a standalone event-occurrence fragment, whose
-     * grammar puts them before {@code event}.
+     * Writes the direction, prefix modifiers and user keywords before {@code event}.
      */
     private void writeEventPrefix(final Element eventOccurrenceUsage) {
         final ITextOutput output = this.context.output();
@@ -115,9 +110,6 @@ public final class EventOccurrenceRenderer {
             output.token(direction).space();
         }
         this.declarations.serializePrefixModifiers(eventOccurrenceUsage);
-        if (this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), eventOccurrenceUsage,
-                ParserFragments.EVENT_OCCURRENCE_USAGE)) {
-            this.declarations.serializeUserKeywords(eventOccurrenceUsage);
-        }
+        this.declarations.serializeUserKeywords(eventOccurrenceUsage);
     }
 }
