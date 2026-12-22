@@ -14,6 +14,7 @@ package org.eclipse.syson.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.eclipse.emf.ecore.util.ECrossReferenceAdapter;
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.emfjson.resource.JsonResourceFactoryImpl;
 import org.eclipse.syson.services.api.IDefaultSysMLMoveElementService;
+import org.eclipse.syson.services.api.IDeletionMessageService;
 import org.eclipse.syson.services.api.ISysMLMoveElementCheckerService;
 import org.eclipse.syson.services.api.ISysMLMoveElementServiceDelegate;
 import org.eclipse.syson.services.api.MoveStatus;
@@ -257,7 +259,7 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
         this.addInPackage(p1, pack);
         Package p2 = SysmlFactory.eINSTANCE.createPackage();
         this.addInPackage(p2, pack);
-        DefaultSysMLMoveElementService defaultMoveElementService = new DefaultSysMLMoveElementService(new CapturingMoveElementCheckerService(MoveStatus.buildFailure("Forbidden")), new IFeedbackMessageService.NoOp());
+        DefaultSysMLMoveElementService defaultMoveElementService = new DefaultSysMLMoveElementService(new CapturingMoveElementCheckerService(MoveStatus.buildFailure("Forbidden")), new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class)));
 
         MoveStatus moveStatus = defaultMoveElementService.moveSemanticElement(p1, p2);
 
@@ -273,7 +275,7 @@ public class SysMLMoveElementServiceTest extends AbstractServiceTest {
     }
 
     private DefaultSysMLMoveElementService createDefaultMoveElementService() {
-        return new DefaultSysMLMoveElementService(new SysMLMoveElementCheckerService(e -> this.readOnlyElements.contains(e)), new IFeedbackMessageService.NoOp());
+        return new DefaultSysMLMoveElementService(new SysMLMoveElementCheckerService(e -> this.readOnlyElements.contains(e)), new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class)));
     }
 
     /**

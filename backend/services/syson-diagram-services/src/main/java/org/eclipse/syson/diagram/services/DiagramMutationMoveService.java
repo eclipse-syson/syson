@@ -31,6 +31,7 @@ import org.eclipse.syson.services.api.ISysMLMoveElementService;
 import org.eclipse.syson.services.api.MoveStatus;
 import org.eclipse.syson.sysml.ConstraintUsage;
 import org.eclipse.syson.sysml.Element;
+import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.OwningMembership;
 import org.eclipse.syson.sysml.RequirementConstraintKind;
 import org.eclipse.syson.sysml.SysmlFactory;
@@ -58,13 +59,13 @@ public class DiagramMutationMoveService {
     private final DeleteService deleteService;
 
     public DiagramMutationMoveService(IFeedbackMessageService feedbackMessageService, ILabelService labelService, ISysMLMoveElementService moveService,
-            DiagramMutationExposeService diagramMutationElementService, DiagramQueryElementService diagramQueryElementService) {
+            DiagramMutationExposeService diagramMutationElementService, DiagramQueryElementService diagramQueryElementService, DeleteService deleteService) {
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.labelService = Objects.requireNonNull(labelService);
         this.moveService = Objects.requireNonNull(moveService);
         this.diagramMutationElementService = Objects.requireNonNull(diagramMutationElementService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
-        this.deleteService = new DeleteService(this.feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
     }
 
     public void moveElement(Element droppedElement, Node droppedNode, Element targetElement, Node targetNode, IEditingContext editingContext, DiagramContext diagramContext,
@@ -88,6 +89,24 @@ public class DiagramMutationMoveService {
         membership.getOwnedRelatedElement().add(droppedConstraint);
         membership.setKind(kind);
         requirement.getOwnedRelationship().add(membership);
+        if (oldMembership instanceof OwningMembership owningMembership) {
+            this.deleteService.deleteFromModel(owningMembership);
+        }
+    }
+
+    /**
+     * Moves a constraint to a generic constraint compartment and deletes its previous owning membership after the move.
+     *
+     * @param droppedConstraint
+     *            the constraint to move
+     * @param targetElement
+     *            the constraint definition or usage that will own the dropped constraint
+     */
+    public void moveConstraintInConstraintCompartment(ConstraintUsage droppedConstraint, Element targetElement) {
+        EObject oldMembership = droppedConstraint.eContainer();
+        FeatureMembership membership = SysmlFactory.eINSTANCE.createFeatureMembership();
+        membership.getOwnedRelatedElement().add(droppedConstraint);
+        targetElement.getOwnedRelationship().add(membership);
         if (oldMembership instanceof OwningMembership owningMembership) {
             this.deleteService.deleteFromModel(owningMembership);
         }

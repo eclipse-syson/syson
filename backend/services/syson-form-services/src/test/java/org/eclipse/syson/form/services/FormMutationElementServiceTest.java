@@ -13,6 +13,7 @@
 package org.eclipse.syson.form.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -20,6 +21,7 @@ import java.util.stream.Stream;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.ILabelService;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.sysml.AnalysisCaseDefinition;
 import org.eclipse.syson.sysml.AnalysisCaseUsage;
 import org.eclipse.syson.sysml.CalculationDefinition;
@@ -56,7 +58,7 @@ public class FormMutationElementServiceTest {
     @BeforeEach
     public void setUp() {
         FormQueryElementService formQueryElementService = new FormQueryElementService(List.of(), element -> false, List.of(), new ILabelService.NoOp());
-        this.formMutationElementService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), formQueryElementService);
+        this.formMutationElementService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), formQueryElementService, mock(DeleteService.class));
     }
 
     @Test

@@ -76,5 +76,18 @@ private GroupDescription createNestedExpressionsPropertiesGroup() {
 <2> `getPotentialExpressionOwner()` identifies an editable element that can contain an expression but does not have one yet; the label selects creation or editing mode accordingly. `getObjectId()` provides the target element identifier.
 <3> AQL service to retrieve the textual value of the attribute expression.
 
+[#customize-deletion-messages]
+== Customize deletion messages
+
+Semantic deletion uses `org.eclipse.syson.services.api.IDeletionMessageService` to format warnings when a parameter's local configuration is cleared or a redefinition cycle prevents a deletion.
+The default provider loads the bundled SysON catalog for `spring.mvc.locale`, with English as the fallback.
+
+To customize these warnings, contribute a Spring bean implementing `IDeletionMessageService` and mark it `@Primary`.
+
+* `getParameterConfigurationClearedMessage(String)` receives the qualified parameter name captured before its local configuration is cleared.
+* `getDeletionCancelledByRedefinitionCycleMessage(String, String)` receives the selected element's document-qualified location and the closed redefinition path.
+
+The provider returns the warning text. The deletion service controls the model changes and publishes the warning.
+
 Interested in extending {product}?
 Feel free to xref:ROOT:help.adoc[contact us] for more details.
