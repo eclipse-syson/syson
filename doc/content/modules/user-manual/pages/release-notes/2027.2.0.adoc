@@ -16,6 +16,12 @@
 
 ** Use _Show in > Textual Editor_ on a diagram node or edge to open its underlying SysML element in the textual editor and reveal its declaration.
 
+* For application developers:
+
+** Downstream applications can customize the warnings shown when a parameter is cleared or a deletion is canceled because of a redefinition cycle.
+Provide a Java message service to use your application's terminology.
+See xref:developer-guide:extend.adoc#customize-deletion-messages[Customize deletion messages] and https://github.com/eclipse-syson/syson/issues/2751[issue #2751].
+
 == Technical details
 
 * For technical details on this {product} release, including breaking changes, please refer to the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog].

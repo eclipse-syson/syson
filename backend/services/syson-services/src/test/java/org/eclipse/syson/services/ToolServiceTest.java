@@ -125,7 +125,7 @@ class ToolServiceTest {
     }
 
     private ToolService createService(IIdentityService identityService) {
-        return new ToolService(identityService, mock(IObjectSearchService.class), mock(IFeedbackMessageService.class), mock(ISysMLMoveElementService.class));
+        return new ToolService(identityService, mock(IObjectSearchService.class), mock(IFeedbackMessageService.class), mock(ISysMLMoveElementService.class), mock(DeleteService.class));
     }
 
     private Node node(String id) {

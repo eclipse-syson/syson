@@ -17,8 +17,8 @@ import java.util.Objects;
 import org.eclipse.sirius.components.collaborative.api.IRepresentationMetadataPersistenceService;
 import org.eclipse.sirius.components.collaborative.api.IRepresentationPersistenceService;
 import org.eclipse.sirius.components.collaborative.diagrams.api.IDiagramCreationService;
-import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IRepresentationDescriptionSearchService;
+import org.eclipse.syson.services.DeleteService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -29,13 +29,22 @@ import org.springframework.stereotype.Service;
 @Service
 record SysMLv2EditServiceExtraServices(IDiagramCreationService diagramCreationService, IRepresentationDescriptionSearchService representationDescriptionSearchService,
         IRepresentationMetadataPersistenceService representationMetadataPersistenceService, IRepresentationPersistenceService representationPersistenceService,
-        IFeedbackMessageService feedbackMessageService) {
+        DeleteService deleteService) {
 
+    /**
+     * Validates the required services used by the semantic editor.
+     *
+     * @param diagramCreationService the service for diagram creation
+     * @param representationDescriptionSearchService the service for representation description lookup
+     * @param representationMetadataPersistenceService the service for representation metadata persistence
+     * @param representationPersistenceService the service for representation persistence
+     * @param deleteService the service performing semantic deletion
+     */
     public SysMLv2EditServiceExtraServices {
         Objects.requireNonNull(diagramCreationService);
         Objects.requireNonNull(representationDescriptionSearchService);
         Objects.requireNonNull(representationMetadataPersistenceService);
         Objects.requireNonNull(representationPersistenceService);
-        Objects.requireNonNull(feedbackMessageService);
+        Objects.requireNonNull(deleteService);
     }
 }

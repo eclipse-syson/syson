@@ -14,6 +14,7 @@ package org.eclipse.syson.table.configurations.view.expressions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
 
 import java.time.Duration;
 import java.util.List;
@@ -46,6 +47,8 @@ import org.eclipse.syson.application.expressions.dto.FeatureValueExpressionPrope
 import org.eclipse.syson.application.expressions.services.DeleteExpressionEventHandler;
 import org.eclipse.syson.application.expressions.services.ExpressionTextualRepresentationEventHandler;
 import org.eclipse.syson.services.ContextualFeatureChain;
+import org.eclipse.syson.services.DeleteService;
+import org.eclipse.syson.services.api.IDeletionMessageService;
 import org.eclipse.syson.sysml.AttributeUsage;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Expression;
@@ -155,7 +158,7 @@ public class CTVExpressionEventHandlersTest {
         ICollaborativeMessageService messageService = new ICollaborativeMessageService.NoOp();
         CTVCreateExpressionEventHandler createHandler = new CTVCreateExpressionEventHandler(searchService, new ElementIdentityService(), messageService,
                 new IntegerExpressionEditor(), new SimpleMeterRegistry());
-        CTVDeleteExpressionEventHandler deleteHandler = new CTVDeleteExpressionEventHandler(searchService, messageService, new IFeedbackMessageService.NoOp());
+        CTVDeleteExpressionEventHandler deleteHandler = new CTVDeleteExpressionEventHandler(searchService, messageService, new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class)));
         CreateExpressionInput createInput = new CreateExpressionInput(UUID.randomUUID(), this.editingContext.getId(), TARGET_ID, "2", null);
         Sinks.One<IPayload> createPayload = Sinks.one();
         Sinks.Many<ChangeDescription> createChanges = Sinks.many().unicast().onBackpressureBuffer();
@@ -232,7 +235,7 @@ public class CTVExpressionEventHandlersTest {
         var chain = new ContextualFeatureChain(context, List.of(attribute));
         IObjectSearchService searchService = new TargetObjectSearchService(chain);
         var readHandler = new CTVExpressionTextualRepresentationEventHandler(searchService);
-        var deleteHandler = new CTVDeleteExpressionEventHandler(searchService, new ICollaborativeMessageService.NoOp(), new IFeedbackMessageService.NoOp());
+        CTVDeleteExpressionEventHandler deleteHandler = new CTVDeleteExpressionEventHandler(searchService, new ICollaborativeMessageService.NoOp(), new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class)));
         var queryService = new MetamodelQueryElementService();
         ExpressionTextualRepresentationInput readInput = new ExpressionTextualRepresentationInput(UUID.randomUUID(), this.editingContext.getId(), TARGET_ID);
         Sinks.One<IPayload> readPayload = Sinks.one();
@@ -311,12 +314,12 @@ public class CTVExpressionEventHandlersTest {
         List<IEditingContextEventHandler> historicalHandlers = List.of(
                 new CreateExpressionEventHandler(searchService, identityService, expressionEditor, messageService, registry),
                 new EditExpressionEventHandler(searchService, identityService, messageService, expressionEditor, registry),
-                new DeleteExpressionEventHandler(searchService, messageService, new IFeedbackMessageService.NoOp()),
+                new DeleteExpressionEventHandler(searchService, messageService, new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class))),
                 new ExpressionTextualRepresentationEventHandler(searchService));
         List<IEditingContextEventHandler> tableHandlers = List.of(
                 new CTVCreateExpressionEventHandler(searchService, identityService, messageService, expressionEditor, registry),
                 new CTVEditExpressionEventHandler(searchService, identityService, messageService, expressionEditor, registry),
-                new CTVDeleteExpressionEventHandler(searchService, messageService, new IFeedbackMessageService.NoOp()),
+                new CTVDeleteExpressionEventHandler(searchService, messageService, new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class))),
                 new CTVExpressionTextualRepresentationEventHandler(searchService));
         List<IInput> inputs = List.of(
                 new CreateExpressionInput(UUID.randomUUID(), this.editingContext.getId(), TARGET_ID, "2", null),

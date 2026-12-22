@@ -43,7 +43,6 @@ import org.eclipse.sirius.components.representations.MessageLevel;
 import org.eclipse.sirius.components.view.diagram.DiagramDescription;
 import org.eclipse.sirius.components.view.emf.IViewRepresentationDescriptionSearchService;
 import org.eclipse.syson.model.services.ModelQueryElementService;
-import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.UtilService;
 import org.eclipse.syson.services.api.SiriusWebCoreServices;
 import org.eclipse.syson.sysml.CaseDefinition;
@@ -53,12 +52,10 @@ import org.eclipse.syson.sysml.ConstraintUsage;
 import org.eclipse.syson.sysml.Definition;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.Membership;
-import org.eclipse.syson.sysml.OwningMembership;
 import org.eclipse.syson.sysml.RequirementConstraintKind;
 import org.eclipse.syson.sysml.RequirementDefinition;
 import org.eclipse.syson.sysml.RequirementUsage;
 import org.eclipse.syson.sysml.SubjectMembership;
-import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.Usage;
 import org.eclipse.syson.sysml.ViewUsage;
 import org.eclipse.syson.sysml.metamodel.helper.EMFUtils;
@@ -91,8 +88,6 @@ public class DiagramMutationDndService {
 
     private final ModelQueryElementService modelQueryElementService;
 
-    private final DeleteService deleteService;
-
     private final UtilService utilService;
 
     public DiagramMutationDndService(SiriusWebCoreServices siriusWebCoreServices, IViewRepresentationDescriptionSearchService viewRepresentationDescriptionSearchService,
@@ -105,7 +100,6 @@ public class DiagramMutationDndService {
         this.diagramMutationExposeService = Objects.requireNonNull(diagramMutationExposeService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
         this.modelQueryElementService = Objects.requireNonNull(modelQueryElementService);
-        this.deleteService = new DeleteService(this.siriusWebCoreServices.feedbackMessageService());
         this.utilService = new UtilService();
     }
 
@@ -390,13 +384,7 @@ public class DiagramMutationDndService {
         if (targetElement instanceof ConstraintUsage || targetElement instanceof ConstraintDefinition) {
             for (DropPair dropPair : this.getDropPairs(droppedElements, droppedNodes)) {
                 if (dropPair.droppedElement() instanceof ConstraintUsage droppedConstraint) {
-                    var oldMembership = droppedConstraint.eContainer();
-                    var membership = SysmlFactory.eINSTANCE.createFeatureMembership();
-                    membership.getOwnedRelatedElement().add(droppedConstraint);
-                    targetElement.getOwnedRelationship().add(membership);
-                    if (oldMembership instanceof OwningMembership owningMembership) {
-                        this.deleteService.deleteFromModel(owningMembership);
-                    }
+                    this.diagramMutationMoveService.moveConstraintInConstraintCompartment(droppedConstraint, targetElement);
                     this.diagramMutationElementService.createView(dropPair.droppedElement(), editingContext, diagramContext, targetNode, convertedNodes);
                     diagramContext.viewDeletionRequests().add(ViewDeletionRequest.newViewDeletionRequest().elementId(dropPair.droppedNode().getId()).build());
                     if (result == null) {

@@ -39,6 +39,7 @@ import org.eclipse.sirius.components.diagrams.Diagram;
 import org.eclipse.sirius.components.diagrams.Node;
 import org.eclipse.sirius.components.diagrams.description.NodeDescription;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.api.SiriusWebCoreServices;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.junit.jupiter.api.Test;
@@ -102,7 +103,7 @@ public class DiagramMutationExposeServiceTest {
         var coreServices = mock(SiriusWebCoreServices.class);
         when(coreServices.feedbackMessageService()).thenReturn(mock(IFeedbackMessageService.class));
         when(coreServices.objectSearchService()).thenReturn(mock(IObjectSearchService.class));
-        var service = spy(new DiagramMutationExposeService(coreServices, mock(DiagramMutationElementService.class), mock(DiagramQueryElementService.class), mock(DiagramQueryExposeService.class)));
+        DiagramMutationExposeService service = spy(new DiagramMutationExposeService(coreServices, mock(DiagramMutationElementService.class), mock(DiagramQueryElementService.class), mock(DiagramQueryExposeService.class), mock(DeleteService.class)));
         doAnswer(invocation -> invocation.getArgument(0)).when(service).expose(any(), same(editingContext), isNull(), isNull(), anyMap());
 
         service.addExistingConnectedElements(List.of(nestedUsage), editingContext, null, List.of(), Map.of());
@@ -137,7 +138,7 @@ public class DiagramMutationExposeServiceTest {
         var coreServices = mock(SiriusWebCoreServices.class);
         when(coreServices.feedbackMessageService()).thenReturn(mock(IFeedbackMessageService.class));
         when(coreServices.objectSearchService()).thenReturn(mock(IObjectSearchService.class));
-        var service = spy(new DiagramMutationExposeService(coreServices, mock(DiagramMutationElementService.class), mock(DiagramQueryElementService.class), mock(DiagramQueryExposeService.class)));
+        DiagramMutationExposeService service = spy(new DiagramMutationExposeService(coreServices, mock(DiagramMutationElementService.class), mock(DiagramQueryElementService.class), mock(DiagramQueryExposeService.class), mock(DeleteService.class)));
         var dependency = SysmlFactory.eINSTANCE.createDependency();
         dependency.getClient().add(comment);
         dependency.getSupplier().addAll(List.of(nestedUsage, superclassifier, annotatedElement));

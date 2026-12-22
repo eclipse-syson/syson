@@ -13,6 +13,7 @@
 package org.eclipse.syson.application.impactanalysis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import org.eclipse.sirius.components.datatree.DataTreeNode;
 import org.eclipse.sirius.web.application.editingcontext.EditingContext;
 import org.eclipse.syson.AbstractIntegrationTests;
 import org.eclipse.syson.services.DeleteService;
+import org.eclipse.syson.services.api.IDeletionMessageService;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.sysml.FeatureMembership;
 import org.eclipse.syson.sysml.FeatureValue;
@@ -482,7 +484,7 @@ public class DeletionImpactLabelsIntegrationTests extends AbstractIntegrationTes
     private ChangeDescription recordDeletion(Element... elements) {
         ChangeRecorder recorder = new ChangeRecorder();
         recorder.beginRecording(this.domain.getResourceSet().getResources());
-        DeleteService deleteService = new DeleteService(new IFeedbackMessageService.NoOp());
+        DeleteService deleteService = new DeleteService(new IFeedbackMessageService.NoOp(), mock(IDeletionMessageService.class));
         for (Element element : elements) {
             deleteService.deleteFromModel(element);
         }

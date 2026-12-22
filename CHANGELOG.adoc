@@ -37,6 +37,10 @@ Replace `SysMLWeightProvider.registry()` with `new SysMLWeightProvider().registr
 Replace `TextualViewDescription.isEligible(document)` with `new TextualViewDescription().isEligible(document)`, or reuse an existing description instance.
 The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed; direct adapter lookups can use `EcoreUtil.getExistingAdapter(resourceSet, TextualDocumentChangeTracker.class)` and cast the result to `TextualDocumentChangeTracker`.
 
+- https://github.com/eclipse-syson/syson/issues/2751[#2751] [services] Inject the Spring bean `DeleteService` into callers of semantic deletion. When constructing `DeleteService` or `DeletionPlan` directly, supply an `IDeletionMessageService` alongside the feedback service.
+Pass a `DeleteService` to the constructors of `DefaultSysMLMoveElementService`, `ToolService`, `FormMutationElementService`, `DiagramMutationToolService`, `DiagramMutationMoveService`, `DiagramMutationExposeService`, `DeleteExpressionEventHandler`, `CTVDeleteExpressionEventHandler`, `RTVMutationServices`, and `RTVTableCreateRequirementToolExecutor`.
+Keep the feedback service argument for `ToolService`, `FormMutationElementService`, `DiagramMutationToolService` and `DiagramMutationMoveService`, which also publish their own feedback.
+
 === Dependency update
 
 === Bug fixes
@@ -52,6 +56,8 @@ The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed;
 - https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
 
 === New features
+
+- https://github.com/eclipse-syson/syson/issues/2751[#2751] [services] Let downstream applications customize semantic deletion warnings through a Spring bean implementing `IDeletionMessageService`.
 
 == v2026.12.0
 

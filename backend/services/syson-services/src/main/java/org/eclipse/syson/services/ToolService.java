@@ -47,12 +47,12 @@ public class ToolService {
 
     protected final UtilService utilService;
 
-    public ToolService(IIdentityService identityService, IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService, ISysMLMoveElementService moveService) {
+    public ToolService(IIdentityService identityService, IObjectSearchService objectSearchService, IFeedbackMessageService feedbackMessageService, ISysMLMoveElementService moveService, DeleteService deleteService) {
         this.identityService = Objects.requireNonNull(identityService);
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.feedbackMessageService = Objects.requireNonNull(feedbackMessageService);
         this.moveService = Objects.requireNonNull(moveService);
-        this.deleteService = new DeleteService(this.feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
     }
 

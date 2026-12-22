@@ -33,6 +33,7 @@ import org.eclipse.sirius.web.application.editingcontext.EditingContext;
 import org.eclipse.syson.form.services.FormMutationElementService;
 import org.eclipse.syson.form.services.FormQueryElementService;
 import org.eclipse.syson.form.services.aql.FormMutationAQLService;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.sysml.SysmlFactory;
 import org.eclipse.syson.sysml.SysmlPackage;
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ public class SysONDetailsViewDescriptionProviderTest {
         assertThat(widgets).hasSize(2);
 
         var queryService = new FormQueryElementService(List.of(), element -> false, List.of(), new ILabelService.NoOp());
-        var mutationService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), queryService);
+        FormMutationElementService mutationService = new FormMutationElementService(new IFeedbackMessageService.NoOp(), queryService, mock(DeleteService.class));
         var interpreter = new AQLInterpreter(List.of(), List.of(new FormMutationAQLService(mutationService)), List.of(SysmlPackage.eINSTANCE, EcorePackage.eINSTANCE));
         for (var widget : widgets) {
             var subsetting = SysmlFactory.eINSTANCE.createSubsetting();

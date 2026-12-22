@@ -99,13 +99,13 @@ public class DiagramMutationExposeService {
     private final NodeDescriptionService nodeDescriptionService;
 
     public DiagramMutationExposeService(SiriusWebCoreServices siriusWebCoreServices, DiagramMutationElementService diagramMutationElementService, DiagramQueryElementService diagramQueryElementService,
-            DiagramQueryExposeService diagramQueryExposeService) {
+            DiagramQueryExposeService diagramQueryExposeService, DeleteService deleteService) {
         this.siriusWebCoreServices = Objects.requireNonNull(siriusWebCoreServices);
         this.diagramMutationElementService = Objects.requireNonNull(diagramMutationElementService);
         this.diagramQueryElementService = Objects.requireNonNull(diagramQueryElementService);
         this.diagramQueryExposeService = Objects.requireNonNull(diagramQueryExposeService);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
-        this.deleteService = new DeleteService(this.siriusWebCoreServices.feedbackMessageService());
+        this.deleteService = Objects.requireNonNull(deleteService);
         this.utilService = new UtilService();
         this.nodeDescriptionService = new NodeDescriptionService(siriusWebCoreServices.objectSearchService(), Collections.singletonMap(DiagramQueryCache.VARIABLE_NAME, null));
     }

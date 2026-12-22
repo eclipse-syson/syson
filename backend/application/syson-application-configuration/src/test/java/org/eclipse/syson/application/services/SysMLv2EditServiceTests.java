@@ -12,6 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.application.services;
 
+import static org.mockito.Mockito.mock;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,7 +37,6 @@ import org.eclipse.sirius.components.collaborative.api.IRepresentationPersistenc
 import org.eclipse.sirius.components.collaborative.diagrams.api.IDiagramCreationService;
 import org.eclipse.sirius.components.core.api.IDefaultEditService;
 import org.eclipse.sirius.components.core.api.IEditingContext;
-import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IRepresentationDescriptionSearchService;
@@ -46,6 +47,7 @@ import org.eclipse.sirius.web.domain.boundedcontexts.semanticdata.SemanticData;
 import org.eclipse.sirius.web.library.domain.Library;
 import org.eclipse.sirius.web.library.domain.LibraryId;
 import org.eclipse.sirius.web.library.domain.services.api.ILibrarySearchService;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.api.ISysONResourceService;
 import org.eclipse.syson.sysml.Namespace;
 import org.junit.jupiter.api.BeforeEach;
@@ -192,7 +194,7 @@ public class SysMLv2EditServiceTests {
                         new IRepresentationDescriptionSearchService.NoOp(),
                         new IRepresentationMetadataPersistenceService.NoOp(),
                         new IRepresentationPersistenceService.NoOp(),
-                        new IFeedbackMessageService.NoOp()));
+                        mock(DeleteService.class)));
         this.editingContext = createEditingContext(createSysMLResource(this.documentIdForSysMLResource), createNonSysMLResource(this.documentIdForNonSysMLResource));
     }
 

@@ -13,6 +13,7 @@
 package org.eclipse.syson.diagram.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -23,6 +24,7 @@ import org.eclipse.sirius.components.core.api.ILabelService;
 import org.eclipse.sirius.components.core.api.labels.StyledString;
 import org.eclipse.sirius.components.representations.Message;
 import org.eclipse.sirius.components.representations.MessageLevel;
+import org.eclipse.syson.services.DeleteService;
 import org.eclipse.syson.services.api.ISysMLMoveElementService;
 import org.eclipse.syson.services.api.MoveStatus;
 import org.eclipse.syson.sysml.Element;
@@ -105,7 +107,7 @@ public class DiagramMutationToolServiceTest {
             labelService.withLabel(thirdObject, thirdLabel);
         }
 
-        DiagramMutationToolService service = new DiagramMutationToolService(feedbackMessageService, moveService, labelService);
+        DiagramMutationToolService service = new DiagramMutationToolService(feedbackMessageService, moveService, labelService, mock(DeleteService.class));
         return new TestServices(service, moveService, feedbackMessageService);
     }
 

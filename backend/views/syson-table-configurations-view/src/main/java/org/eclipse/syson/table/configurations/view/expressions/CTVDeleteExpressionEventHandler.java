@@ -21,7 +21,6 @@ import org.eclipse.sirius.components.collaborative.api.IEditingContextEventHandl
 import org.eclipse.sirius.components.collaborative.messages.ICollaborativeMessageService;
 import org.eclipse.sirius.components.core.api.ErrorPayload;
 import org.eclipse.sirius.components.core.api.IEditingContext;
-import org.eclipse.sirius.components.core.api.IFeedbackMessageService;
 import org.eclipse.sirius.components.core.api.IInput;
 import org.eclipse.sirius.components.core.api.IObjectSearchService;
 import org.eclipse.sirius.components.core.api.IPayload;
@@ -57,12 +56,20 @@ public class CTVDeleteExpressionEventHandler implements IEditingContextEventHand
      * @param objectSearchService the service resolving contextual feature chains
      * @param messageService the service providing request error messages
      * @param feedbackMessageService the service reporting cancelled deletions
+     * @param deletionMessageService the service providing deletion messages
      */
-    public CTVDeleteExpressionEventHandler(IObjectSearchService objectSearchService, ICollaborativeMessageService messageService, IFeedbackMessageService feedbackMessageService) {
+    /**
+     * Creates the handler deleting expressions from configuration tables.
+     *
+     * @param objectSearchService the service for expression lookup
+     * @param messageService the service for collaborative operation messages
+     * @param deleteService the service performing semantic deletion
+     */
+    public CTVDeleteExpressionEventHandler(IObjectSearchService objectSearchService, ICollaborativeMessageService messageService, DeleteService deleteService) {
         this.objectSearchService = Objects.requireNonNull(objectSearchService);
         this.metamodelQueryElementService = new MetamodelQueryElementService();
         this.messageService = Objects.requireNonNull(messageService);
-        this.deleteService = new DeleteService(feedbackMessageService);
+        this.deleteService = Objects.requireNonNull(deleteService);
     }
 
     /**
