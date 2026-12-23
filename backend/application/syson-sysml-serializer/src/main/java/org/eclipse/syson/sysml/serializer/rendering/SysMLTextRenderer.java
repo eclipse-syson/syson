@@ -151,15 +151,20 @@ public final class SysMLTextRenderer implements IElementDispatch {
                 siblings.indexOf(relationship));
     }
 
-    /** Renders a body relationship in its membership syntax; implied relationships are skipped. */
+    /** Renders and traces a body relationship in its membership syntax; implied relationships are skipped. */
     @Override
     public void serializeRelationship(final Relationship relationship,
             final List<Relationship> siblings, final int relationshipIndex) {
         if (relationship.isImplied()) {
             return;
         }
-        this.rendererRegistry.serializeRelationship(relationship, siblings,
-                relationshipIndex);
+        final ITextOutput output = this.context.output();
+        output.beginElement(relationship);
+        try {
+            this.rendererRegistry.serializeRelationship(relationship, siblings, relationshipIndex);
+        } finally {
+            output.endElement(relationship);
+        }
     }
 
     /** Writes the generic declaration of {@code element}, bypassing the registry rules. */

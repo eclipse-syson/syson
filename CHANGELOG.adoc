@@ -57,6 +57,7 @@ Lines are one-based, columns are zero-based Unicode code-point offsets, and the 
 === Bug fixes
 
 - https://github.com/eclipse-syson/syson/issues/2868[#2868] [export] Preserve user-defined keywords before `exhibit`, `event` and `message` when exporting SysML text.
+- https://github.com/eclipse-syson/syson/issues/2856[#2856] [textual-view] Action Show In > Textual Editor on a subsetting doesn't reveal the subsetting position.
 
 === Improvements
 

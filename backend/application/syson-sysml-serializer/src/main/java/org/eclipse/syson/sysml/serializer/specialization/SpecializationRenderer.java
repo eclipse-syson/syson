@@ -149,7 +149,7 @@ public final class SpecializationRenderer {
                     this.writeMultiplicity(element, facts, previousKind == ClauseKind.REDEFINITION);
                 }
             } else if (includeReferenceSpecializations || !clause.kind().singleTarget()) {
-                this.clauseRenderer.writeClause(element, clause, facts.rawMultiplicity());
+                this.clauseRenderer.writeClause(clause, facts.rawMultiplicity());
                 previousKind = clause.kind();
             }
             if (index == modifierSlot) {

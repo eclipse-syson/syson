@@ -281,15 +281,6 @@ public final class SpecializationClausePlanner {
      *            the items listed in the clause
      */
     public record SpecializationClause(ClauseKind kind, boolean keyword, List<SourceItem> items) {
-
-        /**
-         * Returns the target names listed in the clause.
-         *
-         * @return the names, in source order
-         */
-        List<String> names() {
-            return this.items.stream().flatMap(item -> item.names().stream()).toList();
-        }
     }
 
     /**

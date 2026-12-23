@@ -133,8 +133,8 @@ test.describe('diagram - Show in Textual Editor', () => {
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('part def Vehicle');
   });
 
-  // An inline specialization opens the containing model even when the editor cannot locate the relationship itself.
-  test('opens the model underlying a specialization edge', async ({ page }) => {
+  // The edge must reveal the inline subclassification rather than either of its endpoint declarations.
+  test('reveals the clause underlying a specialization edge', async ({ page }) => {
     const edge = new PlaywrightEdge(page);
     const diagramId = await edge.edgeLocator.getAttribute('data-id');
     const explorer = new PlaywrightExplorer(page);
@@ -142,12 +142,13 @@ test.describe('diagram - Show in Textual Editor', () => {
     const sportsCarId = await (await explorer.getTreeItemLabel('SportsCar')).getAttribute('data-treeitemid');
     await edge.openPalette();
     await openShowIn(page);
-    const result = await openTextualEditor(page);
+    const result = await expectTextualReveal(page);
     expect(result.objectId).not.toBe(diagramId);
     expect(result.objectId).not.toBe(vehicleId);
     expect(result.objectId).not.toBe(sportsCarId);
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('SportsCar :> Vehicle');
-    await expect(page.getByText('The declaration could not be located in the displayed text.')).toBeVisible();
+    const range = result.content.elementRanges.find((candidate) => candidate.elementId === result.objectId);
+    expect(range && result.content.text.slice(range.start, range.end)).toBe(':> Vehicle');
   });
 
   // Opening a different element in the same document must activate the existing textual representation.

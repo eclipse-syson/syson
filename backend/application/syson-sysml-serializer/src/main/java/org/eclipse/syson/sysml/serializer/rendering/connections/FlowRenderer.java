@@ -355,16 +355,21 @@ public final class FlowRenderer {
 
     /** Writes {@code source to target} from the two flow or message ends. */
     private void writeSourceToTarget(final ITextOutput output, final List<Element> ends) {
-        this.writeEndpointReference(output, this.referenceResolver.endpointPath(ends.get(0)), ends.get(0));
+        this.writeEndpointReference(output, ends.get(0));
         output.space().token(SysMLTokens.TO_KEYWORD).space();
-        this.writeEndpointReference(output, this.referenceResolver.endpointPath(ends.get(1)), ends.get(1));
+        this.writeEndpointReference(output, ends.get(1));
     }
 
-    /** Writes a reference traced to {@code contextElement}; writes nothing for a blank reference. */
-    private void writeEndpointReference(final ITextOutput output, final String reference,
-            final Element contextElement) {
+    /** Writes and traces the endpoint's full path, leaving the endpoint untraced if there is no path. */
+    private void writeEndpointReference(final ITextOutput output, final Element endpoint) {
+        final String reference = this.referenceResolver.endpointPath(endpoint);
         if (!reference.isBlank()) {
-            output.referenceText(reference, () -> this.referenceWriter.referenceOccurrences(contextElement, reference));
+            output.beginElement(endpoint);
+            try {
+                output.referenceText(reference, () -> this.referenceWriter.referenceOccurrences(endpoint, reference));
+            } finally {
+                output.endElement(endpoint);
+            }
         }
     }
 
