@@ -13,10 +13,15 @@ node ./scripts/update-sirius-web.js YYYY.MM.X
 ----
 
 Use the Sirius Web version for `YYYY.MM.X`.
+
 The script updates `sirius.web.version` in `pom.xml`, installs the matching `@eclipse-sirius` frontend packages in `frontend/syson` and `frontend/syson-components`, stages all changes, and creates a signed-off `[releng] Switch to Sirius Web YYYY.MM.X` commit.
+
 Keep the Sirius Web bump in this dedicated commit, separate from the `[releng] Bump version to YYYY.MM.X` release commit.
+
 Update the `CHANGELOG.adoc` file with the Sirius Web version.
+
 Update the `doc/content/modules/developer-guide/pages/release-process.adoc` file if the Sirius Web update requires changes to the release process.
+
 Review the dependency and lockfile changes, test SysON locally, and open a pull request for the update.
 
 == Prepare the release pull request
