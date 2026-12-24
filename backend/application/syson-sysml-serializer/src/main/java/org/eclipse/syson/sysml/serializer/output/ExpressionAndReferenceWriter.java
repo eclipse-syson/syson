@@ -373,15 +373,39 @@ public final class ExpressionAndReferenceWriter {
             final String... targetReferenceNames) {
         final String updatedText = this.expressions
                 .updatedReferenceText(element, text);
-        return output.referenceText(updatedText, () -> this.visibleRelationshipReferenceOccurrences(element, updatedText,
-                relationshipClass, targetReferenceNames));
+        return output.referenceText(updatedText, () -> {
+            final List<Relationship> relationships = this.navigation.ownedRelationships(element).stream()
+                    .filter(relationship -> this.navigation.isMetaclass(relationship, relationshipClass))
+                    .toList();
+            return this.visibleRelationshipReferenceOccurrences(element, updatedText, relationships, targetReferenceNames);
+        });
     }
 
+    /**
+     * Writes the targets of one relationship with references from that relationship and its owned elements.
+     * Each relationship in a comma-separated clause has its own scope for linking and updating target names.
+     *
+     * @param output
+     *            the output receiving the text
+     * @param text
+     *            the rendered target list of the relationship
+     * @param relationship
+     *            the relationship holding the targets
+     * @param targetReferenceNames
+     *            the EMF references of the relationship that hold the targets
+     * @return {@code output}
+     */
+    public ITextOutput writeRelationshipTargets(final ITextOutput output, final String text,
+            final Relationship relationship, final String... targetReferenceNames) {
+        final String updatedText = this.expressions.updatedReferenceText(relationship, text);
+        return output.referenceText(updatedText, () -> this.visibleRelationshipReferenceOccurrences(
+                relationship, updatedText, List.of(relationship), targetReferenceNames));
+    }
+
+    /** Collects visible references from the given relationships and the enclosing text's model scope. */
     private List<ITextOutput.Reference> visibleRelationshipReferenceOccurrences(final Element element, final String text,
-            final EClass relationshipClass, final String... targetReferenceNames) {
-        final List<Relationship> relationships = this.navigation.ownedRelationships(element);
+            final List<Relationship> relationships, final String... targetReferenceNames) {
         final List<ITextOutput.Reference> directReferences = relationships.stream()
-                .filter(relationship -> this.navigation.isMetaclass(relationship, relationshipClass))
                 .flatMap(relationship -> this.relationshipReferenceOccurrences(relationship, targetReferenceNames)
                         .distinct())
                 .toList();

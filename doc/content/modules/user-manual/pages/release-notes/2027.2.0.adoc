@@ -10,6 +10,10 @@
 
 ** Exported SysML text now keeps user-defined keywords before `exhibit`, `event` and `message`, so declarations such as `#modes exhibit state typed : Modes;` can be imported again with their metadata.
 
+* In the textual editor:
+
+** _Show in > Textual Editor_ from the Explorer or a diagram reveals the text of the selected relationship, including inline specializations such as `:> a` in `part b :> a;`. It also reveals the endpoint path of a selected flow end.
+
 == Improvements
 
 * In diagrams:

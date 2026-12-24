@@ -81,8 +81,6 @@ import org.omg.sysml.lang.sysml.TransitionUsage;
  */
 public final class SysMLTypeRendererRegistry {
 
-    private final IElementDispatch dispatch;
-
     private final ExpressionAndReferenceWriter referenceWriter;
 
     private final SerializationContext context;
@@ -157,7 +155,6 @@ public final class SysMLTypeRendererRegistry {
         this.context = context;
         this.navigation = context.modelQueries().navigation();
         this.flags = context.modelQueries().flags();
-        this.dispatch = dispatch;
         this.referenceWriter = referenceWriter;
         this.commentRenderer = comments;
         final ConnectorEndRenderer connectorEndRenderer = new ConnectorEndRenderer(names, referenceWriter, context);
@@ -416,11 +413,11 @@ public final class SysMLTypeRendererRegistry {
                 this.parserOnly(this.renderer(Relationship.class,
                         this.compactFragmentRenderer::canSerializeRootRelationshipTarget,
                         this.compactFragmentRenderer::serializeRootRelationshipTarget)),
-                // Direct parser-rule memberships reach this fallback before declarations.
+                // Element dispatch already traces these detached parser-rule relationships.
                 this.parserOnly(this.renderer(Relationship.class,
                         relationship -> relationship.eContainer() == null
                                 && !(relationship instanceof Feature),
-                        this.dispatch::serializeRelationship)));
+                        relationship -> this.serializeRelationship(relationship, List.of(), -1))));
     }
 
     /** The catch-all generic declaration, always last: every element without a more specific rule gets it. */

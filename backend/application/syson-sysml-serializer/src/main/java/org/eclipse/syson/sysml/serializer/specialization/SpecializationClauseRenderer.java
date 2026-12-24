@@ -27,6 +27,7 @@ import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
 import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationClausePlanner.SpecializationClause;
+import org.eclipse.syson.sysml.serializer.specialization.SpecializationFacts.ClauseKind;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationFacts.SourceItem;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
@@ -181,45 +182,58 @@ public final class SpecializationClauseRenderer {
     }
 
     /**
-     * Writes one clause planned by {@link SpecializationClausePlanner}: its operator, as keyword or symbol, then its
-     * targets separated by {@code , }. Redefinition targets lose a multiplicity suffix the parser may have captured
-     * with them, since the multiplicity is written at its own position.
+     * Writes a planned clause and traces each relationship separately. The first relationship includes the operator,
+     * and subsequent relationships in a comma-separated clause cover their own targets. Multiplicity is written
+     * separately by {@link SpecializationRenderer}.
      *
-     * @param element
-     *            the declared element owning the clause relationships
      * @param clause
-     *            the clause to write; never a multiplicity clause
+     *            the planned clause
      * @param rawMultiplicity
      *            the element's raw multiplicity text, used only to strip it from redefinition targets
      */
-    void writeClause(final Element element, final SpecializationClause clause, final String rawMultiplicity) {
-        final List<String> names = clause.names();
-        switch (clause.kind()) {
-            case TYPING -> this.writeTypingClause(clause, names);
-            case SUBCLASSIFICATION -> this.writeLinkedClause(
-                    this.spelling(clause, SysMLTokens.SPECIALIZES_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR),
-                    this.referenceResolver.referenceNames(names), element,
-                    SysMLPackage.eINSTANCE.getSubclassification(), SUPERCLASSIFIER, GENERAL);
-            case SUBSETTING -> this.writeLinkedClause(
-                    this.spelling(clause, SysMLTokens.SUBSETS_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR),
-                    this.referenceResolver.referenceNames(names), element,
-                    SysMLPackage.eINSTANCE.getSubsetting(), SUBSETTED_FEATURE, GENERAL);
-            case REDEFINITION -> this.writeLinkedClause(
-                    this.spelling(clause, SysMLTokens.REDEFINES_KEYWORD, SysMLTokens.REDEFINITION_OPERATOR),
-                    this.referenceResolver.referenceNames(this.withoutMultiplicitySuffix(names, rawMultiplicity)),
-                    element, SysMLPackage.eINSTANCE.getRedefinition(), REDEFINED_FEATURE, GENERAL);
-            case REFERENCE_SUBSETTING -> this.writeUnlinkedClause(
-                    this.spelling(clause, SysMLTokens.REFERENCES_KEYWORD, SysMLTokens.REFERENCE_SUBSETTING_OPERATOR),
-                    names.get(0), element);
-            case CROSS_SUBSETTING -> this.writeUnlinkedClause(
-                    this.spelling(clause, SysMLTokens.CROSSES_KEYWORD, SysMLTokens.CROSSING_OPERATOR),
-                    names.get(0), element);
-            default -> {
-                // MULTIPLICITY is written by SpecializationRenderer at its own position, so it is never passed here.
+    void writeClause(final SpecializationClause clause, final String rawMultiplicity) {
+        if (clause.kind() == ClauseKind.MULTIPLICITY) {
+            return;
+        }
+        final ITextOutput output = this.context.output().space();
+        for (int index = 0; index < clause.items().size(); index++) {
+            final SourceItem item = clause.items().get(index);
+            if (index > 0) {
+                output.token(SysMLTokens.ARGUMENT_SEPARATOR);
+            }
+            output.beginElement(item.relationship());
+            try {
+                if (index == 0) {
+                    this.writeClauseOperator(output, clause);
+                }
+                this.writeClauseTargets(output, item, rawMultiplicity);
+            } finally {
+                output.endElement(item.relationship());
             }
         }
     }
 
+    /** Writes the operator before the clause's first target, including both words of {@code defined by}. */
+    private void writeClauseOperator(final ITextOutput output, final SpecializationClause clause) {
+        final String operator = switch (clause.kind()) {
+            case TYPING -> {
+                if (clause.keyword()) {
+                    output.token(SysMLTokens.DEFINED_KEYWORD).space();
+                    yield SysMLTokens.BY_KEYWORD;
+                }
+                yield SysMLTokens.TYPE_SEPARATOR;
+            }
+            case SUBCLASSIFICATION -> this.spelling(clause, SysMLTokens.SPECIALIZES_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR);
+            case SUBSETTING -> this.spelling(clause, SysMLTokens.SUBSETS_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR);
+            case REDEFINITION -> this.spelling(clause, SysMLTokens.REDEFINES_KEYWORD, SysMLTokens.REDEFINITION_OPERATOR);
+            case REFERENCE_SUBSETTING -> this.spelling(clause, SysMLTokens.REFERENCES_KEYWORD, SysMLTokens.REFERENCE_SUBSETTING_OPERATOR);
+            case CROSS_SUBSETTING -> this.spelling(clause, SysMLTokens.CROSSES_KEYWORD, SysMLTokens.CROSSING_OPERATOR);
+            case MULTIPLICITY -> "";
+        };
+        output.token(operator).space();
+    }
+
+    /** Returns the keyword or symbolic spelling selected by the clause planner. */
     private String spelling(final SpecializationClause clause, final String keyword, final String symbol) {
         if (clause.keyword()) {
             return keyword;
@@ -227,22 +241,24 @@ public final class SpecializationClauseRenderer {
         return symbol;
     }
 
-    /** Writes {@code : types} or {@code defined by types}, linking the types of the clause's typings. */
-    private void writeTypingClause(final SpecializationClause clause, final List<String> featureTypes) {
-        final ITextOutput output = this.context.output().space();
-        if (clause.keyword()) {
-            output.token(SysMLTokens.DEFINED_KEYWORD).space().token(SysMLTokens.BY_KEYWORD).space();
-        } else {
-            output.token(SysMLTokens.TYPE_SEPARATOR).space();
+    /** Writes this relationship's targets with the reference metadata used by its clause kind. */
+    private void writeClauseTargets(final ITextOutput output, final SourceItem item, final String rawMultiplicity) {
+        List<String> names = item.names();
+        if (item.kind() == ClauseKind.REDEFINITION) {
+            names = this.withoutMultiplicitySuffix(names, rawMultiplicity);
         }
-        this.referenceWriter.writeTypingReferences(output, this.referenceResolver.referenceNames(featureTypes),
-                clause.items().stream().map(SourceItem::relationship).toList());
-    }
-
-    /** Writes {@code operator target}, linking the target only through the expression-reference occurrences. */
-    private void writeUnlinkedClause(final String operator, final String target, final Element element) {
-        final ITextOutput output = this.context.output().space().token(operator).space();
-        this.referenceWriter.writeReferenceText(output, this.referenceResolver.referenceName(target), element);
+        final String targets = this.referenceResolver.referenceNames(names);
+        final Relationship relationship = item.relationship();
+        switch (item.kind()) {
+            case TYPING -> this.referenceWriter.writeTypingReferences(output, targets, List.of(relationship));
+            case SUBCLASSIFICATION -> this.referenceWriter.writeRelationshipTargets(output, targets, relationship, SUPERCLASSIFIER, GENERAL);
+            case SUBSETTING -> this.referenceWriter.writeRelationshipTargets(output, targets, relationship, SUBSETTED_FEATURE, GENERAL);
+            case REDEFINITION -> this.referenceWriter.writeRelationshipTargets(output, targets, relationship, REDEFINED_FEATURE, GENERAL);
+            case REFERENCE_SUBSETTING, CROSS_SUBSETTING -> this.referenceWriter.writeReferenceText(output, targets, relationship);
+            default -> {
+                // Multiplicity has no relationship targets to write here.
+            }
+        }
     }
 
     /**
