@@ -121,11 +121,17 @@ describe('SysML declaration snippets', () => {
     expectDraft(nested('requirement def RequirementName {\n\t\t\t\n\t\t}'));
   });
 
-  it('does not offer declarations in a line comment', () => {
-    startDeclaration('// par');
-    pressKey(' ', 32, true);
-    cy.contains('.suggest-widget .monaco-list-row .label-name', 'part def').should('not.exist');
-    expectDraft(nested('// par'));
+  [
+    { context: 'a line comment', prefix: '// par' },
+    { context: 'a quoted name', prefix: "'par" },
+    { context: 'a string', prefix: '"par' },
+  ].forEach(({ context, prefix }) => {
+    it(`does not offer declarations in ${context}`, () => {
+      startDeclaration(prefix);
+      pressKey(' ', 32, true);
+      cy.contains('.suggest-widget .monaco-list-row .label-name', 'part def').should('not.exist');
+      expectDraft(nested(prefix));
+    });
   });
 
   it('selects the name, indents the body and exits after the closing brace', () => {

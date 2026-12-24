@@ -162,9 +162,10 @@ export const registerSysMLLanguage = (monaco: Monaco): void => {
       const { lineNumber, column } = position;
       const beforeCursor = model.getLineContent(lineNumber).slice(0, column - 1);
       const text = model.getValueInRange(new monaco.Range(1, 1, lineNumber, column));
-      // Tokenize through the cursor to include block comments opened on earlier lines.
+      // Tokenize through the cursor to include comments and quotes opened on earlier lines.
+      // The added space only belongs to an identifier token inside an open quoted name.
       const tokens = monaco.editor.tokenize(text + ' ', SYSML_LANGUAGE_ID)[lineNumber - 1];
-      if (tokens?.[tokens.length - 1]?.type.startsWith('comment')) {
+      if (/^(?:comment|string|identifier)\b/.test(tokens?.[tokens.length - 1]?.type ?? '')) {
         return { suggestions: [] };
       }
       const prefix = beforeCursor.match(/\b(?:part|requirement)[ \t]+\w*$/)?.[0];
