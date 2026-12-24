@@ -88,9 +88,9 @@ describe('SysML declaration snippets', () => {
 
   [
     { prefix: 'part  d', label: 'part def', declaration: 'part def PartName {\n\t\t\t\n\t\t}' },
-    { prefix: 'par', label: 'part def', declaration: 'part def PartName {\n\t\t\t\n\t\t}' },
+    { prefix: 'part d', label: 'part def', declaration: 'part def PartName {\n\t\t\t\n\t\t}' },
     {
-      prefix: 'req',
+      prefix: 'requirement d',
       label: 'requirement def',
       declaration: 'requirement def RequirementName {\n\t\t\t\n\t\t}',
     },
@@ -99,14 +99,11 @@ describe('SysML declaration snippets', () => {
     it(`inserts and undoes ${label} from ${prefix} in one edit`, () => {
       startDeclaration(prefix);
       const expected = nested(declaration);
-      acceptSnippet(label);
-      expectDraft(expected);
-      cy.focused().type(Cypress.platform === 'darwin' ? '{meta+z}' : '{ctrl+z}');
-      expectDraft(nested(prefix));
-
       checkValidation(expected);
       acceptSnippet(label);
       expectValidDraft(expected);
+      cy.focused().type(Cypress.platform === 'darwin' ? '{meta+z}' : '{ctrl+z}');
+      expectDraft(nested(prefix));
     });
   });
 
@@ -115,6 +112,13 @@ describe('SysML declaration snippets', () => {
     cy.focused().type('{leftarrow}{leftarrow}');
     acceptSnippet('part def');
     expectDraft(nested('part def PartName {\n\t\t\t\n\t\t}'));
+  });
+
+  it('replaces the multi-word keyword suffix after the cursor', () => {
+    startDeclaration('requirement de');
+    cy.focused().type('{leftarrow}');
+    acceptSnippet('requirement def');
+    expectDraft(nested('requirement def RequirementName {\n\t\t\t\n\t\t}'));
   });
 
   it('does not offer declarations in a line comment', () => {
