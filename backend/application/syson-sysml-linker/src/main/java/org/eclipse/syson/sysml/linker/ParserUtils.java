@@ -13,7 +13,7 @@
 package org.eclipse.syson.sysml.linker;
 
 /**
- * Text normalization utilities shared by the parser's semantic actions.
+ * Normalizes text representations used by qualified names during linking.
  * <p>
  * These operations convert lexical representations into model values. They do not perform name resolution or modify
  * the parsed model.
@@ -35,8 +35,8 @@ public class ParserUtils {
      *            the parsed text
      * @return the string value of the given text
      */
-    public static String getStringValue(String text) {
-        return stripSlashes(text.substring(1, text.length() - 1));
+    public String getStringValue(String text) {
+        return this.stripSlashes(text.substring(1, text.length() - 1));
     }
 
     /**
@@ -46,7 +46,7 @@ public class ParserUtils {
      *            the text to convert
      * @return the converted text
      */
-    public static String stripSlashes(String text) {
+    public String stripSlashes(String text) {
         final int end = text.length();
         final StringBuilder res = new StringBuilder(end);
         int i = 0;
@@ -56,7 +56,7 @@ public class ParserUtils {
                 res.append(c);
             } else if (i + 1 < end) {
                 char c1 = text.charAt(++i);
-                unescapeCharSequence(res, c1);
+                this.unescapeCharSequence(res, c1);
             } else {
                 throw new IllegalArgumentException(INVALID_ESCAPE_SEQUENCE);
             }
@@ -73,7 +73,7 @@ public class ParserUtils {
      * @param c1
      *            the second character of the escape sequence
      */
-    private static void unescapeCharSequence(final StringBuilder builder, char c1) {
+    private void unescapeCharSequence(final StringBuilder builder, char c1) {
         switch (c1) {
             case 'b':
                 builder.append('\b');

@@ -14,7 +14,7 @@ package org.eclipse.syson.sysml.serializer.rendering.declarations;
 
 import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ElementSyntaxQueries;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.LibraryPackage;
@@ -62,7 +62,7 @@ public final class PackageRenderer {
      * {@code ;}. User keywords ({@code prefixMetadataMember}) come right before {@code package}.
      */
     public void serializePackage(final Package packageElement) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         if (packageElement instanceof final LibraryPackage libraryPackage
                 && libraryPackage.isStandard()) {
             output.token(SysMLTokens.STANDARD_KEYWORD).space();

@@ -31,7 +31,11 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class FeaturePathExpressionRenderer {
+public final class FeaturePathExpressionRenderer {
+
+    private final ExpressionPathSupport expressionPathSupportHelper = new ExpressionPathSupport();
+
+    private final OperatorPrecedence operatorPrecedenceHelper = new OperatorPrecedence();
 
     private final ExpressionRenderer expressionRenderer;
 
@@ -57,7 +61,7 @@ final class FeaturePathExpressionRenderer {
      * @param referenceCollector
      *            updates parser spellings made stale by resolved references
      */
-    FeaturePathExpressionRenderer(final ExpressionRenderer expressionRenderer,
+    public FeaturePathExpressionRenderer(final ExpressionRenderer expressionRenderer,
             final ReferenceResolver referenceResolver,
             final SerializationContext context,
             final ExpressionReferenceCollector referenceCollector) {
@@ -128,7 +132,7 @@ final class FeaturePathExpressionRenderer {
         if (!constructorSource.isBlank()) {
             source = constructorSource;
         } else if (!operands.isEmpty() && this.mustGroupChainSource(operands.get(0), source)) {
-            source = ExpressionPathSupport.parenthesized(source);
+            source = this.expressionPathSupportHelper.parenthesized(source);
         }
 
         List<String> chainedFeatureNames = this.nestedTargets.chainedFeatureNames(
@@ -153,9 +157,9 @@ final class FeaturePathExpressionRenderer {
      * {@code x}, so only {@code (x.ab).c} keeps {@code x.ab} as the source.
      */
     private boolean mustGroupChainSource(final Expression source, final String sourceText) {
-        return OperatorPrecedence.mustParenthesizePostfixSource(source, sourceText)
+        return this.operatorPrecedenceHelper.mustParenthesizePostfixSource(source, sourceText)
                 || source instanceof FeatureChainExpression
-                        && !ExpressionPathSupport.isEnclosedInParentheses(sourceText);
+                        && !this.expressionPathSupportHelper.isEnclosedInParentheses(sourceText);
     }
 
     /** Writes {@code f(x).g} when the source is a plain invocation and the chained feature is held by a membership. */
@@ -236,7 +240,7 @@ final class FeaturePathExpressionRenderer {
 
     /** Tells whether the text starts with a parenthesized {@code as} cast, which must be kept verbatim. */
     private boolean isGroupedCastFeaturePath(final String source) {
-        final int closingParenthesis = ExpressionPathSupport.matchingClosingParenthesis(source, 0);
+        final int closingParenthesis = this.expressionPathSupportHelper.matchingClosingParenthesis(source, 0);
         if (!source.startsWith(SysMLTokens.OPEN_PARENTHESIS) || closingParenthesis <= 0) {
             return false;
         }

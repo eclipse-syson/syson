@@ -18,6 +18,8 @@ import {
   WorkbenchMainRepresentationHandle,
 } from '@eclipse-sirius/sirius-components-core';
 import LocationSearchingIcon from '@mui/icons-material/LocationSearchingOutlined';
+import SearchIcon from '@mui/icons-material/SearchOutlined';
+import WrapTextIcon from '@mui/icons-material/WrapTextOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -35,10 +37,12 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useMemo,
   useState,
 } from 'react';
 
 import { textualDraftStorageKey } from './textualDraftStorage';
+import { parseDiagnostic } from './textualDiagnostic';
 import {
   TextualDraftDiagnosticsButton,
   TextualDraftValidation,
@@ -347,10 +351,26 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
       [representationId]
     );
 
+    const diagnosticScope = useMemo(
+      () => Symbol('diagnostic-model'),
+      [content?.documentId, writable, draft?.text, content?.text]
+    );
+    const [revealDiagnostic, setRevealDiagnostic] = useState<{ message: string; scope: symbol }>();
+    const consumeDiagnostic = useCallback(() => setRevealDiagnostic(undefined), []);
+    useEffect(() => {
+      setRevealDiagnostic((request) => (request?.scope === diagnosticScope ? request : undefined));
+    }, [diagnosticScope]);
     const [editorReady, setEditorReady] = useState<boolean>(false);
+    const [wordWrap, setWordWrap] = useState<boolean>(false);
+    const searchRef = useRef<(() => void) | null>(null);
     const draftActionsRef = useRef<HTMLDivElement>(null);
     const canReveal = editorReady && !!selectedRange;
     const revealLabel = 'Reveal selection in the textual editor';
+    const displayedDiagnostics = unreadable
+      ? content?.syntaxErrors
+      : draft && !draft.saveId && Array.isArray(validation)
+      ? validation
+      : undefined;
     const status = dirty ? 'Local draft' : writable && !unreadable && !snapshotUnavailable ? 'Saved' : 'Read-only';
     if (!content && !loading) {
       return <Alert severity="warning">{error?.message ?? 'The textual editor is unavailable.'}</Alert>;
@@ -374,74 +394,6 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
             }
           }
         }}>
-        <Box role="group" aria-label="Textual editor status" sx={{ flexShrink: 0 }}>
-          <Box
-            sx={{
-              minHeight: 36,
-              minWidth: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              px: 1,
-              borderBottom: 1,
-              borderColor: 'divider',
-              typography: 'caption',
-              color: 'text.secondary',
-              whiteSpace: 'nowrap',
-              overflowX: 'auto',
-              '& > *': { flexShrink: 0 },
-            }}>
-            {!editorReady && (
-              <CircularProgress
-                size={16}
-                color="inherit"
-                disableShrink
-                aria-hidden="true"
-                sx={{ '@media (prefers-reduced-motion: reduce)': { display: 'none' } }}
-              />
-            )}
-            <span>
-              Editor state: <span role="status">{editorReady ? status : 'Loading textual editor…'}</span>
-            </span>
-            {draft && !draft.saveId && <TextualDraftValidation result={validation} />}
-            {pendingRefresh && (dirty || !error) && (
-              <Box component="span" role="status" sx={{ color: 'warning.dark' }}>
-                {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
-              </Box>
-            )}
-            {draftError && <span role="alert">{draftError}</span>}
-            {key && !writable && !draftError && (
-              <span role="status">
-                This document is open for editing in another browser tab. Close that editor to edit here.
-              </span>
-            )}
-            {revisionError && <span role="alert">Unable to check for model changes.</span>}
-            {revealMissing && <span role="status">The declaration could not be located in the displayed text.</span>}
-            {dirty && !draft?.snapshotId && (
-              <span role="alert">Original snapshot unavailable. Copy your draft before discarding it.</span>
-            )}
-            {dirty && saveError && <span role="alert">{saveError}</span>}
-            {saveQueued && !canSave && <span role="status">Save queued</span>}
-            {saving && <span role="status">Saving…</span>}
-            {dirty && <span>(Drafts expire after 7 days without edits.)</span>}
-          </Box>
-          {error && (
-            <Alert severity="warning" sx={{ borderRadius: 0 }}>
-              The text may be out of date. {error.message}
-            </Alert>
-          )}
-          {content && unreadable && (
-            <Alert severity="error" sx={{ borderRadius: 0 }}>
-              SysON cannot read back the text it wrote for this document, so the text cannot be edited. Edit the model
-              in another representation, and please report this problem. First error: {content.syntaxErrors[0]}
-            </Alert>
-          )}
-          {snapshotUnavailable && (
-            <Alert severity="warning" sx={{ borderRadius: 0 }}>
-              The project is too large to keep a merge snapshot. The text is read-only.
-            </Alert>
-          )}
-        </Box>
         <Box
           role="group"
           aria-label="Textual editor actions"
@@ -489,25 +441,120 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               Retry validation
             </Button>
           )}
-          {draft && !draft.saveId && Array.isArray(validation) && validation.length > 0 && (
-            <TextualDraftDiagnosticsButton diagnostics={validation} />
+          {!!displayedDiagnostics?.length && (
+            <TextualDraftDiagnosticsButton
+              diagnostics={displayedDiagnostics}
+              onNavigate={(message) => setRevealDiagnostic({ message, scope: diagnosticScope })}
+            />
           )}
           {draft?.saveId && !saving && (
             <Button size="small" onClick={save}>
               Confirm save
             </Button>
           )}
-          <Tooltip title={canReveal ? revealLabel : 'Select an element in this document to reveal it'}>
-            <Box component="span" sx={{ ml: 'auto' }}>
+          <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Tooltip title="Search">
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label="Search"
+                  disabled={!editorReady}
+                  onClick={() => searchRef.current?.()}>
+                  <SearchIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="Word wrap">
               <IconButton
                 size="small"
-                aria-label={revealLabel}
-                disabled={!canReveal}
-                onClick={() => revealRange(selectedRange)}>
-                <LocationSearchingIcon />
+                aria-label="Word wrap"
+                aria-pressed={wordWrap}
+                color={wordWrap ? 'primary' : 'default'}
+                sx={{ '&[aria-pressed="true"]': { bgcolor: 'action.selected' } }}
+                onClick={() => setWordWrap((previous) => !previous)}>
+                <WrapTextIcon />
               </IconButton>
-            </Box>
-          </Tooltip>
+            </Tooltip>
+            <Tooltip title={canReveal ? revealLabel : 'Select an element in this document to reveal it'}>
+              <Box component="span">
+                <IconButton
+                  size="small"
+                  aria-label={revealLabel}
+                  disabled={!canReveal}
+                  onClick={() => revealRange(selectedRange)}>
+                  <LocationSearchingIcon />
+                </IconButton>
+              </Box>
+            </Tooltip>
+          </Box>
+        </Box>
+        <Box role="group" aria-label="Textual editor status" sx={{ flexShrink: 0 }}>
+          <Box
+            sx={{
+              minHeight: 22,
+              minWidth: 0,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.5,
+              px: 1,
+              borderBottom: 1,
+              borderColor: 'divider',
+              typography: 'caption',
+              color: 'text.secondary',
+              whiteSpace: 'nowrap',
+              overflowX: 'auto',
+              '& > *': { flexShrink: 0 },
+            }}>
+            {!editorReady && (
+              <CircularProgress
+                size={16}
+                color="inherit"
+                disableShrink
+                aria-hidden="true"
+                sx={{ '@media (prefers-reduced-motion: reduce)': { display: 'none' } }}
+              />
+            )}
+            <span>
+              Editor state: <span role="status">{editorReady ? status : 'Loading textual editor…'}</span>
+            </span>
+            {draft && !draft.saveId && <TextualDraftValidation result={validation} />}
+            {pendingRefresh && (dirty || !error) && (
+              <Box component="span" role="status" sx={{ color: 'warning.dark' }}>
+                {dirty ? 'Model changed. Your local edits are preserved.' : 'Model changed. Refreshing the text.'}
+              </Box>
+            )}
+            {draftError && <span role="alert">{draftError}</span>}
+            {key && !writable && !draftError && (
+              <span role="status">
+                This document is open for editing in another browser tab. Close that editor to edit here.
+              </span>
+            )}
+            {revisionError && <span role="alert">Unable to check for model changes.</span>}
+            {revealMissing && <span role="status">The declaration could not be located in the displayed text.</span>}
+            {dirty && !draft?.snapshotId && (
+              <span role="alert">Original snapshot unavailable. Copy your draft before discarding it.</span>
+            )}
+            {dirty && saveError && <span role="alert">{saveError}</span>}
+            {saveQueued && !canSave && <span role="status">Save queued</span>}
+            {saving && <span role="status">Saving…</span>}
+          </Box>
+          {error && (
+            <Alert severity="warning" sx={{ borderRadius: 0 }}>
+              The text may be out of date. {error.message}
+            </Alert>
+          )}
+          {content && unreadable && (
+            <Alert severity="error" sx={{ borderRadius: 0 }}>
+              SysON cannot read back the text it wrote for this document, so the text cannot be edited. Edit the model
+              in another representation, and please report this problem. First error:{' '}
+              {parseDiagnostic(content.syntaxErrors[0] ?? '')?.label ?? content.syntaxErrors[0]}
+            </Alert>
+          )}
+          {snapshotUnavailable && (
+            <Alert severity="warning" sx={{ borderRadius: 0 }}>
+              The project is too large to keep a merge snapshot. The text is read-only.
+            </Alert>
+          )}
         </Box>
         <Box
           sx={{
@@ -529,6 +576,8 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
               <TextualViewEditor
                 key={`${content.documentId}:${writable}`}
                 draft={draft}
+                revealDiagnostic={revealDiagnostic?.scope === diagnosticScope ? revealDiagnostic : undefined}
+                onDiagnosticHandled={consumeDiagnostic}
                 draftActionsRef={draftActionsRef}
                 diagnostics={
                   draft
@@ -545,13 +594,17 @@ export const TextualViewRepresentation = forwardRef<WorkbenchMainRepresentationH
                 }}
                 snapshotId={content.snapshotId}
                 readOnly={!writable || saving || !!draft?.saveId || unreadable || snapshotUnavailable}
+                wordWrap={wordWrap}
                 revision={content.revision}
                 text={content.text}
                 reveal={reveal}
                 onRevealMissing={setRevealMissing}
                 elementRanges={content.elementRanges}
                 documentId={content.documentId}
-                onReady={() => setEditorReady(true)}
+                onReady={(search) => {
+                  searchRef.current = search;
+                  setEditorReady(true);
+                }}
               />
             )}
           </Suspense>

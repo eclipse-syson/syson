@@ -12,10 +12,10 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +24,8 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.syson.sysml.linker.AdditionalMemberCompletionService;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.FeatureMembership;
@@ -60,7 +60,7 @@ public class AdditionalMemberCompletionServiceMultiplicityTests {
     /**
      * Installs OMG logic delegates before tests create SysML elements.
      */
-    @BeforeClass
+    @BeforeAll
     public static void beforeClass() {
         SysMLLogicStandaloneSetup.doSetup();
     }
@@ -84,7 +84,7 @@ public class AdditionalMemberCompletionServiceMultiplicityTests {
             this.service.complete(usage);
             this.service.complete(usage);
             List<Multiplicity> multiplicities = this.ownedMultiplicities(usage);
-            assertEquals(usage.eClass().getName(), 1, multiplicities.size());
+            assertEquals(1, multiplicities.size(), usage.eClass().getName());
             assertEquals(SysMLPackage.Literals.MULTIPLICITY, multiplicities.get(0).eClass());
         }
     }
@@ -144,7 +144,7 @@ public class AdditionalMemberCompletionServiceMultiplicityTests {
             subsetting.setSubsettedFeature(values);
             usage.getOwnedRelationship().add(subsetting);
             this.service.complete(usage);
-            assertEquals(usage.eClass().getName(), 1, this.ownedMultiplicities(usage).size());
+            assertEquals(1, this.ownedMultiplicities(usage).size(), usage.eClass().getName());
         }
 
         // Redefining the same target explicitly must suppress the default instead.
@@ -335,7 +335,7 @@ public class AdditionalMemberCompletionServiceMultiplicityTests {
             membership.setOwnedMemberElement(usage);
             pack.getOwnedRelationship().add(membership);
             this.service.complete(usage);
-            assertTrue(usage.eClass().getName(), this.ownedMultiplicities(usage).isEmpty());
+            assertTrue(this.ownedMultiplicities(usage).isEmpty(), usage.eClass().getName());
         }
 
         // Feature membership in a type enables defaults for attribute, item, part and port usages.
@@ -345,14 +345,14 @@ public class AdditionalMemberCompletionServiceMultiplicityTests {
             this.addFeature(holder, usage);
             this.service.complete(usage);
             List<Multiplicity> multiplicities = this.ownedMultiplicities(usage);
-            assertEquals(usage.eClass().getName(), 1, multiplicities.size());
+            assertEquals(1, multiplicities.size(), usage.eClass().getName());
             assertEquals(SysMLPackage.Literals.MULTIPLICITY, multiplicities.get(0).eClass());
         }
         // Generic references and connections still require isEnd to receive a default.
         for (Usage usage : List.of(FACTORY.createReferenceUsage(), FACTORY.createConnectionUsage())) {
             this.addFeature(holder, usage);
             this.service.complete(usage);
-            assertTrue(usage.eClass().getName(), this.ownedMultiplicities(usage).isEmpty());
+            assertTrue(this.ownedMultiplicities(usage).isEmpty(), usage.eClass().getName());
         }
     }
 
@@ -383,7 +383,7 @@ public class AdditionalMemberCompletionServiceMultiplicityTests {
             this.service.complete(usage);
 
             // The caller supplies the expected count independently of the implementation's condition.
-            assertEquals(usage.eClass().getName(), expectedMultiplicityCount, this.ownedMultiplicities(usage).size());
+            assertEquals(expectedMultiplicityCount, this.ownedMultiplicities(usage).size(), usage.eClass().getName());
             assertSame(proxy, redefinition.eGet(SysMLPackage.Literals.REDEFINITION__REDEFINED_FEATURE, false));
             assertTrue(proxy.eIsProxy());
         }

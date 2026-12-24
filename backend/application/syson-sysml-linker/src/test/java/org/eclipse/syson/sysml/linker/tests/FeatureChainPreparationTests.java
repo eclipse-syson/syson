@@ -12,10 +12,10 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.List;
 
@@ -24,11 +24,10 @@ import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.syson.sysml.linker.AdditionalMemberCompletionService;
 import org.eclipse.syson.sysml.linker.AdditionalMemberCompletionService.CompletionType;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.FeatureChainExpression;
@@ -46,7 +45,8 @@ import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
  *
  * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass(name = "parser={0}")
+@MethodSource("parameters()")
 public class FeatureChainPreparationTests {
 
     private static final SysMLFactory FACTORY = SysMLFactory.eINSTANCE;
@@ -57,12 +57,11 @@ public class FeatureChainPreparationTests {
         this.parser = parser;
     }
 
-    @Parameters(name = "parser={0}")
     public static List<Object[]> parameters() {
         return List.of(new Object[] { true }, new Object[] { false });
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void setup() {
         SysMLLogicStandaloneSetup.doSetup();
     }

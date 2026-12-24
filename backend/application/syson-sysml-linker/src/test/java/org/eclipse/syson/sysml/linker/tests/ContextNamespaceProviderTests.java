@@ -12,7 +12,7 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,8 +23,8 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.syson.sysml.linker.ContextNamespaceProvider;
 import org.eclipse.syson.sysml.linker.QualifiedName;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.ConstructorExpression;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
@@ -50,7 +50,7 @@ import org.omg.sysml.logic.SysMLLogicStandaloneSetup;
  */
 public class ContextNamespaceProviderTests {
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLPackage.eINSTANCE.getName();

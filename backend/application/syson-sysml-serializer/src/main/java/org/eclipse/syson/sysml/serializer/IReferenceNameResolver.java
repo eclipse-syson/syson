@@ -26,7 +26,7 @@ import org.omg.sysml.lang.sysml.Element;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 @FunctionalInterface
-public interface ReferenceNameResolver {
+public interface IReferenceNameResolver {
 
     /**
      * Returns the name to write for {@code target} when referenced from {@code context}.

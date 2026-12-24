@@ -26,7 +26,7 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class ParameterActionBodyWriter {
+public final class ParameterActionBodyWriter {
 
     private final DeclarationRenderer declarations;
 
@@ -46,7 +46,7 @@ final class ParameterActionBodyWriter {
      * @param context
      *            the serialization context
      */
-    ParameterActionBodyWriter(final DeclarationRenderer declarations, final ElementSyntaxQueries syntax,
+    public ParameterActionBodyWriter(final DeclarationRenderer declarations, final ElementSyntaxQueries syntax,
             final SerializationContext context) {
         this.declarations = declarations;
         this.syntax = syntax;

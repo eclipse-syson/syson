@@ -26,8 +26,9 @@ import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
+import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
@@ -86,6 +87,13 @@ public final class DefinitionAndUsageRenderer {
             ParserFragments.INTERFACE_NON_OCCURRENCE_USAGE_ELEMENT,
             ParserFragments.VARIANT_USAGE_ELEMENT);
 
+    private final StoredModel storedModelHelper = new StoredModel();
+
+
+    private final SourceSyntax sourceSyntaxHelper = new SourceSyntax();
+
+    private final StructuralModelCompletionService structuralModelCompletionService = new StructuralModelCompletionService();
+
     private final DeclarationRenderer declarations;
 
     private final ReferenceResolver referenceResolver;
@@ -141,11 +149,11 @@ public final class DefinitionAndUsageRenderer {
      * Writes the generic declaration of a definition, usage or other declaration-like element: direction and modifiers,
      * {@code ref}/{@code individual}/user keywords, the metaclass keyword, names, specializations, values, then body or {@code ;}. This
      * is the fallback for every element without a dedicated renderer, and the forced form used by {@code
-     * ElementDispatch.serializeDeclaration}. End features additionally get the cross-feature part (<code>end x [1] part p
+     * IElementDispatch.serializeDeclaration}. End features additionally get the cross-feature part (<code>end x [1] part p
      * ...</code>). A bare reference recorded by the parser (keyword omitted) is written as its target.
      */
     public void serializeDeclaration(final Element element) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final boolean isEnd = this.flags.isEnd(element);
         final DeclarationPrefix prefix = this.writeDeclarationPrefixes(element,
                 output, this.writeModifiersAndResolveKeyword(element, output), isEnd);
@@ -185,7 +193,7 @@ public final class DefinitionAndUsageRenderer {
      * omit it.
      */
     private String writeModifiersAndResolveKeyword(final Element element,
-            final TextOutput output) {
+            final ITextOutput output) {
         String keyword = this.metaclassKeyword(element);
         if (element instanceof AssertConstraintUsage
                 && this.flags.isNegated(element)) {
@@ -210,7 +218,7 @@ public final class DefinitionAndUsageRenderer {
      * accepts them.
      */
     private void writeDirectionAndPrefixModifiers(final Element element,
-            final TextOutput output) {
+            final ITextOutput output) {
         final String direction = this.flags.direction(element);
         if (!direction.isBlank()) {
             output.token(direction).space();
@@ -279,7 +287,7 @@ public final class DefinitionAndUsageRenderer {
 
     /** Matches the requirement usage root of an {@code ObjectiveRequirementUsage} parse, whose rule supplies no keyword. */
     private boolean isObjectiveRequirementUsage(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.OBJECTIVE_REQUIREMENT_USAGE)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getRequirementUsage());
@@ -288,14 +296,14 @@ public final class DefinitionAndUsageRenderer {
     /** Matches a part usage root of the given fragment rule, which spells the part with its own keyword. */
     private boolean isParserPartUsage(final Element element,
             final String parserFragment) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element, parserFragment)
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, parserFragment)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getPartUsage());
     }
 
     /** Matches a part or reference usage root of a {@code SubjectUsage} parse, written with {@code subject}. */
     private boolean isSubjectUsage(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.SUBJECT_USAGE)
                 && (this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getPartUsage())
@@ -308,7 +316,7 @@ public final class DefinitionAndUsageRenderer {
      * keyword.
      */
     private boolean isAnonymousStateAction(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.STATE_ACTION_USAGE)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getActionUsage())
@@ -323,7 +331,7 @@ public final class DefinitionAndUsageRenderer {
      * portions) write it here. Returns the keyword still to write, which is empty when already consumed.
      */
     private DeclarationPrefix writeDeclarationPrefixes(final Element element,
-            final TextOutput output, final String keyword, final boolean isEnd) {
+            final ITextOutput output, final String keyword, final boolean isEnd) {
         String declarationKeyword = keyword;
         final boolean parserKeywordBeforeUserKeywords = this
                 .hasParserKeywordBeforeUserKeywords(element);
@@ -359,7 +367,7 @@ public final class DefinitionAndUsageRenderer {
      * keyword, so the returned keyword is empty.
      */
     private String writeParserIndividualPrefix(final Element element,
-            final TextOutput output, final String keyword,
+            final ITextOutput output, final String keyword,
             final boolean parserIndividualUsage) {
         if (!parserIndividualUsage) {
             return keyword;
@@ -387,7 +395,7 @@ public final class DefinitionAndUsageRenderer {
      * with the portion kind, because a parser fragment replaced it, is returned unchanged.
      */
     private String writePortionKind(final Element element,
-            final TextOutput output, final String keyword) {
+            final ITextOutput output, final String keyword) {
         final String portionKind = this.flags.portionKind(element);
         if (portionKind.isBlank()
                 || !keyword.equals(portionKind) && !keyword.startsWith(portionKind + SysMLTokens.SPACE)) {
@@ -402,7 +410,7 @@ public final class DefinitionAndUsageRenderer {
      * shortened (see {@link #individualDeclarationKeyword(Element, String)}).
      */
     private String writeIndividualPrefix(final Element element,
-            final TextOutput output, final String keyword,
+            final ITextOutput output, final String keyword,
             final boolean parserIndividualUsage) {
         if (!this.flags.isIndividual(element) || parserIndividualUsage) {
             return keyword;
@@ -416,7 +424,7 @@ public final class DefinitionAndUsageRenderer {
      * keywords; returns an empty keyword since it is already written.
      */
     private String writeParserKeywordBeforeUserKeywords(final Element element,
-            final TextOutput output, final String keyword,
+            final ITextOutput output, final String keyword,
             final boolean parserKeywordBeforeUserKeywords) {
         if (!parserKeywordBeforeUserKeywords || keyword.isBlank()) {
             return keyword;
@@ -428,7 +436,7 @@ public final class DefinitionAndUsageRenderer {
 
     /** Matches an individual usage root of an {@code IndividualUsage} parse, which writes {@code individual} without keyword. */
     private boolean isParserIndividualUsage(final Element element) {
-        return SourceSyntax.isRootParserEntry(this.context.options(), element,
+        return this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                 ParserFragments.INDIVIDUAL_USAGE)
                 && this.flags.isIndividual(element);
     }
@@ -442,8 +450,8 @@ public final class DefinitionAndUsageRenderer {
         final boolean enumerationMember = membership != null
                 && this.navigation.isMetaclass(membership.getOwningRelatedElement(), SysMLPackage.eINSTANCE.getEnumerationDefinition());
         final boolean enumerationContext = enumerationMember
-                || SourceSyntax.isRootParserEntry(this.context.options(), element, ParserFragments.ENUMERATED_VALUE)
-                || SourceSyntax.isParserEntryChild(this.context.options(), element, ParserFragments.ENUMERATION_USAGE_MEMBER);
+                || this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element, ParserFragments.ENUMERATED_VALUE)
+                || this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), element, ParserFragments.ENUMERATION_USAGE_MEMBER);
         return enumerationContext && this.adapters.hasTextAdapter(element, ITextAdapter.ENUM_KEYWORD_OMITTED);
     }
 
@@ -469,7 +477,7 @@ public final class DefinitionAndUsageRenderer {
                         ITextAdapter.COMPACT_INDIVIDUAL_DEFINITION);
         if (SysMLTokens.OCCURRENCE_DEFINITION.equals(keyword)
                 && compactDefinition
-                && !SourceSyntax.isRootParserEntry(this.context.options(), element,
+                && !this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                         ParserFragments.OCCURRENCE_DEFINITION)) {
             individualKeyword = SysMLTokens.DEF_KEYWORD;
         }
@@ -489,7 +497,7 @@ public final class DefinitionAndUsageRenderer {
      * non-end elements.
      */
     private EndDeclarationPlan writeEndDeclaration(final Element element,
-            final TextOutput output, final boolean isEnd, final boolean refPrefix) {
+            final ITextOutput output, final boolean isEnd, final boolean refPrefix) {
         if (!isEnd) {
             return new EndDeclarationPlan(null, "", "", false, false);
         }
@@ -545,7 +553,7 @@ public final class DefinitionAndUsageRenderer {
      * left</code>). Without cross feature, writes the multiplicity that precedes the end name.
      */
     private void writeEndReferenceAndMultiplicity(final Element element,
-            final TextOutput output, final EndDeclarationPlan plan) {
+            final ITextOutput output, final EndDeclarationPlan plan) {
         final Element crossFeature = plan.crossFeature();
         if (crossFeature != null) {
             output.space();
@@ -578,9 +586,9 @@ public final class DefinitionAndUsageRenderer {
      * parser rule; {@code nonunique} is written with the cross feature.
      */
     private void writeEndModifiers(final Element element,
-            final TextOutput output) {
+            final ITextOutput output) {
         if (this.flags.isOrdered(element)
-                && SourceSyntax.isRootParserEntry(this.context.options(), element,
+                && this.sourceSyntaxHelper.isRootParserEntry(this.context.options(), element,
                         ParserFragments.INTERFACE_OCCURRENCE_USAGE_ELEMENT)) {
             output.space().token(SysMLTokens.ORDERED_KEYWORD);
         }
@@ -595,7 +603,7 @@ public final class DefinitionAndUsageRenderer {
 
     /** Writes {@code <short name>} and name. */
     private void writeDeclarationNames(final Element element,
-            final TextOutput output, final String keyword) {
+            final ITextOutput output, final String keyword) {
         final String shortName = this.context.nameRenderer()
                 .declaredShortName(element);
         this.writeDeclarationShortName(output, keyword, shortName);
@@ -603,7 +611,7 @@ public final class DefinitionAndUsageRenderer {
                 this.referenceResolver.declaredName(element));
     }
 
-    private void writeDeclarationShortName(final TextOutput output,
+    private void writeDeclarationShortName(final ITextOutput output,
             final String keyword, final String shortName) {
         if (!shortName.isBlank()) {
             if (!keyword.isBlank()) {
@@ -615,7 +623,7 @@ public final class DefinitionAndUsageRenderer {
         }
     }
 
-    private void writeDeclarationName(final TextOutput output,
+    private void writeDeclarationName(final ITextOutput output,
             final String keyword, final String shortName, final String name) {
         if (!name.isBlank()) {
             if (!keyword.isBlank() || !shortName.isBlank()) {
@@ -635,12 +643,12 @@ public final class DefinitionAndUsageRenderer {
         String keyword = SysMLTextSyntax.DECLARATION_KEYWORDS.get(className);
         if (keyword == null
                 && className.endsWith(DEFINITION_METACLASS_SUFFIX)) {
-            keyword = decapitalize(className.substring(0,
+            keyword = this.decapitalize(className.substring(0,
                     className.length() - DEFINITION_METACLASS_SUFFIX.length()))
                     + SysMLTokens.DEF_SUFFIX;
         } else if (keyword == null
                 && className.endsWith(USAGE_METACLASS_SUFFIX)) {
-            keyword = decapitalize(className.substring(0,
+            keyword = this.decapitalize(className.substring(0,
                     className.length() - USAGE_METACLASS_SUFFIX.length()));
         }
         if (keyword == null) {
@@ -649,7 +657,7 @@ public final class DefinitionAndUsageRenderer {
         return keyword;
     }
 
-    private static String decapitalize(final String text) {
+    private String decapitalize(final String text) {
         if (text.isEmpty()) {
             return "";
         }
@@ -708,7 +716,7 @@ public final class DefinitionAndUsageRenderer {
 
     /** Tells whether {@code ref} is left out of a usage that importing makes non-composite anyway, as implicit reference keywords are. */
     private boolean elidesRefThatChangesNothing(final Element element) {
-        return this.context.options().implicitReferenceKeywordElision() && isNonCompositeWhateverItsPrefix(element);
+        return this.context.options().implicitReferenceKeywordElision() && this.isNonCompositeWhateverItsPrefix(element);
     }
 
     /**
@@ -721,11 +729,11 @@ public final class DefinitionAndUsageRenderer {
      * {@code ref}.
      * </p>
      */
-    private static boolean isNonCompositeWhateverItsPrefix(final Element element) {
+    private boolean isNonCompositeWhateverItsPrefix(final Element element) {
         boolean nonComposite = false;
-        if (element instanceof final Usage usage && hasKnownReadBackContext(usage)) {
+        if (element instanceof final Usage usage && this.hasKnownReadBackContext(usage)) {
             final boolean ownedFeature = !(usage.eContainer() instanceof VariantMembership) && usage.eContainer().eContainer() instanceof Type;
-            nonComposite = StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, readBackFeaturingType(usage), ownedFeature);
+            nonComposite = this.structuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage, this.readBackFeaturingType(usage), ownedFeature);
         }
         return nonComposite;
     }
@@ -739,28 +747,21 @@ public final class DefinitionAndUsageRenderer {
      *         the usage to write
      * @return {@code true} if the usage and, for a variant, its variation have an owner
      */
-    public static boolean hasKnownReadBackContext(final Usage usage) {
-        boolean known = false;
-        if (usage.eContainer() instanceof final Membership membership && membership.eContainer() != null) {
-            known = true;
-            if (membership instanceof VariantMembership && membership.eContainer() instanceof final Usage variation && variation.isVariation()) {
-                known = hasKnownReadBackContext(variation);
-            }
-        }
-        return known;
+    public boolean hasKnownReadBackContext(final Usage usage) {
+        return this.storedModelHelper.hasKnownReadBackContext(usage);
     }
 
     /**
      * Returns the type a usage is a feature of once its declaration is read back: the type owning its membership, or for
      * a variant, the one of its variation; {@code null} outside a type, as in a package.
      */
-    private static Element readBackFeaturingType(final Usage usage) {
+    private Element readBackFeaturingType(final Usage usage) {
         Element featuringType = null;
         if (usage.eContainer() instanceof final Membership membership) {
             final EObject owner = membership.eContainer();
             final boolean variant = membership instanceof VariantMembership;
             if (variant && owner instanceof final Usage variation && variation.isVariation()) {
-                featuringType = readBackFeaturingType(variation);
+                featuringType = this.readBackFeaturingType(variation);
             } else if (!variant && owner instanceof final Type type) {
                 featuringType = type;
             }
@@ -772,7 +773,7 @@ public final class DefinitionAndUsageRenderer {
     private boolean isRootParserEntryReferenceUsage(final Element element) {
         final boolean parserReference = element.eContainer() == null
                 && EXPLICIT_REF_ROOT_FRAGMENTS.contains(this.context.options().parserEntryPoint())
-                || SourceSyntax.isParserEntryChild(this.context.options(), element,
+                || this.sourceSyntaxHelper.isParserEntryChild(this.context.options(), element,
                         ParserFragments.INTERFACE_NON_OCCURRENCE_USAGE_MEMBER);
         return parserReference && this.navigation.isMetaclass(element,
                 SysMLPackage.eINSTANCE.getReferenceUsage());
@@ -797,7 +798,7 @@ public final class DefinitionAndUsageRenderer {
      */
     private boolean mustRenderRefPrefixForEndReferenceUsageWithoutSyntaxAdapter(
             final Element element) {
-        final boolean unadaptedReferenceEnd = !SourceSyntax.hasTextAdapter(element)
+        final boolean unadaptedReferenceEnd = !this.sourceSyntaxHelper.hasTextAdapter(element)
                 && this.flags.isEnd(element)
                 && this.navigation.isMetaclass(element,
                         SysMLPackage.eINSTANCE.getReferenceUsage())

@@ -12,8 +12,6 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.serializer.references;
 
-import static org.eclipse.syson.sysml.serializer.names.NameEscaper.isIdentifier;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
@@ -33,7 +31,12 @@ import org.omg.sysml.lang.sysml.Element;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class SysMLNameFormatter {
+public final class SysMLNameFormatter {
+
+    private final NameEscaper nameEscaperHelper = new NameEscaper();
+
+
+    private final ReferenceNameSyntax referenceNameSyntaxHelper = new ReferenceNameSyntax();
 
     private final NameRenderer nameRenderer;
 
@@ -47,7 +50,7 @@ final class SysMLNameFormatter {
      * @param adapters
      *            parser markers telling whether a declared name was written quoted
      */
-    SysMLNameFormatter(final NameRenderer nameRenderer, final ParserAdapterQueries adapters) {
+    public SysMLNameFormatter(final NameRenderer nameRenderer, final ParserAdapterQueries adapters) {
         this.nameRenderer = nameRenderer;
         this.adapters = adapters;
     }
@@ -57,7 +60,7 @@ final class SysMLNameFormatter {
      * already quoted name is kept, so names escaped by {@link NameRenderer#declaredShortName(Element)} pass through.
      */
     String renderedShortName(final String shortName) {
-        if (isIdentifier(shortName)) {
+        if (this.nameEscaperHelper.isIdentifier(shortName)) {
             return shortName;
         }
         return this.quotedName(shortName);
@@ -82,10 +85,10 @@ final class SysMLNameFormatter {
     String referenceName(final String name) {
         final String rendered = this.nameRenderer.referenceName(name);
         if (!rendered.contains(SysMLTokens.PATH_SEPARATOR) && !rendered.contains(SysMLTokens.NAMESPACE_SEPARATOR)) {
-            return withoutAddedExpressionQuotes(rendered, name);
+            return this.withoutAddedExpressionQuotes(rendered, name);
         }
         final StringBuilder formatted = new StringBuilder(rendered.length());
-        for (final String token : tokenizedPath(rendered)) {
+        for (final String token : this.tokenizedPath(rendered)) {
             formatted.append(this.formattedPathToken(token, name));
         }
         return formatted.toString();
@@ -122,7 +125,7 @@ final class SysMLNameFormatter {
      * @return the escaped name, or an empty string when there is no name
      */
     String escapedName(final String rawName, final boolean quoted) {
-        final NameEscaper escaper = new NameEscaper();
+        final NameEscaper escaper = this.nameEscaperHelper;
         String name = "";
         if (rawName != null && !rawName.isBlank() && quoted) {
             name = escaper.escapeUnrestrictedName(rawName);
@@ -137,10 +140,10 @@ final class SysMLNameFormatter {
      * returned unchanged so the call is idempotent.
      */
     String quotedName(final String name) {
-        if (isQuoted(name)) {
+        if (this.isQuoted(name)) {
             return name;
         }
-        return new NameEscaper().escapeUnrestrictedName(name);
+        return this.nameEscaperHelper.escapeUnrestrictedName(name);
     }
 
     /**
@@ -152,11 +155,11 @@ final class SysMLNameFormatter {
     String quoteQualifiedNameSegments(final String name) {
         final StringJoiner quoted = new StringJoiner(SysMLTokens.NAMESPACE_SEPARATOR);
         int start = 0;
-        int separator = ReferenceNameSyntax.separatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR, start);
+        int separator = this.referenceNameSyntaxHelper.separatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR, start);
         while (separator >= 0) {
             quoted.add(this.quoteQualifiedNameSegment(name.substring(start, separator), start == 0));
             start = separator + SysMLTokens.NAMESPACE_SEPARATOR.length();
-            separator = ReferenceNameSyntax.separatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR, start);
+            separator = this.referenceNameSyntaxHelper.separatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR, start);
         }
         return quoted.add(this.quoteQualifiedNameSegment(name.substring(start), start == 0)).toString();
     }
@@ -166,7 +169,7 @@ final class SysMLNameFormatter {
      * imported or aliased member's name and round-trip must keep that choice.
      */
     String quoteFinalQualifiedNameSegment(final String name) {
-        final int separator = ReferenceNameSyntax.lastSeparatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR);
+        final int separator = this.referenceNameSyntaxHelper.lastSeparatorOutsideQuotes(name, SysMLTokens.NAMESPACE_SEPARATOR);
         if (separator < 0) {
             return this.quotedName(name);
         }
@@ -178,8 +181,8 @@ final class SysMLNameFormatter {
         String quoted = segment;
         if (segment.startsWith(SysMLTokens.CONJUGATION_OPERATOR) && segment.length() > 1) {
             quoted = SysMLTokens.CONJUGATION_OPERATOR + this.quoteQualifiedNameSegment(segment.substring(1), first);
-        } else if (!isQuoted(segment) && !(first && SysMLTokens.ROOT_NAMESPACE_MARKER.equals(segment))) {
-            if (isIdentifier(segment)) {
+        } else if (!this.isQuoted(segment) && !(first && SysMLTokens.ROOT_NAMESPACE_MARKER.equals(segment))) {
+            if (this.nameEscaperHelper.isIdentifier(segment)) {
                 quoted = this.referenceName(segment);
             } else {
                 quoted = this.quotedName(segment);
@@ -192,7 +195,7 @@ final class SysMLNameFormatter {
      * Splits a path into name segments and {@code .} / {@code ::} separator tokens; separators inside quoted names and
      * backslash escapes in them are kept within the segment.
      */
-    private static List<String> tokenizedPath(final String path) {
+    private List<String> tokenizedPath(final String path) {
         final List<String> tokens = new ArrayList<>();
         final StringBuilder segment = new StringBuilder();
         boolean quoted = false;
@@ -207,11 +210,11 @@ final class SysMLNameFormatter {
                 segment.append(character);
                 index++;
             } else if (!quoted && character == '.') {
-                flushSegment(tokens, segment);
+                this.flushSegment(tokens, segment);
                 tokens.add(SysMLTokens.PATH_SEPARATOR);
                 index++;
-            } else if (isNamespaceSeparatorOutsideQuotes(path, index, quoted)) {
-                flushSegment(tokens, segment);
+            } else if (this.isNamespaceSeparatorOutsideQuotes(path, index, quoted)) {
+                this.flushSegment(tokens, segment);
                 tokens.add(SysMLTokens.NAMESPACE_SEPARATOR);
                 index += SysMLTokens.NAMESPACE_SEPARATOR.length();
             } else {
@@ -219,16 +222,16 @@ final class SysMLNameFormatter {
                 index++;
             }
         }
-        flushSegment(tokens, segment);
+        this.flushSegment(tokens, segment);
         return tokens;
     }
 
-    private static boolean isNamespaceSeparatorOutsideQuotes(final String path, final int index,
+    private boolean isNamespaceSeparatorOutsideQuotes(final String path, final int index,
             final boolean quoted) {
         return !quoted && path.startsWith(SysMLTokens.NAMESPACE_SEPARATOR, index);
     }
 
-    private static void flushSegment(final List<String> tokens, final StringBuilder segment) {
+    private void flushSegment(final List<String> tokens, final StringBuilder segment) {
         if (!segment.isEmpty()) {
             tokens.add(segment.toString());
             segment.setLength(0);
@@ -241,9 +244,9 @@ final class SysMLNameFormatter {
      */
     private String formattedPathToken(final String token, final String source) {
         String formatted = token;
-        if (isQuotedExpressionSegment(token)) {
-            formatted = withoutAddedExpressionQuotes(token, source);
-        } else if (requiresQuotes(token)) {
+        if (this.isQuotedExpressionSegment(token)) {
+            formatted = this.withoutAddedExpressionQuotes(token, source);
+        } else if (this.requiresQuotes(token)) {
             formatted = this.quotedName(token);
         }
         return formatted;
@@ -254,7 +257,7 @@ final class SysMLNameFormatter {
      * separator, or {@code $} root marker). A conjugation prefix ({@code conjugatedQualifiedName}) is not part of the
      * name, so <code>&#126;x</code>, <code>&#126;'x'</code> and <code>&#126;$</code> are judged on what follows it.
      */
-    private static boolean requiresQuotes(final String segment) {
+    private boolean requiresQuotes(final String segment) {
         String name = segment;
         if (segment.startsWith(SysMLTokens.CONJUGATION_OPERATOR) && segment.length() > 1) {
             name = segment.substring(SysMLTokens.CONJUGATION_OPERATOR.length());
@@ -265,7 +268,7 @@ final class SysMLNameFormatter {
         final boolean syntaxToken = structuralToken
                 || name.startsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER)
                 || SysMLTokens.ROOT_NAMESPACE_MARKER.equals(name);
-        return !syntaxToken && !isIdentifier(name);
+        return !syntaxToken && !this.nameEscaperHelper.isIdentifier(name);
     }
 
     /**
@@ -273,19 +276,19 @@ final class SysMLNameFormatter {
      * {@code 'a#(1)'}); a segment already quoted in {@code source} is a name such as {@code 'a#(1)'} and is returned as
      * is, like any other segment.
      */
-    private static String withoutAddedExpressionQuotes(final String segment, final String source) {
-        if (isQuotedExpressionSegment(segment) && !source.contains(segment)) {
+    private String withoutAddedExpressionQuotes(final String segment, final String source) {
+        if (this.isQuotedExpressionSegment(segment) && !source.contains(segment)) {
             return segment.substring(1, segment.length() - 1);
         }
         return segment;
     }
 
-    private static boolean isQuotedExpressionSegment(final String segment) {
-        return segment.length() > 2 && isQuoted(segment)
+    private boolean isQuotedExpressionSegment(final String segment) {
+        return segment.length() > 2 && this.isQuoted(segment)
                 && segment.substring(1, segment.length() - 1).contains(SysMLTokens.INDEX_START);
     }
 
-    private static boolean isQuoted(final String name) {
+    private boolean isQuoted(final String name) {
         return name.length() > 1
                 && name.startsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER)
                 && name.endsWith(SysMLTokens.UNRESTRICTED_NAME_DELIMITER);

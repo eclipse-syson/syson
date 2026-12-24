@@ -48,14 +48,17 @@ public class TextualViewDescription implements IRepresentationDescription {
     @Override
     public Predicate<VariableManager> getCanCreatePredicate() {
         return variableManager -> variableManager.get(VariableManager.SELF, Resource.class)
-                .filter(TextualViewDescription::isEligible)
+                .filter(this::isEligible)
                 .isPresent();
     }
 
     /**
      * Returns whether the document contains a SysML model that can be shown as text.
+     *
+     * @param document the document to inspect
+     * @return whether the document contains a SysML model
      */
-    public static boolean isEligible(Resource document) {
+    public boolean isEligible(Resource document) {
         return document.getContents().stream().anyMatch(Element.class::isInstance);
     }
 }

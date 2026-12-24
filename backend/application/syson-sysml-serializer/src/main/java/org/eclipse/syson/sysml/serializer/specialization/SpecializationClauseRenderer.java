@@ -24,7 +24,7 @@ import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.model.SpecializationTargetNames;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationClausePlanner.SpecializationClause;
 import org.eclipse.syson.sysml.serializer.specialization.SpecializationFacts.SourceItem;
@@ -47,7 +47,7 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class SpecializationClauseRenderer {
+public final class SpecializationClauseRenderer {
 
     private static final String CROSSED_FEATURE = SysMLPackage.Literals.CROSS_SUBSETTING__CROSSED_FEATURE.getName();
 
@@ -90,7 +90,7 @@ final class SpecializationClauseRenderer {
      * @param context
      *            the serialization context whose output receives the clauses
      */
-    SpecializationClauseRenderer(final ReferenceResolver referenceResolver,
+    public SpecializationClauseRenderer(final ReferenceResolver referenceResolver,
             final ExpressionRenderer expressions,
             final ExpressionAndReferenceWriter referenceWriter,
             final SerializationContext context) {
@@ -130,7 +130,7 @@ final class SpecializationClauseRenderer {
     /** Writes {@code operator targetText}, linking the targets of {@code element}'s relationships of one metaclass. */
     private void writeLinkedClause(final String operator, final String targetText, final Element element,
             final EClass relationshipClass, final String... targetReferenceNames) {
-        final TextOutput output = this.context.output().space().token(operator).space();
+        final ITextOutput output = this.context.output().space().token(operator).space();
         this.referenceWriter.writeRelationshipReferences(output, targetText, element, relationshipClass,
                 targetReferenceNames);
     }
@@ -152,7 +152,7 @@ final class SpecializationClauseRenderer {
      * Writes the redefinition clause of {@code element} for the given targets, using the element's own source grouping
      * and multiplicity to keep the source spelling.
      */
-    void writeRedefinition(final TextOutput output, final Element element, final List<String> redefinedFeatures) {
+    void writeRedefinition(final ITextOutput output, final Element element, final List<String> redefinedFeatures) {
         this.writeRedefinition(output, element, redefinedFeatures,
                 this.specializationTargets.redefinedFeatureNameGroups(element,
                         this.context.danglingReferenceIndex(),
@@ -172,7 +172,7 @@ final class SpecializationClauseRenderer {
      * @param multiplicity
      *            the element's raw multiplicity text, used only to strip it from target names
      */
-    void writeRedefinition(final TextOutput output, final Element element, final List<String> redefinedFeatures,
+    void writeRedefinition(final ITextOutput output, final Element element, final List<String> redefinedFeatures,
             final List<List<String>> groups, final String multiplicity) {
         output.space();
         this.referenceWriter.writeRelationshipReferences(output,
@@ -197,22 +197,22 @@ final class SpecializationClauseRenderer {
         switch (clause.kind()) {
             case TYPING -> this.writeTypingClause(clause, names);
             case SUBCLASSIFICATION -> this.writeLinkedClause(
-                    spelling(clause, SysMLTokens.SPECIALIZES_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR),
+                    this.spelling(clause, SysMLTokens.SPECIALIZES_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR),
                     this.referenceResolver.referenceNames(names), element,
                     SysMLPackage.eINSTANCE.getSubclassification(), SUPERCLASSIFIER, GENERAL);
             case SUBSETTING -> this.writeLinkedClause(
-                    spelling(clause, SysMLTokens.SUBSETS_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR),
+                    this.spelling(clause, SysMLTokens.SUBSETS_KEYWORD, SysMLTokens.SUBSETTING_OPERATOR),
                     this.referenceResolver.referenceNames(names), element,
                     SysMLPackage.eINSTANCE.getSubsetting(), SUBSETTED_FEATURE, GENERAL);
             case REDEFINITION -> this.writeLinkedClause(
-                    spelling(clause, SysMLTokens.REDEFINES_KEYWORD, SysMLTokens.REDEFINITION_OPERATOR),
+                    this.spelling(clause, SysMLTokens.REDEFINES_KEYWORD, SysMLTokens.REDEFINITION_OPERATOR),
                     this.referenceResolver.referenceNames(this.withoutMultiplicitySuffix(names, rawMultiplicity)),
                     element, SysMLPackage.eINSTANCE.getRedefinition(), REDEFINED_FEATURE, GENERAL);
             case REFERENCE_SUBSETTING -> this.writeUnlinkedClause(
-                    spelling(clause, SysMLTokens.REFERENCES_KEYWORD, SysMLTokens.REFERENCE_SUBSETTING_OPERATOR),
+                    this.spelling(clause, SysMLTokens.REFERENCES_KEYWORD, SysMLTokens.REFERENCE_SUBSETTING_OPERATOR),
                     names.get(0), element);
             case CROSS_SUBSETTING -> this.writeUnlinkedClause(
-                    spelling(clause, SysMLTokens.CROSSES_KEYWORD, SysMLTokens.CROSSING_OPERATOR),
+                    this.spelling(clause, SysMLTokens.CROSSES_KEYWORD, SysMLTokens.CROSSING_OPERATOR),
                     names.get(0), element);
             default -> {
                 // MULTIPLICITY is written by SpecializationRenderer at its own position, so it is never passed here.
@@ -220,7 +220,7 @@ final class SpecializationClauseRenderer {
         }
     }
 
-    private static String spelling(final SpecializationClause clause, final String keyword, final String symbol) {
+    private String spelling(final SpecializationClause clause, final String keyword, final String symbol) {
         if (clause.keyword()) {
             return keyword;
         }
@@ -229,7 +229,7 @@ final class SpecializationClauseRenderer {
 
     /** Writes {@code : types} or {@code defined by types}, linking the types of the clause's typings. */
     private void writeTypingClause(final SpecializationClause clause, final List<String> featureTypes) {
-        final TextOutput output = this.context.output().space();
+        final ITextOutput output = this.context.output().space();
         if (clause.keyword()) {
             output.token(SysMLTokens.DEFINED_KEYWORD).space().token(SysMLTokens.BY_KEYWORD).space();
         } else {
@@ -241,7 +241,7 @@ final class SpecializationClauseRenderer {
 
     /** Writes {@code operator target}, linking the target only through the expression-reference occurrences. */
     private void writeUnlinkedClause(final String operator, final String target, final Element element) {
-        final TextOutput output = this.context.output().space().token(operator).space();
+        final ITextOutput output = this.context.output().space().token(operator).space();
         this.referenceWriter.writeReferenceText(output, this.referenceResolver.referenceName(target), element);
     }
 
@@ -254,7 +254,7 @@ final class SpecializationClauseRenderer {
      *            the type names, in source order
      */
     void writeTyping(final Element element, final List<String> featureTypes) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final List<Relationship> typings = this.navigation.ownedRelationships(element)
                 .stream().filter(FeatureTyping.class::isInstance).toList();
         if (this.hasTypingClauseMarkers(typings, featureTypes)) {
@@ -302,7 +302,7 @@ final class SpecializationClauseRenderer {
     }
 
     /** Counts the occurrences of a parser marker on the element, i.e. how many clauses the source spelled that way. */
-    private static long markerCount(final Element element, final ITextAdapter marker) {
+    private long markerCount(final Element element, final ITextAdapter marker) {
         return element.eAdapters().stream().filter(adapter -> adapter == marker).count();
     }
 
@@ -316,7 +316,7 @@ final class SpecializationClauseRenderer {
         final String text;
         if (this.adapters.hasTextAdapter(element, ITextAdapter.REDEFINES)) {
             final List<String> names = this.withoutMultiplicitySuffix(redefinedFeatures, multiplicity);
-            if (markerCount(element, ITextAdapter.REDEFINES) > 1 && flattened(groups).equals(names)) {
+            if (this.markerCount(element, ITextAdapter.REDEFINES) > 1 && this.flattened(groups).equals(names)) {
                 text = this.redefinitionClauses(SysMLTokens.REDEFINES_KEYWORD, groups);
             } else {
                 text = this.redefinitionClauses(SysMLTokens.REDEFINES_KEYWORD, List.of(names));
@@ -327,7 +327,7 @@ final class SpecializationClauseRenderer {
             final List<List<String>> strippedGroups = groups.stream()
                     .map(group -> this.withoutMultiplicitySuffix(group, multiplicity)).toList();
             if (this.mergesRedefinitionGroups(element, strippedGroups)) {
-                text = this.redefinitionClauses(SysMLTokens.REDEFINITION_OPERATOR, List.of(flattened(strippedGroups)));
+                text = this.redefinitionClauses(SysMLTokens.REDEFINITION_OPERATOR, List.of(this.flattened(strippedGroups)));
             } else {
                 text = this.redefinitionClauses(SysMLTokens.REDEFINITION_OPERATOR, strippedGroups);
             }
@@ -342,7 +342,7 @@ final class SpecializationClauseRenderer {
     private boolean mergesRedefinitionGroups(final Element element, final List<List<String>> groups) {
         return groups.size() > 1
                 && groups.stream().allMatch(group -> group.size() == 1)
-                && markerCount(element, ITextAdapter.REDEFINES_SYMBOL) == 1;
+                && this.markerCount(element, ITextAdapter.REDEFINES_SYMBOL) == 1;
     }
 
     /** Formats one {@code operator a, b} clause per group, the clauses separated by spaces. */
@@ -352,7 +352,7 @@ final class SpecializationClauseRenderer {
                 .collect(Collectors.joining(SysMLTokens.SPACE));
     }
 
-    private static List<String> flattened(final List<List<String>> groups) {
+    private List<String> flattened(final List<List<String>> groups) {
         return groups.stream().flatMap(List::stream).toList();
     }
 
@@ -369,20 +369,20 @@ final class SpecializationClauseRenderer {
      * name; otherwise the last bracket pair is removed. Surrounding whitespace is trimmed.
      */
     private String withoutMultiplicitySuffix(final String name, final String multiplicity) {
-        int end = endBeforeTrailingWhitespace(name, name.length());
-        final int start = firstNonWhitespaceIndex(name, end);
-        end = endBeforeTrailingModifier(name, start, end);
+        int end = this.endBeforeTrailingWhitespace(name, name.length());
+        final int start = this.firstNonWhitespaceIndex(name, end);
+        end = this.endBeforeTrailingModifier(name, start, end);
         final int multiplicityStart = end - multiplicity.length();
         if (multiplicityStart >= start && name.regionMatches(multiplicityStart, multiplicity, 0, multiplicity.length())) {
-            end = endBeforeTrailingWhitespace(name, multiplicityStart);
+            end = this.endBeforeTrailingWhitespace(name, multiplicityStart);
         } else {
-            end = endBeforeTrailingWhitespace(name, endBeforeTrailingBracketExpression(name, start, end));
+            end = this.endBeforeTrailingWhitespace(name, this.endBeforeTrailingBracketExpression(name, start, end));
         }
-        end = endBeforeTrailingModifier(name, start, end);
+        end = this.endBeforeTrailingModifier(name, start, end);
         return name.substring(start, end);
     }
 
-    private static int firstNonWhitespaceIndex(final String text, final int end) {
+    private int firstNonWhitespaceIndex(final String text, final int end) {
         int start = 0;
         while (start < end && Character.isWhitespace(text.charAt(start))) {
             start++;
@@ -390,7 +390,7 @@ final class SpecializationClauseRenderer {
         return start;
     }
 
-    private static int endBeforeTrailingWhitespace(final String text, final int end) {
+    private int endBeforeTrailingWhitespace(final String text, final int end) {
         int trimmedEnd = end;
         while (trimmedEnd > 0 && Character.isWhitespace(text.charAt(trimmedEnd - 1))) {
             trimmedEnd--;
@@ -402,28 +402,28 @@ final class SpecializationClauseRenderer {
      * Returns the end index before one trailing {@code ordered} or {@code nonunique} word and the whitespace before it,
      * or {@code end} when there is none.
      */
-    private static int endBeforeTrailingModifier(final String text, final int start, final int end) {
-        int newEnd = endBeforeTrailingWord(text, start, end, SysMLTokens.ORDERED_KEYWORD);
+    private int endBeforeTrailingModifier(final String text, final int start, final int end) {
+        int newEnd = this.endBeforeTrailingWord(text, start, end, SysMLTokens.ORDERED_KEYWORD);
         if (newEnd == end) {
-            newEnd = endBeforeTrailingWord(text, start, end, SysMLTokens.NONUNIQUE_KEYWORD);
+            newEnd = this.endBeforeTrailingWord(text, start, end, SysMLTokens.NONUNIQUE_KEYWORD);
         }
         return newEnd;
     }
 
     /** Returns the end index before {@code word} when it ends the text as a whole word, or {@code end} otherwise. */
-    private static int endBeforeTrailingWord(final String text, final int start, final int end, final String word) {
+    private int endBeforeTrailingWord(final String text, final int start, final int end, final String word) {
         final int wordStart = end - word.length();
         final boolean endsWithWord = wordStart >= start
                 && text.regionMatches(wordStart, word, 0, word.length())
                 && (wordStart == start || Character.isWhitespace(text.charAt(wordStart - 1)));
         if (endsWithWord) {
-            return endBeforeTrailingWhitespace(text, wordStart);
+            return this.endBeforeTrailingWhitespace(text, wordStart);
         }
         return end;
     }
 
     /** Returns the end index before a trailing {@code [...]} expression, or {@code end} when the text has none. */
-    private static int endBeforeTrailingBracketExpression(final String text, final int start, final int end) {
+    private int endBeforeTrailingBracketExpression(final String text, final int start, final int end) {
         int result = end;
         if (end > start && text.charAt(end - 1) == ']') {
             final int bracketStart = text.lastIndexOf('[', end - 2);

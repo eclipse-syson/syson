@@ -48,13 +48,13 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.syson.sysml.parser.DanglingLink;
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.serializer.SerializerRoundTripTestSupport.ParserRuleFixture;
-import org.eclipse.syson.sysml.serializer.expression.ExpressionReferenceCollector;
+import org.eclipse.syson.sysml.serializer.expression.ReferenceCandidateQueries;
 import org.eclipse.syson.sysml.serializer.model.DanglingReferenceIndex;
 import org.eclipse.syson.sysml.serializer.model.ModelReference;
 import org.eclipse.syson.sysml.serializer.model.SerializerModelQueries;
 import org.eclipse.syson.sysml.serializer.names.NameRenderer;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.output.StringTextOutput;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceNameMatcher;
 import org.eclipse.syson.sysml.serializer.rendering.SysMLTextRenderer;
 import org.junit.jupiter.api.Test;
@@ -100,8 +100,7 @@ class ProxyAndResolvedReferenceSerializationTest {
         try (ReferenceMutation mutation = installProxyReferences(fixture,
                 referenceCase.link())) {
             assertTargetValuesAreInstalled(referenceCase.link(), mutation);
-            final DanglingReferenceIndex danglingReferences = DanglingReferenceIndex
-                    .from(fixture.parseResult().danglingLinks());
+            final DanglingReferenceIndex danglingReferences = new DanglingReferenceIndex(fixture.parseResult().danglingLinks());
             final SerializationRun unresolved = serializeAndRecordReferences(
                     fixture.parseResult().model(), danglingReferences, options);
             assertEquals(expectedUnresolvedText, unresolved.text(),
@@ -169,8 +168,7 @@ class ProxyAndResolvedReferenceSerializationTest {
             final ReferenceFixture fixture,
             final Map<ReferenceContext, ReferenceCase> casesByContext) {
         try (AllProxyMutation mutation = installAuditProxyReferences(fixture)) {
-            final DanglingReferenceIndex danglingReferences = DanglingReferenceIndex
-                    .from(fixture.parseResult().danglingLinks());
+            final DanglingReferenceIndex danglingReferences = new DanglingReferenceIndex(fixture.parseResult().danglingLinks());
             final SerializationRun unresolved = serializeAndRecordReferences(
                     fixture.parseResult().model(), danglingReferences,
                     fixture.serializationOptions());
@@ -226,7 +224,7 @@ class ProxyAndResolvedReferenceSerializationTest {
             final String name, final EObject target, final String description,
             final Map<String, Long> occurrencesByName) {
         final long occurrences = occurrencesByName.getOrDefault(name, 0L);
-        final List<TextOutput.Reference> matchingEmissions = run.emissionIndex()
+        final List<ITextOutput.Reference> matchingEmissions = run.emissionIndex()
                 .matching(target, name);
         final long emissions = matchingEmissions.size();
         assertEquals(occurrences, emissions,
@@ -269,7 +267,7 @@ class ProxyAndResolvedReferenceSerializationTest {
         final List<ModelReference> targets = new SerializerModelQueries().referenceTargets()
                 .referenceTargets((Element) link.context(),
                         link.reference().getName(),
-                        DanglingReferenceIndex.empty(),
+                        new DanglingReferenceIndex(),
                         new NameRenderer()::referenceName);
         for (final ReferenceBinding binding : mutation.bindings()) {
             assertTrue(
@@ -461,15 +459,14 @@ class ProxyAndResolvedReferenceSerializationTest {
     private static void assertReferenceWasEmitted(final SerializationRun run,
             final String expectedName, final EObject expectedTarget,
             final String description) {
-        final String targetSegment = ExpressionReferenceCollector
-                .atomicReferences(expectedName, expectedTarget).stream()
+        final String targetSegment = new ReferenceCandidateQueries().atomicReferences(expectedName, expectedTarget).stream()
                 .filter(reference -> reference.target() == expectedTarget)
-                .map(TextOutput.Reference::name).findFirst()
+                .map(ITextOutput.Reference::name).findFirst()
                 .orElse(expectedName);
         assertTrue(
                 run.emissions().stream().anyMatch(
                         emission -> emission.target() == expectedTarget
-                                && ReferenceNameMatcher.equivalent(
+                                && new ReferenceNameMatcher().equivalent(
                                         emission.name(), targetSegment)),
                 () -> "The serializer did not emit reference name '"
                         + targetSegment + "' from '" + expectedName + "' for "
@@ -727,11 +724,11 @@ class ProxyAndResolvedReferenceSerializationTest {
 
     /** Text and structured reference occurrences from one serialization. */
     private record SerializationRun(String text,
-            List<TextOutput.Reference> emissions,
+            List<ITextOutput.Reference> emissions,
             ReferenceEmissionIndex emissionIndex) {
 
         private SerializationRun(final String text,
-                final List<TextOutput.Reference> emissions) {
+                final List<ITextOutput.Reference> emissions) {
             this(text, emissions, ReferenceEmissionIndex.from(emissions));
         }
     }
@@ -739,12 +736,12 @@ class ProxyAndResolvedReferenceSerializationTest {
     /** Indexes structured emissions by target identity and rendered name. */
     private static final class ReferenceEmissionIndex {
 
-        private final Map<EObject, Map<String, List<TextOutput.Reference>>> emissionsByTarget = new IdentityHashMap<>();
+        private final Map<EObject, Map<String, List<ITextOutput.Reference>>> emissionsByTarget = new IdentityHashMap<>();
 
         private static ReferenceEmissionIndex from(
-                final List<TextOutput.Reference> emissions) {
+                final List<ITextOutput.Reference> emissions) {
             final ReferenceEmissionIndex index = new ReferenceEmissionIndex();
-            for (final TextOutput.Reference emission : emissions) {
+            for (final ITextOutput.Reference emission : emissions) {
                 if (emission.target() != null) {
                     index.add(emission);
                 }
@@ -752,7 +749,7 @@ class ProxyAndResolvedReferenceSerializationTest {
             return index;
         }
 
-        private void add(final TextOutput.Reference emission) {
+        private void add(final ITextOutput.Reference emission) {
             final Matcher matcher = AUDIT_NAME_PATTERN.matcher(emission.name());
             while (matcher.find()) {
                 this.emissionsByTarget
@@ -764,7 +761,7 @@ class ProxyAndResolvedReferenceSerializationTest {
             }
         }
 
-        private List<TextOutput.Reference> matching(final EObject target,
+        private List<ITextOutput.Reference> matching(final EObject target,
                 final String name) {
             return this.emissionsByTarget.getOrDefault(target, Map.of())
                     .getOrDefault(name, List.of());
@@ -772,44 +769,44 @@ class ProxyAndResolvedReferenceSerializationTest {
     }
 
     /** Records reference emissions while delegating ordinary text output. */
-    private static final class RecordingTextOutput implements TextOutput {
+    private static final class RecordingTextOutput implements ITextOutput {
 
-        private final TextOutput delegate;
+        private final ITextOutput delegate;
 
-        private final List<TextOutput.Reference> emissions = new ArrayList<>();
+        private final List<ITextOutput.Reference> emissions = new ArrayList<>();
 
-        private RecordingTextOutput(final TextOutput delegate) {
+        private RecordingTextOutput(final ITextOutput delegate) {
             this.delegate = delegate;
         }
 
         @Override
-        public TextOutput beginElement(final Element element) {
+        public ITextOutput beginElement(final Element element) {
             this.delegate.beginElement(element);
             return this;
         }
 
         @Override
-        public TextOutput endElement(final Element element) {
+        public ITextOutput endElement(final Element element) {
             this.delegate.endElement(element);
             return this;
         }
 
         @Override
-        public TextOutput token(final String token) {
+        public ITextOutput token(final String token) {
             this.delegate.token(token);
             return this;
         }
 
         @Override
-        public TextOutput referenceName(final String name,
+        public ITextOutput referenceName(final String name,
                 final EObject target) {
-            this.emissions.add(new TextOutput.Reference(name, target));
+            this.emissions.add(new ITextOutput.Reference(name, target));
             this.delegate.referenceName(name, target);
             return this;
         }
 
         @Override
-        public TextOutput referenceText(final String text,
+        public ITextOutput referenceText(final String text,
                 final List<Reference> references) {
             this.emissions.addAll(references);
             this.delegate.referenceText(text, references);
@@ -817,31 +814,31 @@ class ProxyAndResolvedReferenceSerializationTest {
         }
 
         @Override
-        public TextOutput space() {
+        public ITextOutput space() {
             this.delegate.space();
             return this;
         }
 
         @Override
-        public TextOutput newline() {
+        public ITextOutput newline() {
             this.delegate.newline();
             return this;
         }
 
         @Override
-        public TextOutput beginBlock() {
+        public ITextOutput beginBlock() {
             this.delegate.beginBlock();
             return this;
         }
 
         @Override
-        public TextOutput endBlock() {
+        public ITextOutput endBlock() {
             this.delegate.endBlock();
             return this;
         }
 
         @Override
-        public TextOutput raw(final String text) {
+        public ITextOutput raw(final String text) {
             this.delegate.raw(text);
             return this;
         }
@@ -857,7 +854,7 @@ class ProxyAndResolvedReferenceSerializationTest {
         }
 
         @Override
-        public TextOutput ensureTrailingNewlineIfChanged(final int mark) {
+        public ITextOutput ensureTrailingNewlineIfChanged(final int mark) {
             this.delegate.ensureTrailingNewlineIfChanged(mark);
             return this;
         }
@@ -867,7 +864,7 @@ class ProxyAndResolvedReferenceSerializationTest {
             return this.delegate.content();
         }
 
-        private List<TextOutput.Reference> emissions() {
+        private List<ITextOutput.Reference> emissions() {
             return List.copyOf(this.emissions);
         }
     }

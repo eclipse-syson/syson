@@ -21,5 +21,5 @@ package org.eclipse.syson.sysml.serializer.expression;
  *            the target's current reference name
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-record ReferenceRename(String original, String replacement) {
+public record ReferenceRename(String original, String replacement) {
 }

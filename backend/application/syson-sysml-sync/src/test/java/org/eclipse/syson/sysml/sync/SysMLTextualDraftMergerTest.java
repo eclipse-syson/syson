@@ -82,8 +82,8 @@ public class SysMLTextualDraftMergerTest {
 
     private final SysMLParsingService parsingService = new SysMLParsingService();
 
-    /** The adapter of SysON's parsing service documented on {@link SysMLDraftParser}. */
-    private final SysMLDraftParser parser = (context, text) -> {
+    /** The adapter of SysON's parsing service documented on {@link ISysMLDraftParser}. */
+    private final ISysMLDraftParser parser = (context, text) -> {
         SysMLParsingResult result = this.parsingService.parseAndLink(context, null, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
         List<String> blocking = result.messages().stream()
                 .filter(message -> message.level() == MessageLevel.ERROR || message.level() == MessageLevel.WARNING)

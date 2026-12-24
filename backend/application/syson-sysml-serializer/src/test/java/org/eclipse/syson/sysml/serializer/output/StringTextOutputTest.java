@@ -33,7 +33,7 @@ class StringTextOutputTest {
      */
     @Test
     void emitsIndentedBlocks() {
-        final TextOutput output = new StringTextOutput(
+        final ITextOutput output = new StringTextOutput(
                 new FormattingOptions("\n", "  "));
 
         output.token("package").space().token("P").space().beginBlock()
@@ -48,7 +48,7 @@ class StringTextOutputTest {
      */
     @Test
     void ignoresTrailingPendingSpace() {
-        final TextOutput output = new StringTextOutput(
+        final ITextOutput output = new StringTextOutput(
                 new FormattingOptions("\n", "  "));
 
         output.token("part").space().token("p").space().token(";").space();
@@ -75,7 +75,7 @@ class StringTextOutputTest {
      */
     @Test
     void plainTextDoesNotResolveReferenceMetadata() {
-        final TextOutput output = new StringTextOutput(
+        final ITextOutput output = new StringTextOutput(
                 new FormattingOptions("\n", "  "));
 
         output.referenceText("P::Target", () -> {
@@ -91,7 +91,7 @@ class StringTextOutputTest {
      */
     @Test
     void restoresIndentationAfterNestedBlocks() {
-        final TextOutput output = new StringTextOutput(
+        final ITextOutput output = new StringTextOutput(
                 new FormattingOptions("\r\n", "  "));
 
         output.token("package P ").beginBlock().token("part p ").beginBlock()

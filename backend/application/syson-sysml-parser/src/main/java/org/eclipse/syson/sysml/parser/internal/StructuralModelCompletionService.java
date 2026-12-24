@@ -81,6 +81,8 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
 
     private final IReferenceSetChecker referenceSetChecker;
 
+    private final FeatureChainSourceTargetCompleter featureChainSourceTargetCompleter = new FeatureChainSourceTargetCompleter();
+
     /**
      * Creates a service that checks the current, unresolved EMF value of each reference. This preserves the historical
      * adapter post-processing behavior.
@@ -108,7 +110,7 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
     @Override
     public Boolean caseFeatureChainExpression(FeatureChainExpression object) {
         // ExpressionParserPostProcessor prepares this before semantic consultation.
-        FeatureChainSourceTargetCompleter.completeSourceTarget(object);
+        this.featureChainSourceTargetCompleter.completeSourceTarget(object);
         // Continue to Feature so its independent structural flags are completed too.
         return null;
     }
@@ -138,7 +140,7 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
             object.setIsAbstract(true);
         }
         // Also covers org.omg.sysml.adapter.PortUsageAdapter#postProcess() for ports.
-        if (isNonCompositeWhateverItsPrefix(object)) {
+        if (this.isNonCompositeWhateverItsPrefix(object)) {
             object.setIsComposite(false);
         }
         // UsageAdapter calls super.postProcess(). caseFeature will therefore be
@@ -155,8 +157,8 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
      *            a usage of a document, whose owners are known.
      * @return {@code true} if completion sets {@code isComposite} to {@code false}.
      */
-    public static boolean isNonCompositeWhateverItsPrefix(Usage usage) {
-        return isNonCompositeWhateverItsPrefix(usage, getExpectedFeaturingTypeOf(usage), usage.eContainer() instanceof FeatureMembership);
+    public boolean isNonCompositeWhateverItsPrefix(Usage usage) {
+        return this.isNonCompositeWhateverItsPrefix(usage, this.getExpectedFeaturingTypeOf(usage), usage.eContainer() instanceof FeatureMembership);
     }
 
     /**
@@ -178,7 +180,7 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
      *            whether the usage is owned as a feature of {@code featuringType}, rather than a variant.
      * @return {@code true} if completion sets {@code isComposite} to {@code false}.
      */
-    public static boolean isNonCompositeWhateverItsPrefix(Usage usage, Element featuringType, boolean ownedFeature) {
+    public boolean isNonCompositeWhateverItsPrefix(Usage usage, Element featuringType, boolean ownedFeature) {
         boolean nonCompositeFeaturingType = featuringType == null || featuringType instanceof AttributeDefinition || featuringType instanceof AttributeUsage;
         boolean portOutsidePort = usage instanceof PortUsage && ownedFeature && !(featuringType instanceof PortDefinition || featuringType instanceof PortUsage);
         return usage.getDirection() != null || usage.isEnd() || nonCompositeFeaturingType || portOutsidePort;
@@ -191,7 +193,7 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
      * special featuringTypes of variable features are ignored.
      */
     // copied from logic UsageUtil
-    private static Type getExpectedFeaturingTypeOf(Usage usage) {
+    private Type getExpectedFeaturingTypeOf(Usage usage) {
         Type res;
 
         EObject container = usage.eContainer();
@@ -200,7 +202,7 @@ public class StructuralModelCompletionService extends SysMLSwitch<Boolean> {
         } else if (container != null &&
                 container.eContainer() instanceof Usage containingUsage &&
                 containingUsage.isVariation()) {
-            res = getExpectedFeaturingTypeOf(containingUsage);
+            res = this.getExpectedFeaturingTypeOf(containingUsage);
         } else {
             res = null;
         }

@@ -3,16 +3,49 @@
 == Highlights
 
 * A new parser and serializer improve SysML v2 import and export, making it easier to bring models into SysON and share them as text.
-* The experimental textual editor lets you read and edit SysML v2 models directly in the workbench.
+* A new experimental textual editor lets you read and edit SysML v2 models directly in the workbench.
 * Creating elements in standard diagrams is faster, especially when inherited elements are visible.
-* The new _Configurations Table View_ lets you find configurable attributes and variations in a single table.
+* A new _Configurations_ table view lets you find configurable attributes and variations in a single table.
 
 == New features
 
-* The new _Configurations Table View_ lets you configure attributes and variations within a selected SysML `Usage` or `Definition`.
+* The textual editor:
++
+You can edit a SysML v2 document as text alongside the _Explorer_ view. When you save a valid draft, SysON applies the edits to the model.
++
+image::release-notes-textual-editor.png[SysML v2 text open in the workbench after undoing a save from the Explorer view]
 
-The table includes:
+** Choose *Open in Textual Editor* from a document's context menu in the _Explorer_ view to open its SysML text. Choose *Show in > Textual Editor* from an element's context menu to jump to its declaration.
+** The action row sits above a compact status bar that shows the editor state and validation result. Click the *Word wrap* icon beside *Reveal selection in the textual editor* at the right end of the action row to fit long lines within the editor.
+** The editor keeps a draft in the browser and validates it as you type. *Save* merges a valid draft into the current model, preserving compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
+** Click the *Search* icon beside *Word wrap* to find text in the current document and move between matches. Press `Escape` to close the find field and return to editing.
+** Click `View diagnostics` and select a problem with a line and column to move the caret to that position and open the message.
+Press `Escape` to close the message.
+** Press `F8` or `Shift+F8` to jump to the next or previous marked problem in the current draft and see its message. Navigation wraps at both ends of the document.
+** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
+** The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`. See xref:user-manual:features/textual-editor.adoc[textual editor documentation] for setup and usage.
 
+* In the _Explorer_ view:
+
+** The new `Collapse all` command collapses the selected item and all its descendants.
+** `Delete with impact analysis` shows how deleting the selected item would affect the model before you confirm.
+See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis] for instructions.
+
+* In diagrams:
+
+** A new _Redefine a nested feature_ tool is available in the _Structure_ section of diagram palettes for `Usage` and `Definition` nodes.
+Select a feature path to create the required local redefinitions in one operation.
+SysON selects the last feature in the path and shows it in the _Explorer_ view.
+See xref:user-manual:features/general-view.adoc#redefine-nested-feature[Redefine a nested feature] for instructions and an example.
+** `Delete with impact analysis` previews the direct and indirect changes that deleting a diagram node or edge would make to the model.
+See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis].
+
+* A new _Configurations_ table view lets you configure attributes and variations within a selected SysML `Usage` or `Definition`.
++
+[none]
+** The table includes:
++
+--
 * *Inherited configurable features*: attributes without a value or with a value declared as `default`, and variations offering a choice of variants or enumeration values.
 * *Local attributes and variations*: features whose entire containment path belongs to the context.
 
@@ -51,57 +84,21 @@ package PumpStationExample {
     }
 }
 ----
-Here is the configuration table from `pumpStation`:
+
+Here is the configuration table for `pumpStation`:
 
 image::configurations-table-selectors.png[Pump station configuration table with the control mode drop-down showing manual and automatic]
 
-See xref:user-manual:features/configurations-table-view.adoc[Configurations Table View] for configuration rules, a SysML example and editing instructions.
+See xref:user-manual:features/configurations-table-view.adoc[Configurations table view documentation] for configuration rules, a SysML example, and editing instructions.
 
 For enumeration attributes and variations, the *Value* column provides drop-down lists.
-If several distinct values are inherited, the list has no selected value; *Inherited Value* shows all inherited values so you can choose a local value explicitly.
-An inherited enumeration default written as a literal such as `60.0` is preselected when exactly one option has that value.
+If the feature inherits several distinct values, the list has no selected value. *Inherited Value* shows all inherited values so you can choose a local value explicitly.
+When an inherited enumeration default is written as a literal such as `60.0`, the list preselects the option if exactly one matches that value.
 If the default cannot be matched to a single option, *Inherited Value* displays it and the list stays available for choosing a local value.
-Choosing an anonymous enumeration member stores a local copy of its literal value, which is preserved when exporting to SysML text and importing it again.
+Choosing an anonymous enumeration member stores a local copy of its literal value. SysON preserves that value when you export the model as SysML text and import it again.
 In the example, `pump.controlMode` shows a local selection of `automatic` and the inherited value `manual`.
 The `pump.^drive` selector offers the `electric` and `hydraulic` variants.
-
-* In the _Explorer_ view:
-
-** The new `Collapse all` command collapses the selected item and all its descendants.
-** `Delete with impact analysis` shows how deleting the selected item would affect the model before you confirm.
-See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis] for instructions.
-
-* In diagrams:
-
-** A new _Redefine a nested feature_ tool is available in the _Structure_ section of diagram palettes for `Usage` and `Definition` nodes.
-Select a feature path to create the required local redefinitions in one operation.
-SysON selects the last feature in the path and shows it in the _Explorer_ view.
-See xref:user-manual:features/general-view.adoc#redefine-nested-feature[Redefine a nested feature] for instructions and an example.
-** `Delete with impact analysis` previews direct and indirect changes to the model when deleting a diagram node or edge.
-See xref:hands-on/how-tos/model-management.adoc#delete-element-with-impact-analysis[Delete an element with impact analysis].
-
-* For application developers:
-
-** New metamodel query services return nested feature paths relative to a `Type`, including inherited features and effective redefinitions.
-Applications can control which branches the query traverses and which paths it returns.
-The query limits cycle traversal per branch, and callers can consume paths lazily through a stream.
-Collecting paths into a list requires an explicit maximum number of results.
-A reusable traversal predicate excludes features declared in standard libraries while retaining model and business library features.
-Path selection predicates receive the root type and each complete path.
-A reusable predicate excludes paths that require no further local redefinition.
-** The standalone `syson-sysml-serializer` module is included in `syson-starter`.
-It writes SysML v2 models as normalized text, round-trip text that preserves syntax captured by the parser, or standalone HTML with syntax highlighting.
-Use `SysONTextSerializer` for SysON model elements in place of the deprecated `SysMLElementSerializer`.
-See the xref:developer-guide:textual-sysml.adoc[Textual SysML developer guide].
-** Applications can now create local redefinitions along a selected feature path before configuring its usages.
-
-* In the experimental textual editor:
-
-** Choose *Open in Textual Editor* from a document's explorer context menu to open its SysML text. Choose *Show in > Textual Editor* from an element's context menu to jump to its declaration.
-** The editor keeps a draft in the browser and validates it as you type. *Save* merges a valid draft into the current model, preserving compatible changes made by other users. If the draft conflicts with the model, the editor keeps it and shows the conflicts.
-** Press `F8` or `Shift+F8` to jump to the next or previous marked problem in the current draft and see its message. Navigation wraps at both ends of the document.
-** When SysON cannot read back the text it writes for a document, the textual editor marks the errors in the text and keeps it read-only. When the text cannot be produced at all, the editor shows why.
-** The editor is enabled by default. To disable it, set `org.eclipse.syson.textual.representation.enabled` to `false`. See xref:user-manual:features/textual-editor.adoc[Textual editor] for setup and usage.
+--
 
 == Bug fixes
 
@@ -117,7 +114,7 @@ SysON matches return parameters by their own positions, independently of input p
 Deleting the original feature also removes features that redefine it, directly or indirectly, including features declared in another package or document.
 Deleting an intermediate feature with one explicit target reconnects the remaining redefinitions to the surviving target while preserving their local configuration.
 Features with several explicit redefinition targets are removed without choosing a replacement target.
-Deleting a container applies these rules to its nested features; features inside the deleted container are still removed, while redefinitions outside it can be reconnected to a surviving target.
+These rules also apply to nested features when you delete their container. SysON removes features inside the container and can reconnect redefinitions outside it to a surviving target.
 Redefinition cycles outside the affected incoming dependencies remain unchanged.
 Cycles are removed normally when all their features belong to the complete deletion scope, including cascading deletions.
 If an affected cycle includes a feature that would survive, SysON cancels the entire operation and keeps the model unchanged.
@@ -128,6 +125,10 @@ The warning identifies the cycle's features by document and qualified name, incl
 ** A _Requirement_ or _Concern_ node shows each inherited _Stakeholder_ once and marks it with `^`.
 ** A nesting edge appears only for locally owned stakeholders.
 ** Undoing `Add existing elements` now preserves the nodes that were already on the diagram.
+** In _General View_ and _Action Flow View_, a new action created in an _action flow_ compartment appears only in that compartment, even when the parent action is itself nested.
+** In _General View_, when you use _New Action_ on an action inside an _action flow_ compartment with its own compartments hidden, the new subaction appears beside it with a composition edge and has no node on the diagram background.
+The same placement applies when you create a state from a nested state in a _state transition_ compartment. When you reveal the owner's compartment and create more children inside it, the existing and new children appear inside it without background nodes.
+** In _General View_ and _State Transition View_, a new state created in a nested state's _state transition_ compartment appears only in that compartment.
 
 * In the _Validation_ view:
 
@@ -139,27 +140,30 @@ The error disappears and dependent checks resume once both features are set.
 ** For ordinary, non-variable feature domains, redefining an accessible inherited feature no longer produces a false accessibility warning.
 If you remove the inheritance relationship and the target becomes inaccessible, the warning appears.
 Restoring the relationship clears the warning.
-** When a feature cannot redefine, subset, cross, or reference another feature because the target is inaccessible, the _Validation_ view shows both features by their current qualified names.
+** When a feature cannot redefine, subset, cross, or reference another feature because the target is inaccessible, the _Validation_ view shows the current qualified names of both features.
 For example, after you move an attribute, the warning names it in its new location and identifies the anonymous relationship with a path such as `Derived::speed::<Redefinition#1>`.
 Generic warnings also show the affected element's path, so violations on different elements in the same document remain distinguishable when no detailed message is available.
 See xref:features/validation.adoc[Validation] for help interpreting these locations.
 ** Assigning a literal value to an _Attribute_ no longer produces unrelated warnings about parameter redefinition in the _Validation_ view.
 
+* In the _Textual Editor_:
+
+** In Firefox, discarding a draft returns focus to the editor so you can resume typing at the retained caret position.
+
 * When importing SysML text:
 
 ** The import report now flags invalid SysML syntax as an error.
-** _New objects from text_ now shows when no objects were created and lets you download the diagnostics.
+** _New objects from text_ now tells you when no objects were created and lets you download the diagnostics.
 ** You can now upload SysML text with long sequence literals that previously produced an empty document.
 If the model still exceeds the nesting limit, SysON reports an upload error.
+
+* When exporting SysML text:
+
+** The _Batmobile_ example retains its view filter when you export it as SysML text, and you can import it again without errors.
 
 * In impact analysis:
 
 ** Repeated previews now resolve standard library elements from the current editing context and avoid retaining old copies of the libraries.
-
-* In export:
-
-** The _Batmobile_ example exported as SysML text keeps its view filter and can be imported again without errors.
-
 
 == Improvements
 
@@ -174,8 +178,8 @@ SysON also uses it for expressions, diagram labels, text in direct-edit fields, 
 
 * In impact analysis:
 
-** `Delete with impact analysis` now identifies the element contained in a removed membership, for example `ownedRelationship: OwningMembership (vehicle)`.
-Elements without a declared name or short name use an identifier such as `<PartUsage#2>`, and deleted literal values are shown directly, such as `42`.
+** `Delete with impact analysis` now identifies the element contained in a removed membership, as in `ownedRelationship: OwningMembership (vehicle)`.
+The preview identifies elements without a declared name or short name with identifiers such as `<PartUsage#2>` and shows deleted literal values such as `42` directly.
 This makes it easier to recognize which elements and values will be removed before confirming deletion.
 
 == Technical details

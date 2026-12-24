@@ -12,9 +12,9 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,8 +22,8 @@ import java.util.Set;
 
 import org.eclipse.syson.sysml.linker.MemberNameProvider;
 import org.eclipse.syson.sysml.linker.SysMLLinker;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.AttributeUsage;
 import org.omg.sysml.lang.sysml.ConjugatedPortDefinition;
 import org.omg.sysml.lang.sysml.FeatureChaining;
@@ -50,7 +50,7 @@ public class MemberNameProviderTests {
 
     private final MemberNameProvider nameProvider = new MemberNameProvider(this.linker, new HashMap<>());
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLPackage.eINSTANCE.getName();

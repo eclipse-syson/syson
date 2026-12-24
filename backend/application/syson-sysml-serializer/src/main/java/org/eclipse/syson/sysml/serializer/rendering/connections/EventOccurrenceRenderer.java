@@ -17,11 +17,9 @@ import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.model.ModelFlags;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
-import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
-import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 
@@ -81,7 +79,7 @@ public final class EventOccurrenceRenderer {
      */
     public void serializeEventOccurrenceUsage(final Element eventOccurrenceUsage) {
         this.writeEventPrefix(eventOccurrenceUsage);
-        final TextOutput output = this.context.output().token(SysMLTokens.EVENT_KEYWORD);
+        final ITextOutput output = this.context.output().token(SysMLTokens.EVENT_KEYWORD);
         final String name = this.referenceResolver.declaredName(eventOccurrenceUsage);
         final String target = this.referenceResolver.directReferencedElementTarget(eventOccurrenceUsage);
         if (!this.referenceResolver.hasIdentification(eventOccurrenceUsage) && !target.isBlank() && !this.hasReferenceClause(eventOccurrenceUsage)) {
@@ -103,19 +101,15 @@ public final class EventOccurrenceRenderer {
     }
 
     /**
-     * Writes the direction and prefix modifiers; user keywords too in a standalone event-occurrence fragment, whose
-     * grammar puts them before {@code event}.
+     * Writes the direction, prefix modifiers and user keywords before {@code event}.
      */
     private void writeEventPrefix(final Element eventOccurrenceUsage) {
-        final TextOutput output = this.context.output();
+        final ITextOutput output = this.context.output();
         final String direction = this.flags.direction(eventOccurrenceUsage);
         if (!direction.isBlank()) {
             output.token(direction).space();
         }
         this.declarations.serializePrefixModifiers(eventOccurrenceUsage);
-        if (SourceSyntax.isRootParserEntry(this.context.options(), eventOccurrenceUsage,
-                ParserFragments.EVENT_OCCURRENCE_USAGE)) {
-            this.declarations.serializeUserKeywords(eventOccurrenceUsage);
-        }
+        this.declarations.serializeUserKeywords(eventOccurrenceUsage);
     }
 }

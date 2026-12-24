@@ -31,10 +31,13 @@ export interface TextualViewEditorProps {
   draft: TextualDraft | null;
   draftActionsRef?: RefObject<HTMLDivElement | null>;
   diagnostics?: string[] | 'unavailable';
+  revealDiagnostic?: { message: string };
+  onDiagnosticHandled: () => void;
   snapshotId: string | null;
   onDraftChange: (draft: TextualDraft | null) => void;
-  onReady: () => void;
+  onReady: (search: () => void) => void;
   readOnly: boolean;
+  wordWrap: boolean;
   revision: string | null;
   elementRanges: TextualElementRange[];
   documentId: string;

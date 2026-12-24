@@ -83,14 +83,13 @@ public final class SysMLWeightProvider extends DefaultWeightProvider {
      * Provides a registry that applies this weight provider to every package of a SysML model, including the
      * standard library packages a document may reference.
      *
-     * @return a registry always answering a new {@link SysMLWeightProvider}.
+     * @return a registry always returning this weight provider.
      */
-    public static WeightProvider.Descriptor.Registry registry() {
-        final WeightProvider provider = new SysMLWeightProvider();
+    public WeightProvider.Descriptor.Registry registry() {
         return new WeightProviderDescriptorRegistryImpl() {
             @Override
             public WeightProvider getHighestRankingWeightProvider(final EPackage ePackage) {
-                return provider;
+                return SysMLWeightProvider.this;
             }
         };
     }

@@ -27,7 +27,13 @@ public final class ReferenceNameMatcher {
 
     private static final char BACKSLASH = '\\';
 
-    private ReferenceNameMatcher() {
+    private final NameEscaper nameEscaperHelper = new NameEscaper();
+
+
+    /**
+     * Creates reference-name comparison queries.
+     */
+    public ReferenceNameMatcher() {
         // Static domain service.
     }
 
@@ -41,8 +47,8 @@ public final class ReferenceNameMatcher {
      *            another rendered name, not {@code null}
      * @return {@code true} when their {@link #normalized(String)} keys are equal
      */
-    public static boolean equivalent(final String left, final String right) {
-        return normalized(left).equals(normalized(right));
+    public boolean equivalent(final String left, final String right) {
+        return this.normalized(left).equals(this.normalized(right));
     }
 
     /**
@@ -54,15 +60,15 @@ public final class ReferenceNameMatcher {
      *            a rendered name, not {@code null}
      * @return the comparison key
      */
-    public static String normalized(final String name) {
+    public String normalized(final String name) {
         final StringBuilder key = new StringBuilder(name.length());
         int index = 0;
         while (index < name.length()) {
             final char character = name.charAt(index);
             if (character == QUOTE) {
                 final StringBuilder content = new StringBuilder();
-                index = decodeUnrestrictedName(name, index + 1, content);
-                key.append(canonicalSegment(content.toString()));
+                index = this.decodeUnrestrictedName(name, index + 1, content);
+                key.append(this.canonicalSegment(content.toString()));
             } else {
                 key.append(character);
                 index++;
@@ -76,12 +82,12 @@ public final class ReferenceNameMatcher {
      * sequence of the grammar, so that {@code '\n'} (a line break) and {@code '\\n'} (a backslash and {@code n}) differ,
      * and returns the index after the closing quote, or the end of the text when the quote is not closed.
      */
-    private static int decodeUnrestrictedName(final String name, final int start, final StringBuilder content) {
+    private int decodeUnrestrictedName(final String name, final int start, final StringBuilder content) {
         int index = start;
         while (index < name.length() && name.charAt(index) != QUOTE) {
             final char character = name.charAt(index);
             if (character == BACKSLASH && index + 1 < name.length()) {
-                content.append(NameEscaper.unescapedCharacter(name.charAt(index + 1)));
+                content.append(this.nameEscaperHelper.unescapedCharacter(name.charAt(index + 1)));
                 index += 2;
             } else {
                 content.append(character);
@@ -91,11 +97,11 @@ public final class ReferenceNameMatcher {
         return Math.min(index + 1, name.length());
     }
 
-    private static String canonicalSegment(final String content) {
-        if (NameEscaper.isIdentifier(content)) {
+    private String canonicalSegment(final String content) {
+        if (this.nameEscaperHelper.isIdentifier(content)) {
             return content;
         }
-        return new NameEscaper().escapeUnrestrictedName(content);
+        return this.nameEscaperHelper.escapeUnrestrictedName(content);
     }
 
 }

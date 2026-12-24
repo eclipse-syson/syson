@@ -43,6 +43,8 @@ import org.eclipse.syson.sysml.parser.DanglingLink;
  */
 public final class DanglingReferenceIndex {
 
+    private final SafeEmfAccess safeEmfAccessHelper = new SafeEmfAccess();
+
     private final Map<EObject, Map<String, List<String>>> targetsByObjectAndReference;
 
     /** Every spelling of each object in the parser's link order, across its references. */
@@ -50,16 +52,43 @@ public final class DanglingReferenceIndex {
 
     private final List<DanglingLink> danglingLinks;
 
-    private DanglingReferenceIndex(final Map<EObject, Map<String, List<String>>> targetsByObjectAndReference,
-            final Map<EObject, List<String>> targetsByObject, final List<DanglingLink> danglingLinks) {
-        this.targetsByObjectAndReference = freezeOwnedIndex(targetsByObjectAndReference);
-        targetsByObject.replaceAll((context, targets) -> Collections.unmodifiableList(targets));
-        this.targetsByObject = Collections.unmodifiableMap(targetsByObject);
-        this.danglingLinks = danglingLinks;
+    /**
+     * Creates an index without any retained reference, used when the model does not come from the parser or when a
+     * lookup must ignore parser spellings.
+     */
+    public DanglingReferenceIndex() {
+        this(Set.of());
+    }
+
+    /**
+     * Builds the index from the parser's dangling links; a {@code null} or empty set gives an empty index. A
+     * {@code null} link is ignored. Links missing a context, reference or target list are not indexed by name, but are
+     * still retained for {@link #hasTargetOfType} and {@link #hasResolvedTargets()}.
+     *
+     * @param danglingLinks the parser references to snapshot and index
+     */
+    public DanglingReferenceIndex(final Set<DanglingLink> danglingLinks) {
+        // Parser links belong to specific model instances, even when their names are equal.
+        // Reference names keep the parser's link order so that callers taking the first target are deterministic.
+        final Map<EObject, Map<String, List<String>>> index = new IdentityHashMap<>();
+        final Map<EObject, List<String>> indexedTargets = new IdentityHashMap<>();
+        final List<DanglingLink> retainedLinks = Objects.requireNonNullElse(danglingLinks, Set.<DanglingLink>of()).stream().filter(Objects::nonNull).map(this::snapshot).toList();
+        for (final DanglingLink link : retainedLinks) {
+            if (link.context() != null && link.reference() != null && link.targets() != null) {
+                index.computeIfAbsent(link.context(), key -> new LinkedHashMap<>())
+                        .computeIfAbsent(link.reference().getName(), key -> new ArrayList<>())
+                        .addAll(link.targets());
+                indexedTargets.computeIfAbsent(link.context(), key -> new ArrayList<>()).addAll(link.targets());
+            }
+        }
+        this.targetsByObjectAndReference = this.freezeOwnedIndex(index);
+        indexedTargets.replaceAll((context, targets) -> Collections.unmodifiableList(targets));
+        this.targetsByObject = Collections.unmodifiableMap(indexedTargets);
+        this.danglingLinks = retainedLinks;
     }
 
     /** Wraps the exclusively owned index in place; callers must not retain mutable aliases. */
-    private static Map<EObject, Map<String, List<String>>> freezeOwnedIndex(final Map<EObject, Map<String, List<String>>> mutableIndex) {
+    private Map<EObject, Map<String, List<String>>> freezeOwnedIndex(final Map<EObject, Map<String, List<String>>> mutableIndex) {
         for (final Map.Entry<EObject, Map<String, List<String>>> contextEntry : mutableIndex.entrySet()) {
             final Map<String, List<String>> references = contextEntry.getValue();
             references.replaceAll((name, targets) -> Collections.unmodifiableList(targets));
@@ -69,43 +98,10 @@ public final class DanglingReferenceIndex {
     }
 
     /**
-     * Returns an index without any retained reference, used when the model does not come from the parser or when a
-     * lookup must ignore parser spellings.
-     */
-    public static DanglingReferenceIndex empty() {
-        return new DanglingReferenceIndex(Collections.emptyMap(), new IdentityHashMap<>(), List.of());
-    }
-
-    /**
-     * Builds the index from the parser's dangling links; a {@code null} or empty set gives {@link #empty()}. A
-     * {@code null} link is ignored. Links missing a context, reference or target list are not indexed by name, but are
-     * still retained for {@link #hasTargetOfType} and {@link #hasResolvedTargets()}.
-     */
-    public static DanglingReferenceIndex from(final Set<DanglingLink> danglingLinks) {
-        if (danglingLinks == null || danglingLinks.isEmpty()) {
-            return empty();
-        }
-        // Parser links belong to specific model instances, even when their names are equal.
-        // Reference names keep the parser's link order so that callers taking the first target are deterministic.
-        final Map<EObject, Map<String, List<String>>> index = new IdentityHashMap<>();
-        final Map<EObject, List<String>> targetsByObject = new IdentityHashMap<>();
-        final List<DanglingLink> retainedLinks = danglingLinks.stream().filter(Objects::nonNull).map(DanglingReferenceIndex::snapshot).toList();
-        for (final DanglingLink link : retainedLinks) {
-            if (link.context() != null && link.reference() != null && link.targets() != null) {
-                index.computeIfAbsent(link.context(), key -> new LinkedHashMap<>())
-                        .computeIfAbsent(link.reference().getName(), key -> new ArrayList<>())
-                        .addAll(link.targets());
-                targetsByObject.computeIfAbsent(link.context(), key -> new ArrayList<>()).addAll(link.targets());
-            }
-        }
-        return new DanglingReferenceIndex(index, targetsByObject, retainedLinks);
-    }
-
-    /**
      * Copies a link's target list so later changes to the caller's list cannot make name and type queries disagree.
      * The context and reference stay shared: {@link #hasResolvedTargets()} must observe later model changes.
      */
-    private static DanglingLink snapshot(final DanglingLink link) {
+    private DanglingLink snapshot(final DanglingLink link) {
         List<String> targets = null;
         if (link.targets() != null) {
             targets = Collections.unmodifiableList(new ArrayList<>(link.targets()));
@@ -118,8 +114,8 @@ public final class DanglingReferenceIndex {
      * parsing and the retained spelling may be stale. The probe has no side effect: proxies are neither resolved nor
      * replaced.
      */
-    private static boolean hasResolvedTarget(final DanglingLink link) {
-        return SafeEmfAccess.unresolvedValues(link.context(), link.reference()).stream()
+    private boolean hasResolvedTarget(final DanglingLink link) {
+        return this.safeEmfAccessHelper.unresolvedValues(link.context(), link.reference()).stream()
                 .anyMatch(target -> target instanceof final EObject object && !object.eIsProxy());
     }
 
@@ -171,7 +167,7 @@ public final class DanglingReferenceIndex {
      * call; callers are expected to cache the answer for a run.
      */
     public boolean hasResolvedTargets() {
-        return this.danglingLinks.stream().anyMatch(DanglingReferenceIndex::hasResolvedTarget);
+        return this.danglingLinks.stream().anyMatch(this::hasResolvedTarget);
     }
 
 }

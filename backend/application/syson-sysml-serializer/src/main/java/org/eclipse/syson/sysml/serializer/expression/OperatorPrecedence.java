@@ -27,7 +27,7 @@ import org.omg.sysml.lang.sysml.OperatorExpression;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-final class OperatorPrecedence {
+public final class OperatorPrecedence {
 
     private static final int NULL_COALESCING = -5;
 
@@ -93,8 +93,13 @@ final class OperatorPrecedence {
             Map.entry(SysMLTokens.NOT_OPERATOR, UNARY_NOT),
             Map.entry(SysMLTokens.CONJUGATION_OPERATOR, UNARY_NOT));
 
-    private OperatorPrecedence() {
-        // Prevent instantiation.
+    private final ExpressionPathSupport expressionPathSupportHelper = new ExpressionPathSupport();
+
+    /**
+     * Creates operator-precedence queries.
+     */
+    public OperatorPrecedence() {
+        // Stateless helper.
     }
 
     /**
@@ -111,16 +116,16 @@ final class OperatorPrecedence {
      *            whether the operand is on the parent's right
      * @return whether the operand must be parenthesized
      */
-    static boolean mustParenthesize(final String operator,
+    boolean mustParenthesize(final String operator,
             final String parentOperator, final boolean rightOperand) {
         if (parentOperator.isBlank()) {
             return false;
         }
-        final int operandPrecedence = precedence(operator);
-        final int parentPrecedence = precedence(parentOperator);
+        final int operandPrecedence = this.precedence(operator);
+        final int parentPrecedence = this.precedence(parentOperator);
         return operandPrecedence < parentPrecedence
                 || operandPrecedence == parentPrecedence
-                        && isGroupedAtEqualPrecedence(parentOperator, rightOperand);
+                        && this.isGroupedAtEqualPrecedence(parentOperator, rightOperand);
     }
 
     /**
@@ -136,18 +141,18 @@ final class OperatorPrecedence {
      *            its rendered text, which may already be grouped by a parser adapter
      * @return whether the caller must add parentheses around the source text
      */
-    static boolean mustParenthesizePostfixSource(final Expression source, final String sourceText) {
-        return (isNegativeLiteral(source)
+    boolean mustParenthesizePostfixSource(final Expression source, final String sourceText) {
+        return (this.isNegativeLiteral(source)
                 || source instanceof final OperatorExpression operatorExpression
-                        && isPrefixOrInfixForm(operatorExpression.getOperator()))
-                && !ExpressionPathSupport.isEnclosedInParentheses(sourceText);
+                        && this.isPrefixOrInfixForm(operatorExpression.getOperator()))
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(sourceText);
     }
 
     /**
      * Tells whether an operator is written before or between its operands, so binds more loosely than a postfix form.
      * An operator expression without operator, such as an invocation, is neither.
      */
-    private static boolean isPrefixOrInfixForm(final String operator) {
+    private boolean isPrefixOrInfixForm(final String operator) {
         return operator != null && (PRECEDENCE.containsKey(operator)
                 || SysMLTokens.ALL_KEYWORD.equals(operator)
                 || SysMLTokens.IF_KEYWORD.equals(operator));
@@ -165,26 +170,26 @@ final class OperatorPrecedence {
      *            its rendered text
      * @return whether the caller must add parentheses around the operand text
      */
-    static boolean mustParenthesizeUnaryOperand(final Expression operand, final String operandText) {
-        return (isNegativeLiteral(operand) || operand instanceof final OperatorExpression operator && isGroupedUnderUnaryOperator(operator))
-                && !ExpressionPathSupport.isEnclosedInParentheses(operandText);
+    boolean mustParenthesizeUnaryOperand(final Expression operand, final String operandText) {
+        return (this.isNegativeLiteral(operand) || operand instanceof final OperatorExpression operator && this.isGroupedUnderUnaryOperator(operator))
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(operandText);
     }
 
     /** Tells whether an operator expression ranks below the unary operators, or is a conditional, which ranks below all. */
-    private static boolean isGroupedUnderUnaryOperator(final OperatorExpression operator) {
-        return PRECEDENCE.containsKey(operator.getOperator()) || isConditional(operator);
+    private boolean isGroupedUnderUnaryOperator(final OperatorExpression operator) {
+        return PRECEDENCE.containsKey(operator.getOperator()) || this.isConditional(operator);
     }
 
     /**
      * Tells whether an expression is a conditional {@code if c ? a else b}, which grammar rule
      * {@code conditionalExpression} places above every operator: wherever an operand is expected, it must be grouped.
      */
-    private static boolean isConditional(final OperatorExpression expression) {
+    private boolean isConditional(final OperatorExpression expression) {
         return SysMLTokens.IF_KEYWORD.equals(expression.getOperator());
     }
 
     /** Negative stored numbers render as unary expressions, including negative zero and negative real infinity. */
-    private static boolean isNegativeLiteral(final Expression expression) {
+    private boolean isNegativeLiteral(final Expression expression) {
         return expression instanceof final LiteralInteger integer && integer.getValue() < 0
                 || expression instanceof final LiteralRational rational && Double.compare(rational.getValue(), 0.0) < 0;
     }
@@ -202,25 +207,25 @@ final class OperatorPrecedence {
      *            the classification operator applied to the source
      * @return whether the caller must add parentheses around the source text
      */
-    static boolean mustParenthesizeClassificationSource(final Expression source, final String sourceText,
+    boolean mustParenthesizeClassificationSource(final Expression source, final String sourceText,
             final String classificationOperator) {
         return source instanceof final OperatorExpression operatorExpression
-                && bindsMoreLooselyThanClassification(operatorExpression, classificationOperator)
-                && !ExpressionPathSupport.isEnclosedInParentheses(sourceText);
+                && this.bindsMoreLooselyThanClassification(operatorExpression, classificationOperator)
+                && !this.expressionPathSupportHelper.isEnclosedInParentheses(sourceText);
     }
 
     /** Tells whether a classification source is a conditional or a ranked operator binding more loosely. */
-    private static boolean bindsMoreLooselyThanClassification(final OperatorExpression source, final String classificationOperator) {
-        return isConditional(source)
-                || PRECEDENCE.containsKey(source.getOperator()) && mustParenthesize(source.getOperator(), classificationOperator, false);
+    private boolean bindsMoreLooselyThanClassification(final OperatorExpression source, final String classificationOperator) {
+        return this.isConditional(source)
+                || PRECEDENCE.containsKey(source.getOperator()) && this.mustParenthesize(source.getOperator(), classificationOperator, false);
     }
 
     /**
      * Tells whether an operand of the parent's own level is grouped: on both sides of a non-associative level, on the
      * left of right-associative exponentiation ({@code a ^ b ^ c}), and on the right of every other level.
      */
-    private static boolean isGroupedAtEqualPrecedence(final String parentOperator, final boolean rightOperand) {
-        if (NON_ASSOCIATIVE_LEVELS.contains(precedence(parentOperator))) {
+    private boolean isGroupedAtEqualPrecedence(final String parentOperator, final boolean rightOperand) {
+        if (NON_ASSOCIATIVE_LEVELS.contains(this.precedence(parentOperator))) {
             return true;
         }
         final boolean rightAssociative = SysMLTokens.POWER_OPERATOR.equals(parentOperator)
@@ -228,7 +233,7 @@ final class OperatorPrecedence {
         return rightAssociative != rightOperand;
     }
 
-    private static int precedence(final String operator) {
+    private int precedence(final String operator) {
         return PRECEDENCE.getOrDefault(operator, EQUALITY);
     }
 }

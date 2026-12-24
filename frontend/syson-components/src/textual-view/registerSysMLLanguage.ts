@@ -161,13 +161,22 @@ export const registerSysMLLanguage = (monaco: Monaco): void => {
     provideCompletionItems(model, position) {
       const { lineNumber, column } = position;
       const beforeCursor = model.getLineContent(lineNumber).slice(0, column - 1);
-      const prefix = beforeCursor.match(/\b(?:part|requirement) \w*$/)?.[0];
-      const startColumn = prefix ? column - prefix.length : model.getWordUntilPosition(position).startColumn;
-      const matches = prefix ? declarations.filter(({ label }) => label.startsWith(prefix)) : declarations;
-      const range = new monaco.Range(lineNumber, startColumn, lineNumber, column);
+      const text = model.getValueInRange(new monaco.Range(1, 1, lineNumber, column));
+      // Tokenize through the cursor to include block comments opened on earlier lines.
+      const tokens = monaco.editor.tokenize(text + ' ', SYSML_LANGUAGE_ID)[lineNumber - 1];
+      if (tokens?.[tokens.length - 1]?.type.startsWith('comment')) {
+        return { suggestions: [] };
+      }
+      const prefix = beforeCursor.match(/\b(?:part|requirement)[ \t]+\w*$/)?.[0];
+      const word = model.getWordAtPosition(position);
+      const startColumn = prefix ? column - prefix.length : word?.startColumn ?? column;
+      const normalized = prefix?.replace(/[ \t]+/, ' ');
+      const matches = normalized ? declarations.filter(({ label }) => label.startsWith(normalized)) : declarations;
+      const range = new monaco.Range(lineNumber, startColumn, lineNumber, word?.endColumn ?? column);
       return {
         suggestions: matches.map((declaration) => ({
           ...declaration,
+          filterText: prefix ? declaration.label.replace(' ', prefix.match(/[ \t]+/)![0]) : declaration.label,
           kind: monaco.languages.CompletionItemKind.Snippet,
           insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
           range,

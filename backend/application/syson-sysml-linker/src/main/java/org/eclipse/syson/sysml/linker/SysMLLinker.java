@@ -74,7 +74,7 @@ public class SysMLLinker {
      */
     public static final Set<VisibilityKind> LOCAL = Collections.unmodifiableSet(new LinkedHashSet<>(VisibilityKind.VALUES));
 
-    private static int statisticsNbPasses;
+    private int statisticsNbPasses;
 
     /**
      * The global context {@link Notifier}.
@@ -136,12 +136,12 @@ public class SysMLLinker {
     }
 
     /**
-     * Gets the number of linking passes performed by the latest resolution.
+     * Gets the cumulative number of linking passes performed by this linker instance.
      *
      * @return the number of linking passes
      */
-    public static int getStatisticsNbPasses() {
-        return statisticsNbPasses;
+    public int getStatisticsNbPasses() {
+        return this.statisticsNbPasses;
     }
 
     /**
@@ -1008,7 +1008,7 @@ public class SysMLLinker {
     public void resolveAll() {
         boolean newResolved;
         do {
-            statisticsNbPasses++;
+            this.statisticsNbPasses++;
             // this.clearCachesOf(this.globalContext);
             this.notResolvedMap = new LinkedHashMap<>();
             newResolved = this.resolveAllRedefinition();

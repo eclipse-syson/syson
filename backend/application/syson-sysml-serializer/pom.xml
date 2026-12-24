@@ -16,7 +16,7 @@
 	<parent>
 		<groupId>org.eclipse.syson</groupId>
 		<artifactId>syson</artifactId>
-		<version>2026.11.4</version>
+		<version>2026.12.0</version>
 		<relativePath>../../../pom.xml</relativePath>
 	</parent>
 	<artifactId>syson-sysml-serializer</artifactId>
@@ -42,14 +42,30 @@
 			<artifactId>syson-sysml-parser</artifactId>
 		</dependency>
 		<dependency>
+			<groupId>org.antlr</groupId>
+			<artifactId>antlr4-runtime</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.emf</groupId>
+			<artifactId>org.eclipse.emf.common</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.emf</groupId>
+			<artifactId>org.eclipse.emf.ecore</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.eclipse.emf</groupId>
 			<artifactId>org.eclipse.emf.ecore.xmi</artifactId>
-			<version>2.40.0</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.junit.jupiter</groupId>
 			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.syson</groupId>
+			<artifactId>syson-tests</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
@@ -79,19 +95,6 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-pmd-plugin</artifactId>
-				<version>3.28.0</version>
-				<dependencies>
-					<dependency>
-						<groupId>net.sourceforge.pmd</groupId>
-						<artifactId>pmd-core</artifactId>
-						<version>7.26.0</version>
-					</dependency>
-					<dependency>
-						<groupId>net.sourceforge.pmd</groupId>
-						<artifactId>pmd-java</artifactId>
-						<version>7.26.0</version>
-					</dependency>
-				</dependencies>
 				<configuration>
 					<includeTests>false</includeTests>
 					<rulesets>

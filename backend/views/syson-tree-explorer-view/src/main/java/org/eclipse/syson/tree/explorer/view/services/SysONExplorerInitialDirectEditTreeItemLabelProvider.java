@@ -25,8 +25,10 @@ import org.eclipse.sirius.components.core.api.labels.StyledString;
 import org.eclipse.sirius.components.trees.Tree;
 import org.eclipse.sirius.components.trees.TreeItem;
 import org.eclipse.sirius.web.application.views.explorer.services.ExplorerDescriptionProvider;
+import org.eclipse.sirius.web.domain.boundedcontexts.representationdata.RepresentationMetadata;
 import org.eclipse.syson.sysml.Element;
 import org.eclipse.syson.tree.explorer.view.SysONTreeViewDescriptionProvider;
+import org.eclipse.syson.util.SysONRepresentationDescriptionIdentifiers;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
@@ -56,9 +58,19 @@ public class SysONExplorerInitialDirectEditTreeItemLabelProvider implements IIni
                 && Objects.equals(tree.getDescriptionId(), this.sysONTreeViewDescriptionProvider.getDescriptionId());
     }
 
+    /**
+     * Uses the stored textual representation name for direct edit so the styled type suffix stays out of the input.
+     */
     @Override
     public IPayload handle(IEditingContext editingContext, Tree tree, InitialDirectEditElementLabelInput input) {
-        String label = this.objectSearchService.getObject(editingContext, input.treeItemId())
+        var object = this.objectSearchService.getObject(editingContext, input.treeItemId());
+        var textualView = object.filter(RepresentationMetadata.class::isInstance)
+                .map(RepresentationMetadata.class::cast)
+                .filter(metadata -> SysONRepresentationDescriptionIdentifiers.TEXTUAL_VIEW_DESCRIPTION_ID.equals(metadata.getDescriptionId()));
+        if (textualView.isPresent()) {
+            return new InitialDirectEditElementLabelSuccessPayload(input.id(), textualView.get().getLabel());
+        }
+        String label = object
                 .filter(Element.class::isInstance)
                 .map(Element.class::cast)
                 .map(element -> Optional.ofNullable(element.getDeclaredName()).orElse(""))

@@ -12,11 +12,11 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.parser.internal;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -27,8 +27,8 @@ import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.syson.sysml.parser.tests.delegate.NotSetSettingDelegateFactory;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.delegate.invocation.OperationInvocationDelegateFactory;
 import org.omg.sysml.lang.sysml.Annotation;
 import org.omg.sysml.lang.sysml.ConjugatedPortDefinition;
@@ -90,7 +90,7 @@ public class StructuralModelCompletionServiceTest {
     /**
      * Registers the model delegates before creating fixtures, including when this class runs on its own.
      */
-    @BeforeClass
+    @BeforeAll
     public static void setUp() {
         EOperation.Internal.InvocationDelegate.Factory.Registry.INSTANCE
                 .putIfAbsent(SYSML_DELEGATE_URI, new OperationInvocationDelegateFactory());

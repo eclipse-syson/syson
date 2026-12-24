@@ -19,7 +19,6 @@ import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.EContentAdapter;
-import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.sirius.components.emf.services.api.IEMFEditingContext;
 import org.eclipse.syson.textual.view.query.TextualDocumentUndoRedo.DocumentHeader;
 
@@ -28,17 +27,12 @@ import org.eclipse.syson.textual.view.query.TextualDocumentUndoRedo.DocumentHead
  *
  * @author arichard
  */
-final class TextualDocumentChangeTracker extends EContentAdapter {
+public final class TextualDocumentChangeTracker extends EContentAdapter {
 
     private Map<String, UUID> removedViews = Map.of();
     private Map<Resource, DocumentHeader> savedHeaders = Map.of();
     private long revision;
     private long inspectedRevision;
-
-    /** Finds the tracker attached when the editing context was loaded. */
-    static TextualDocumentChangeTracker find(ResourceSet resourceSet) {
-        return (TextualDocumentChangeTracker) EcoreUtil.getExistingAdapter(resourceSet, TextualDocumentChangeTracker.class);
-    }
 
     /** Identifies this tracker to EMF. */
     @Override

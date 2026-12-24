@@ -8,20 +8,23 @@ Read xref:features/textual-editor.adoc#how-it-works[how the textual editor works
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-Expand the document in the {explorer} and click its textual representation.
+Expand the document in the {explorer} and click the entry with the gold `[TextualView]` suffix.
 You can also select `Open in Textual Editor` from the document's {explorer-menu}.
 
 image::hands-on-textual-editor-open-menu.png[Open in Textual Editor]
 
 The textual editor opens in a new tab named after the model.
 Each model has one tab: opening the same model again activates its tab.
+The action row is above the status bar. At its right end, click the *Word wrap* icon next to *Reveal selection in the textual editor* to toggle line wrapping.
 
 [#show-element]
 == Show an element in the textual editor
 
 include::user-manual:partial$before-you-start-experimental-all.adoc[]
 
-To go to the declaration of an element, follow these steps:
+You can show an element from the {explorer} or from a diagram.
+
+From the {explorer}, follow these steps:
 
 . Click the {explorer-menu} next to the element in the {explorer}.
 . Select `Show in`.
@@ -29,7 +32,18 @@ To go to the declaration of an element, follow these steps:
 +
 image::hands-on-textual-editor-show-in.png[Show in Textual Editor]
 
+From a diagram, follow these steps:
+
+. Select a single node or edge representing a SysML element.
+. Right-click it to open its palette.
+. Select `Show in`, then `Textual Editor`.
+
+The action uses the model element represented by the node or edge.
+It is unavailable for multiple selected elements and for the diagram background.
+
 The textual editor opens the model that holds the element, if it is not open yet, and puts the caret on the declaration of the element (1).
+
+If the element has no location in the displayed text, the editor opens the model and reports `The declaration could not be located in the displayed text.`
 
 image::hands-on-textual-editor-reveal.png[Declaration revealed in the textual editor]
 
@@ -45,6 +59,23 @@ The {details} view shows the element (4).
 . Click `Reveal selected elements` (2), at the top of the {explorer}, to show the element in the {explorer} too (3).
 
 image::hands-on-textual-editor-caret-selection.png[Element under the caret selected in the Explorer and in the Details view]
+
+[#search-text]
+== Search in the current document
+
+include::user-manual:partial$before-you-start-experimental-all.adoc[]
+
+. Click the *Search* icon beside *Word wrap* at the right end of the action row.
+. Enter the text to find, for example `actionA` in the model below.
+The editor highlights matches in the current document, including any unsaved edits.
++
+image::hands-on-textual-editor-search.jpg[Search field showing the second of six matches for actionA in the textual editor]
++
+. Use the previous and next match arrows in the find field to move between occurrences.
+You can also press `Enter` for the next match or `Shift+Enter` for the previous one while the find field has focus.
+. Press `Escape` to close the find field and return focus to the text.
+
+Search is also available when the text is read-only.
 
 [#edit-text]
 == Edit the text
@@ -65,6 +96,7 @@ Here, a part `driver` is added to `Vehicle`: its declaration is not finished yet
 image::hands-on-textual-editor-draft-validating.png[Check of the draft running]
 
 Your browser stores the draft as you type: reloading the page, or opening the model again later, brings it back.
+Drafts expire after seven days without edits.
 
 Within the text, `Ctrl+Z` and `Ctrl+Shift+Z` (`Cmd+Z` and `Cmd+Shift+Z` on macOS) undo and redo your typing.
 When you undo all your edits, the status bar shows `Saved` again.
@@ -82,6 +114,8 @@ Syntax errors are also underlined in red in the text (1).
 +
 image::hands-on-textual-editor-draft-syntax.png[Syntax error in the draft]
 +
+. Click a problem that shows a line and column.
+The diagnostics popup closes, the caret moves to the problem in the text, and the editor opens its message.
 . Fix the text.
 Here, the `;` missing at the end of line 7 is added.
 . Click `View diagnostics` again to read the remaining problems.
@@ -93,6 +127,9 @@ image::hands-on-textual-editor-draft-diagnostics.png[Unknown name]
 . Fix the text.
 Here, `Pilot` is replaced by `Driver`.
 
+Press `Escape` to close the message and continue editing.
+Problems without a line and column can be read in `View diagnostics`.
+
 Once the check finds no problem and the draft is ready to save, the status bar shows `Draft syntax and references are valid.` and the `Save` button becomes enabled.
 
 image::hands-on-textual-editor-draft-valid.png[Valid draft]
@@ -100,7 +137,7 @@ image::hands-on-textual-editor-draft-valid.png[Valid draft]
 [NOTE]
 ====
 A syntax error is underlined where {product} noticed it, which can be just after the mistake itself.
-Here, the `;` missing at the end of line 7 is reported on the `}` of line 8: until then, the declaration could still have gone on.
+Here, the diagnostic points to the end of the unfinished declaration on line 7, where a `;` is expected.
 ====
 
 [NOTE]

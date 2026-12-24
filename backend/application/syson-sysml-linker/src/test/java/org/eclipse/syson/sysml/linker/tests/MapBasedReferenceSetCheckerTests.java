@@ -12,8 +12,8 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -24,8 +24,8 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.syson.sysml.linker.MapBasedReferenceSetChecker;
 import org.eclipse.syson.sysml.linker.QualifiedName;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.Feature;
 import org.omg.sysml.lang.sysml.ReferenceSubsetting;
 import org.omg.sysml.lang.sysml.SysMLFactory;
@@ -44,7 +44,7 @@ public class MapBasedReferenceSetCheckerTests {
     /**
      * Installs OMG logic delegates before tests create SysML elements.
      */
-    @BeforeClass
+    @BeforeAll
     public static void beforeClass() {
         SysMLLogicStandaloneSetup.doSetup();
     }

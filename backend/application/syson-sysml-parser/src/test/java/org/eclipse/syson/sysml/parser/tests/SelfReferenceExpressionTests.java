@@ -19,13 +19,16 @@ import java.util.Collection;
 
 import org.eclipse.syson.sysml.parser.ISysMLParseResult;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests rule selfReferenceExpression.
  *
  * @author <a href="mailto:yvan.lussaud@obeo.fr">Yvan Lussaud</a>
  */
+@ParameterizedClass(name = "{0}")
+@MethodSource("retrieveTestFolders()")
 public class SelfReferenceExpressionTests extends AbstractSysMLRuleTestSuite {
 
     /**
@@ -50,7 +53,6 @@ public class SelfReferenceExpressionTests extends AbstractSysMLRuleTestSuite {
      *
      * @return test folders from resources/feature
      */
-    @Parameters(name = "{0}")
     public static Collection<Object[]> retrieveTestFolders() {
         return retrieveTestFolders("src/test/resources/selfReferenceExpression");
     }

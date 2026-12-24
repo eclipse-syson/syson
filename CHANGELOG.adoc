@@ -1,5 +1,60 @@
 = Changelog
 
+== v2027.2.0
+
+=== Pitches
+
+=== Architectural decision records
+
+=== Breaking changes
+
+- [linker] Replace static helper methods in `syson-sysml-linker` with instance methods.
+Call `ParserUtils#getStringValue(String)` and `ParserUtils#stripSlashes(String)` on a `ParserUtils` instance.
+Create instances of `ExpressionResultParameterCompleter`, `FeatureChainSourceTargetCompleter`, `TransitionLinkCompleter`, `TransitionSourceCompleter`, and `UsageMultiplicityCompleter` using their public no-argument constructors before calling their completion methods.
+Replace `QualifiedName.getQualifiedNameForDiagnostics(membership)` with `new QualifiedName(membership)`.
+Call `SysMLLinker#getStatisticsNbPasses()` on the linker instance whose passes are being measured; the counter now accumulates passes for that instance instead of being shared by all linkers.
+- [parser] Replace static helper methods in `syson-sysml-parser` with instance methods.
+Create a `ParserUtils` instance before calling `getStringValue(String)`, `stripSlashes(String)`, or `processCommentBody(String)`, and an `EMFFragmentHelper` instance before calling `getURIFragment(EObject)` or `findEObject(EObject, String)`.
+Call `FeatureChainSourceTargetCompleter#completeSourceTarget(FeatureChainExpression)` and both overloads of `StructuralModelCompletionService#isNonCompositeWhateverItsPrefix(...)` on instances created with their public no-argument constructors.
+Replace `NumericLiteralFormatAdapter.parse(text)` and `NumericLiteralFormatAdapter.parse(text, sourceLiteral)` with `new NumericLiteralFormatAdapter(text)` and `new NumericLiteralFormatAdapter(text, sourceLiteral)`.
+The internal `AbstractContext`, `StartContext`, and `RestartContext` classes are replaced by `ObjectContext`, which implements `IEObjectContext` using composition.
+Code constructing or extending those contexts must use `ObjectContext` with an `EObject` supplier and a flag indicating whether the context creates a new object; use `true` for creation and `false` for restarting an existing object.
+- [serializer] Align the interfaces and helper APIs of `syson-sysml-serializer` with the backend coding rules.
+Rename `ElementDispatch`, `HtmlReferenceLinkResolver`, `ReferenceNameResolver`, `ReferencePathResolver`, `ElementRangeConsumer`, and `TextOutput` to `IElementDispatch`, `IHtmlReferenceLinkResolver`, `IReferenceNameResolver`, `IReferencePathResolver`, `IElementRangeConsumer`, and `ITextOutput`, respectively.
+Update imports, implementations, callback declarations, and references to nested types such as `ITextOutput.Reference`.
+Replace `SerializationRequest.forElement(root)` and `SerializationRequest.forParseResult(result)` with `new SerializationRequest(root)` and `new SerializationRequest(result)`; cast a literal `null` to `Element` or `ISysMLParseResult<? extends Element>` to select the intended constructor.
+Replace `DanglingReferenceIndex.empty()` and `DanglingReferenceIndex.from(links)` with `new DanglingReferenceIndex()` and `new DanglingReferenceIndex(links)`.
+Replace `StringTextOutput.withElementTrace(formatting)` with `new StringTextOutput(formatting, new ElementTrace())`.
+Methods of `AtomicTokenScanner`, `ReferenceNameSyntax`, `SysMLTextSyntax`, `SourceSyntax`, `StoredModel`, `SafeEmfAccess`, and `ReferenceNameMatcher`, as well as `NameEscaper#unescapedCharacter(char)` and `NameEscaper#isIdentifier(String)`, are now instance methods; create these helpers using their public no-argument constructors.
+`ExpressionReferenceCollector#atomicReferences(...)` and `ExpressionReferenceCollector#resolveQuotedTargets(...)` are now instance methods; use `ReferenceCandidateQueries` for these operations when no configured collector is available.
+`CommentRenderer#writeFollowingNotes(...)` and `CommentRenderer#terminatedCommentText(...)` are now instance methods; use `SourceNoteRenderer` when replaying source notes without a configured comment renderer.
+`DefinitionAndUsageRenderer#hasKnownReadBackContext(Usage)` is now an instance method; the same query is available on `StoredModel` without constructing a renderer.
+- [sync] Rename `SysMLDraftParser` to `ISysMLDraftParser` in `org.eclipse.syson.sysml.sync`.
+Update imports, custom parser implementations, and explicitly typed callbacks; `SysMLTextualDraftMerger` now accepts `ISysMLDraftParser` in its constructor.
+Replace `SysMLWeightProvider.registry()` with `new SysMLWeightProvider().registry()`; the registry returns the provider instance on which it was created.
+`SysMLFeatureFilter#derivedRedefinitions(EClass)` and `SysMLFeatureFilter#redefinedByReferences(EClass)` are now instance methods; create a `SysMLFeatureFilter` using its public no-argument constructor before calling them.
+- [textual-view] `TextualViewDescription#isEligible(Resource)` is now an instance method.
+Replace `TextualViewDescription.isEligible(document)` with `new TextualViewDescription().isEligible(document)`, or reuse an existing description instance.
+The internal `TextualDocumentChangeTracker.find(ResourceSet)` helper is removed; direct adapter lookups can use `EcoreUtil.getExistingAdapter(resourceSet, TextualDocumentChangeTracker.class)` and cast the result to `TextualDocumentChangeTracker`.
+
+=== Dependency update
+
+=== Bug fixes
+
+- https://github.com/eclipse-syson/syson/issues/2868[#2868] [export] Preserve user-defined keywords before `exhibit`, `event` and `message` when exporting SysML text.
+
+=== Improvements
+
+- [serializer] Add shared architecture and coding-rule checks to the serializer module.
+- [sync] Add shared architecture and coding-rule checks to the synchronization module and replace Guava iterator filtering with lazy JDK filtering.
+- [textual-view] Add shared architecture and coding-rule checks to the textual view module.
+- [configurations-table] Add shared architecture and coding-rule checks to the configurations table view module.
+- https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
+
+=== New features
+
+- https://github.com/eclipse-syson/syson/issues/2772[#2772] [textual-view] Add completion snippets for `part def`, `requirement def` and `attribute` in the SysML editor.
+
 == v2026.12.0
 
 === Pitches
@@ -69,7 +124,7 @@ The internal `InsertTextualSysMLv2ModalState`, `NewObjectAsTextReportState`, and
 
 === Dependency update
 
-- [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.11.4].
+- [releng] Update to https://github.com/eclipse-sirius/sirius-web[Sirius Web 2026.12.0].
 - [releng] Update to https://github.com/react/react/releases#release-v19.2.8[React 19.2.8]
 - [releng] Update to https://github.com/spring-projects/spring-boot/releases/tag/v4.1.3[Spring Boot 4.1.3].
 - [releng] Update to https://github.com/eclipse-sirius/sirius-emf-json[EMFJson 2.5.6-SNAPSHOT].
@@ -78,7 +133,7 @@ The internal `InsertTextualSysMLv2ModalState`, `NewObjectAsTextReportState`, and
 - [releng] Update to https://github.com/ObeoNetwork/react-trello/releases/tag/v2.5.2[@obeonetwork/react-trello 2.5.2]
 - [releng] Update to https://github.com/ObeoNetwork/gantt-task-react/releases/tag/v0.7.2[@obeonetwork/gantt-task-react 0.7.2]
 - [releng] Remove useless `@types/react-router-dom` from dependencies
-- [releng] Add a dependency to https://github.com/eclipse-emf-compare/emf-compare[EMF Compare 3.5.3-SNAPSHOT] (build `3.5.3-20261028.160018-3`) for its content-based matching of EObjects, used by the new `syson-sysml-sync` module.
+- [releng] Add a dependency to https://github.com/eclipse-emf-compare/emf-compare[EMF Compare 3.3.29] for its content-based matching of EObjects, used by the new `syson-sysml-sync` module.
 - https://github.com/eclipse-syson/syson/issues/2635[#2635] [releng] Align ANTLR generator and runtime versions on 4.13.2 and regenerate the SysML parser.
 - [releng] Update to https://github.com/ObeoNetwork/SysML-v2-Pilot-Implementation[ObeoNetwork/SysML-v2-Pilot-Implementation fork 0.64.0].
 - [releng] Add a dependency to https://github.com/microsoft/monaco-editor[Monaco Editor 0.55.1] for the experimental textual editor.
@@ -166,6 +221,12 @@ Emit a warning with the local parameter's qualified name when its configuration 
 - https://github.com/eclipse-syson/syson/issues/2811[#2811] [import] Create object from text fails doesn't report errors in the report
 - https://github.com/eclipse-syson/syson/issues/2779[#2779] [textual-view] Bundle the Monaco editor worker in `syson-components` so downstream Vite applications can start with dependency optimization enabled.
 - https://github.com/eclipse-syson/syson/issues/2841[#2841] [configurations-table] Export `CTVExpressionCell` and `ctvExpressionCellsDocumentTransform` from `syson-components` for downstream applications with custom extension registries.
+- https://github.com/eclipse-syson/syson/issues/2678[#2678] [textual-view] Restore editor focus after discarding a draft in Firefox.
+- https://github.com/eclipse-syson/syson/issues/2786[#2786] [parser] Point missing semicolon errors to the incomplete SysML declaration
+- https://github.com/eclipse-syson/syson/issues/2786[#2786] [parser] Point missing semicolon errors to the incomplete SysML declaration
+- https://github.com/eclipse-syson/syson/issues/2778[#2778] [diagrams] Hide duplicate tree nodes when creating a nested action in an _action flow_ compartment in _General View_ and _Action Flow View_.
+In _General View_, when an action inside an _action flow_ compartment has its own compartments hidden, _New Action_ displays the new subaction beside it with a composition edge and creates no background node.
+The same applies to states in a _state transition_ compartment.
 
 === Improvements
 
@@ -181,16 +242,19 @@ The exported names no longer change from one export to the next, an alias is no 
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [import] Compute the implicit specializations of standard library types once per import, and name the scopes of informational linking diagnostics only when they are read, which makes importing and saving SysML text several times faster.
 - https://github.com/eclipse-syson/syson/issues/2738[#2738] [metamodel] Check whether a usage is composite before looking its owning type up in the libraries when computing whether it may vary in time, which makes comparing models holding many connection ends much faster, as saving a textual document does.
 - https://github.com/eclipse-syson/syson/issues/2750[#2750] [export] Write the `ref` keyword only where it changes the imported model: a usage without owning type, such as `part A;` in a package, a directed usage, such as `in item x;`, a usage owned by an attribute, and a port owned outside a port definition or usage are no longer written with `ref`, since importing makes them non-composite anyway. A usage exported alone, as a parser fragment, keeps its `ref`, and disabling implicit reference keyword elision keeps every `ref`. Adding or removing `ref` in the textual editor on a usage that importing makes non-composite anyway is now saved.
-- https://github.com/eclipse-syson/syson/issues/2772[#2772] [textual-view] Add completion snippets for `part def`, `requirement def` and `attribute` in the SysML editor.
 - https://github.com/eclipse-syson/syson/issues/2764[#2764] [textual-view] Enable word-by-word navigation in the textual editor with `Option+Left/Right` on macOS and `Ctrl+Left/Right` on Windows and Linux. Hold `Shift` as well to extend the selection.
 - https://github.com/eclipse-syson/syson/issues/2777[#2777] [textual-view] Export the textual editor representation kind, component, and menu and palette contributions from `@eclipse-syson/syson-components` for downstream applications with custom extension registries.
 - https://github.com/eclipse-syson/syson/issues/2802[#2802] [textual-view] Show a textual representation under each newly created or imported SysML document in the Explorer. Load the text when the representation is opened and reuse the same view from _Open in Textual Editor_.
-Renaming the document also renames its textual view.
+Renaming the document also updates its textual view.
 Document changes and textual view metadata are saved together. Undo and redo restore the view with its document, and disabling the editor hides saved textual views in the Explorer.
 - https://github.com/eclipse-syson/syson/issues/2843[#2843] [impact analysis] Enrich deletion labels for owning memberships with their member's declared name, declared short name, or indexed metaclass identifier based on the original containment order.
 Display literal values and always append member identifiers, including when they match the existing membership label. Preserve empty membership labels and avoid resolving inherited names.
 Preserve related-element traversal order to make cascading deletion previews reproducible.
 - https://github.com/eclipse-syson/syson/issues/2766[#2766] [textual-view] Jump to the next or previous problem in a SysML draft
+- https://github.com/eclipse-syson/syson/issues/2803[#2803] [explorer] Append a gold `[TextualView]` suffix to textual representation names in the _Explorer_. The rename field shows only the representation name.
+- https://github.com/eclipse-syson/syson/issues/2796[#2796] [textual-view] Add word wrap to the textual editor.
+- https://github.com/eclipse-syson/syson/issues/2783[#2783] [textual editor] Show line and column and jump from a textual editor problem.
+- https://github.com/eclipse-syson/syson/issues/2804[#2804] [textual-view] Add a Search toolbar action to find text in the current document and navigate between matches.
 
 === New features
 
@@ -236,6 +300,7 @@ The `Value` column of the feature shows inherited value until local redefinition
 Position is preserved after redefinition of a feature chain.
 Edit local values of simple types with the expression editor, and use drop-down lists to select enumeration values or variants.
 By default, the page size of the table is set to 20 rows.
+- https://github.com/eclipse-syson/syson/issues/2853[#2853] [Details view] Allow expression property sections to target an explicitly identified element.
 
 == v2026.11.0
 

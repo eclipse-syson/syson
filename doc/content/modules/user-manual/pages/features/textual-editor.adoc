@@ -20,17 +20,26 @@ It shows the same elements as the diagrams and the {details} view: a change made
 image::textual-editor-overview.png[Textual editor]
 
 * *Tab* (1): Each model opens in its own tab, named after the model.
-* *Editor header* (2): Shows the draft status and validation result. The action row below contains `Save` and `Discard draft`.
+* *Editor header* (2): The top row contains the editor actions. The compact status bar below shows the editor state and the validation result, including the number of problems.
 * *Text* (3): The model in the {sysmlv2} textual notation, highlighted according to its syntax.
 
 To move the caret one word at a time, press `Option+Left Arrow` or `Option+Right Arrow` on macOS, or `Ctrl+Left Arrow` or `Ctrl+Right Arrow` on Windows and Linux.
 Hold `Shift` as well to extend the selection by a word.
 
+Click the *Search* icon beside *Word wrap* to open a find field in the current document.
+You can move between matching occurrences, including in a local draft or read-only text, then press `Escape` to return to the editor.
+See xref:hands-on/how-tos/textual-editor.adoc#search-text[Search in the current document] for instructions.
+
+Click the *Word wrap* icon next to *Reveal selection in the textual editor* at the right end of the action row to wrap long lines to the width of the editor.
+The button appears selected while wrapping is active; click it again to turn wrapping off.
+Wrapping changes only the display: the text, source line numbers, and diagnostic positions stay the same.
+
 The xref:hands-on/how-tos/textual-editor.adoc[textual editor how-tos] explain how to:
 
 * xref:hands-on/how-tos/textual-editor.adoc#open-model[Open a model in the textual editor].
-* xref:hands-on/how-tos/textual-editor.adoc#show-element[Show an element in the textual editor].
+* xref:hands-on/how-tos/textual-editor.adoc#show-element[Show an element from the Explorer or a diagram in the textual editor].
 * xref:hands-on/how-tos/textual-editor.adoc#select-element[Select the element under the caret].
+* xref:hands-on/how-tos/textual-editor.adoc#search-text[Search in the current document].
 * xref:hands-on/how-tos/textual-editor.adoc#edit-text[Edit the text] and xref:hands-on/how-tos/textual-editor.adoc#fix-problems[fix the problems of a draft].
 * xref:hands-on/how-tos/textual-editor.adoc#save-draft[Save a draft], xref:hands-on/how-tos/textual-editor.adoc#undo-save[undo a save] or xref:hands-on/how-tos/textual-editor.adoc#discard-draft[discard a draft].
 * xref:hands-on/how-tos/textual-editor.adoc#resolve-conflict[Resolve a conflict].
@@ -62,7 +71,9 @@ When you and someone else changed the same element, {product} cannot choose betw
 
 == Status bar
 
-The status bar, at the top of the textual editor, tells you where you stand:
+The action row sits above the status bar. `Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable. The *Search*, *Word wrap* and *Reveal selection in the textual editor* icons are on the right.
+
+The status bar shows the state of the editor:
 
 * `Saved`: The text shows the model. You have not changed it.
 * `Local draft`: You changed the text. The model does not contain your changes yet.
@@ -77,10 +88,11 @@ While you edit, it also shows the check of your draft:
 * `Save queued`: You pressed `Ctrl+S` during a check. The save starts as soon as the check passes.
 * `Saving…`: {product} saves the draft. The text cannot be edited meanwhile.
 
-The action row below the status bar contains controls such as `Save`, `Discard draft`, and `Reveal selection in the textual editor`.
-`Save` and `Discard draft` stay visible and are disabled whenever their actions are unavailable.
-
 == Navigate draft problems
+
+In `View diagnostics`, click a problem with a line and column to move the caret to its position and open its message in the editor.
+Press `Escape` to close the message.
+See xref:hands-on/how-tos/textual-editor.adoc#fix-problems[Fix the problems of a draft] for the steps.
 
 With focus in the text editor, press `F8` for the next marked problem or `Shift+F8` for the previous one.
 On macOS, if the top-row keys control media or system features, hold `Fn` or `Globe` while pressing `F8` or `Shift+F8`.
@@ -151,6 +163,7 @@ image::textual-editor-library.png[Read-only library model]
 The *Advanced* tab of the {details} view lets you set combinations of properties that the {sysmlv2} textual notation cannot express.
 For example, a part that is both abstract (1) and an end feature (2) is written `end abstract part`, which is not valid {sysmlv2} (3).
 Since such a text could never be saved, the textual editor shows it read-only, explains why in a banner and underlines the errors.
+Click `View diagnostics`, then a problem with a line and column, to navigate to its position and open its message.
 
 image::textual-editor-unreadable.png[SysON cannot read back the text it wrote]
 

@@ -27,6 +27,7 @@ import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker&in
 import { JSX, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { registerSysMLLanguage, SYSML_LANGUAGE_ID } from './registerSysMLLanguage';
 import { TextualDraft, TextualElementRange, TextualViewEditorProps } from './TextualViewEditor.types';
+import { parseDiagnostic } from './textualDiagnostic';
 
 globalThis.MonacoEnvironment ??= { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
@@ -194,12 +195,19 @@ const declarationAt = (
   });
 };
 
+interface MarkerNavigationModel {
+  readonly selected: { marker: monaco.editor.IMarker; index: number; total: number } | undefined;
+  find(resource: monaco.Uri, position: monaco.IPosition): { index: number; total: number } | undefined;
+  move(forward: boolean, model: monaco.editor.ITextModel, position: monaco.Position): boolean;
+}
+
 interface MarkerNavigationController extends monaco.editor.IEditorContribution {
-  readonly _model?: {
-    readonly selected: { marker: monaco.editor.IMarker } | undefined;
-    find(resource: monaco.Uri, position: monaco.IPosition): { index: number; total: number } | undefined;
+  readonly _model?: MarkerNavigationModel;
+  readonly _widget?: {
+    readonly position: monaco.IPosition | undefined;
+    showAtMarker(marker: monaco.editor.IMarker, index: number, total: number): void;
   };
-  readonly _widget?: { readonly position: monaco.IPosition | undefined };
+  _getOrCreateModel(resource: monaco.Uri): MarkerNavigationModel;
   close(focusEditor: boolean): void;
 }
 
@@ -212,9 +220,12 @@ export const TextualViewEditor = ({
   draft,
   draftActionsRef,
   diagnostics,
+  revealDiagnostic,
+  onDiagnosticHandled,
   onDraftChange,
   onReady,
   readOnly,
+  wordWrap,
   revision,
   snapshotId,
 }: TextualViewEditorProps): JSX.Element => {
@@ -230,25 +241,24 @@ export const TextualViewEditor = ({
     const markerList = navigation?._model;
     const position = navigation?._widget?.position;
     // Read the displayed diagnostic before Monaco can replace it during a marker refresh.
-    const locationPrefix = /^line (\d+):(\d+): /;
     const messageLines = widget?.querySelectorAll('.message > div');
     const openDiagnostic =
-      messageLines &&
-      Array.from(messageLines, (line) => line.textContent)
-        .join('\n')
-        .replace(locationPrefix, '');
+      messageLines && parseDiagnostic(Array.from(messageLines, (line) => line.textContent).join('\n'))?.description;
     const markers: monaco.editor.IMarkerData[] = [];
     let matches = 0;
     let sameDiagnostic = false;
     for (const message of Array.isArray(diagnostics) ? diagnostics : []) {
-      const match = locationPrefix.exec(message);
-      if (match) {
-        const line = Number(match[1]);
+      const diagnostic = parseDiagnostic(message);
+      if (diagnostic) {
+        const { line, offset, description, label } = diagnostic;
+        if (line < 1 || line > model.getLineCount()) {
+          continue;
+        }
         // ANTLR counts code points, whereas Monaco columns count UTF-16 code units.
-        const prefix = Array.from(model.getLineContent(line)).slice(0, Number(match[2])).join('');
+        const prefix = Array.from(model.getLineContent(line)).slice(0, offset).join('');
         const column = prefix.length + 1;
         const marker = {
-          message,
+          message: label,
           severity: monaco.MarkerSeverity.Error,
           startLineNumber: line,
           startColumn: column,
@@ -258,7 +268,7 @@ export const TextualViewEditor = ({
         markers.push(marker);
         if (position && monaco.Range.containsPosition(marker, position)) {
           matches++;
-          sameDiagnostic = message.slice(match[0].length).replace(/\r\n?/g, '\n') === openDiagnostic;
+          sameDiagnostic = description.replace(/\r\n?/g, '\n') === openDiagnostic;
         }
       }
     }
@@ -327,6 +337,50 @@ export const TextualViewEditor = ({
       previous.dispose();
     };
   }, [editor]);
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!editor || !model || !revealDiagnostic) {
+      return;
+    }
+    // Consume every request, including requests whose marker disappeared during validation.
+    onDiagnosticHandled();
+    const marker = monaco.editor
+      .getModelMarkers({ resource: model.uri, owner: 'sysml-draft' })
+      .find(({ message }) => message === revealDiagnostic.message);
+    if (!marker) {
+      return;
+    }
+
+    const position = new monaco.Position(marker.startLineNumber, marker.startColumn);
+    const navigation = editor.getContribution<MarkerNavigationController>('editor.contrib.markerController');
+    navigation?.close(false);
+    editor.setPosition(position);
+    editor.revealPositionInCenterIfOutsideViewport(position, monaco.editor.ScrollType.Immediate);
+    editor.focus();
+    if (!navigation) {
+      return;
+    }
+
+    // Monaco's initial lookup includes range ends. Advance its selection until the exact marker is selected
+    // before showing the native widget, so its message, ordinal, and keyboard navigation all agree.
+    const markerList = navigation._getOrCreateModel(model.uri);
+    markerList.move(true, model, position);
+    const total = markerList.selected?.total ?? 0;
+    for (let index = 0; index < total; index++) {
+      const selection = markerList.selected;
+      if (
+        selection &&
+        selection.marker.owner === marker.owner &&
+        selection.marker.message === marker.message &&
+        monaco.Range.equalsRange(selection.marker, marker)
+      ) {
+        navigation._widget?.showAtMarker(selection.marker, selection.index, selection.total);
+        return;
+      }
+      markerList.move(true, model, position);
+    }
+    navigation.close(false);
+  }, [editor, revealDiagnostic, onDiagnosticHandled]);
   const applyingRefresh = useRef<boolean>(false);
   const dirty = draft !== null;
   const displayed = useRef<
@@ -359,7 +413,7 @@ export const TextualViewEditor = ({
     // Setting the text again after a saved or discarded draft also empties the undo stack, which holds its typing.
     // A draft undone to its original text keeps its stack, to be redone.
     if (position && (text !== shown || (draftCleared && shown !== displayed.current.text))) {
-      const top = editor.getTopForLineNumber(position.lineNumber) - editor.getScrollTop();
+      const top = editor.getTopForPosition(position.lineNumber, position.column) - editor.getScrollTop();
       let target: () => monaco.IPosition;
       if (shown === displayed.current.text) {
         const offset = model.getOffsetAt(position);
@@ -378,16 +432,21 @@ export const TextualViewEditor = ({
       model.setValue(text);
       const caret = target();
       editor.setPosition(caret);
-      editor.setScrollTop(editor.getTopForLineNumber(caret.lineNumber) - top);
+      editor.setScrollTop(editor.getTopForPosition(caret.lineNumber, caret.column) - top);
       applyingRefresh.current = false;
     }
-    // A draft action can still have focus while its button is being disabled.
-    const activeElement = document.activeElement;
-    if (
-      draftCleared &&
-      (!activeElement || activeElement === document.body || draftActionsRef?.current?.contains(activeElement))
-    ) {
-      editor.focus();
+    if (draftCleared) {
+      // Firefox can finish moving focus off the disabled button after this layout effect runs.
+      window.requestAnimationFrame(() => {
+        const activeElement = document.activeElement;
+        if (
+          !draftShown.current &&
+          editor.getDomNode()?.isConnected &&
+          (!activeElement || activeElement === document.body || draftActionsRef?.current?.contains(activeElement))
+        ) {
+          editor.focus();
+        }
+      });
     }
     if (shown !== text || displayed.current.elementRanges !== elementRanges) {
       tracked.current.declarations.clear();
@@ -447,7 +506,10 @@ export const TextualViewEditor = ({
     <Editor
       onMount={(editor) => {
         setEditor(editor);
-        onReady();
+        onReady(() => {
+          editor.focus();
+          void editor.getAction('actions.find')?.run();
+        });
       }}
       onChange={(value) => {
         if (!applyingRefresh.current && !readOnly && value !== undefined) {
@@ -470,6 +532,7 @@ export const TextualViewEditor = ({
         minimap: { enabled: false },
         padding: { top: 8 },
         readOnly,
+        wordWrap: wordWrap ? 'on' : 'off',
         scrollBeyondLastLine: false,
       }}
       defaultValue={draft?.text ?? text}

@@ -19,5 +19,5 @@ import org.eclipse.emf.ecore.EObject;
  *
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
-record ReferenceRange(EObject target, int startOffset, int endOffset) {
+public record ReferenceRange(EObject target, int startOffset, int endOffset) {
 }

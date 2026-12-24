@@ -87,6 +87,7 @@ describe('SysML declaration snippets', () => {
   });
 
   [
+    { prefix: 'part  d', label: 'part def', declaration: 'part def PartName {\n\t\t\t\n\t\t}' },
     { prefix: 'par', label: 'part def', declaration: 'part def PartName {\n\t\t\t\n\t\t}' },
     {
       prefix: 'req',
@@ -95,7 +96,7 @@ describe('SysML declaration snippets', () => {
     },
     { prefix: 'att', label: 'attribute', declaration: 'attribute propertyName;' },
   ].forEach(({ prefix, label, declaration }) => {
-    it(`inserts and undoes ${label} in one edit`, () => {
+    it(`inserts and undoes ${label} from ${prefix} in one edit`, () => {
       startDeclaration(prefix);
       const expected = nested(declaration);
       acceptSnippet(label);
@@ -107,6 +108,20 @@ describe('SysML declaration snippets', () => {
       acceptSnippet(label);
       expectValidDraft(expected);
     });
+  });
+
+  it('replaces the keyword suffix after the cursor', () => {
+    startDeclaration('part def');
+    cy.focused().type('{leftarrow}{leftarrow}');
+    acceptSnippet('part def');
+    expectDraft(nested('part def PartName {\n\t\t\t\n\t\t}'));
+  });
+
+  it('does not offer declarations in a line comment', () => {
+    startDeclaration('// par');
+    pressKey(' ', 32, true);
+    cy.contains('.suggest-widget .monaco-list-row .label-name', 'part def').should('not.exist');
+    expectDraft(nested('// par'));
   });
 
   it('selects the name, indents the body and exits after the closing brace', () => {

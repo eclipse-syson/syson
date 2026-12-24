@@ -17,8 +17,6 @@ import org.eclipse.syson.sysml.serializer.SerializationContext;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
 import org.eclipse.syson.sysml.serializer.rendering.declarations.DeclarationRenderer;
-import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
-import org.eclipse.syson.sysml.serializer.syntax.SourceSyntax;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 
@@ -69,19 +67,14 @@ public final class ExhibitStateRenderer {
     /**
      * Writes an exhibit state usage (grammar rule {@code ExhibitStateUsage}). An unnamed usage with a target and no
      * explicit {@code state} keyword is written in the {@code OwnedReferenceSubsetting} form {@code exhibit target ...;};
-     * any other usage is written {@code exhibit state name ...} with its body. When serializing a standalone
-     * exhibit-state fragment, user-defined keywords precede {@code exhibit}, as the fragment grammar requires.
+     * any other usage is written {@code exhibit state name ...} with its body. User-defined keywords precede {@code exhibit}.
      *
      * @param exhibitStateUsage
      *            the exhibit state usage
      */
     public void serializeExhibitStateUsage(final Element exhibitStateUsage) {
         this.declarations.serializePrefixModifiers(exhibitStateUsage);
-        final boolean exhibitStateFragment = SourceSyntax.isRootParserEntry(this.context.options(), exhibitStateUsage,
-                ParserFragments.EXHIBIT_STATE_USAGE);
-        if (exhibitStateFragment) {
-            this.declarations.serializeUserKeywords(exhibitStateUsage);
-        }
+        this.declarations.serializeUserKeywords(exhibitStateUsage);
         this.context.output().token(SysMLTokens.EXHIBIT_KEYWORD);
         final String name = this.referenceResolver.declaredName(exhibitStateUsage);
         final String target = this.targetResolver.resolve(exhibitStateUsage);
@@ -90,7 +83,7 @@ public final class ExhibitStateRenderer {
         if (!target.isBlank() && name.isBlank() && !explicitStateKeyword) {
             this.serializeExhibitedTarget(exhibitStateUsage, target);
         } else {
-            this.serializeExhibitedStateDeclaration(exhibitStateUsage, name, !exhibitStateFragment);
+            this.serializeExhibitedStateDeclaration(exhibitStateUsage, name);
         }
     }
 
@@ -107,13 +100,9 @@ public final class ExhibitStateRenderer {
         this.declarations.renderBodyOrStatementEnd(exhibitStateUsage);
     }
 
-    /** Writes {@code state [keywords] name ...} after {@code exhibit}, followed by the state body or {@code ;}. */
-    private void serializeExhibitedStateDeclaration(final Element exhibitStateUsage, final String name,
-            final boolean writeUserKeywords) {
+    /** Writes {@code state name ...} after {@code exhibit}, followed by the state body or {@code ;}. */
+    private void serializeExhibitedStateDeclaration(final Element exhibitStateUsage, final String name) {
         this.context.output().space().token(SysMLTokens.STATE_KEYWORD);
-        if (writeUserKeywords) {
-            this.declarations.serializeUserKeywords(exhibitStateUsage);
-        }
         this.declarations.renderOptionalName(name);
         this.declarations.serializeSpecializations(exhibitStateUsage, true);
         this.declarations.serializeFeatureValues(exhibitStateUsage);

@@ -32,7 +32,7 @@ import org.eclipse.syson.sysml.Relationship;
  *
  * @author cbrun
  */
-final class SysMLDiffDescriber {
+public final class SysMLDiffDescriber {
 
     /**
      * Describes a difference as "{changed element}: {what changed}".

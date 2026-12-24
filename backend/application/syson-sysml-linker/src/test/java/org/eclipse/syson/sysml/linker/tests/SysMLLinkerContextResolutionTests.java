@@ -12,11 +12,11 @@
  *******************************************************************************/
 package org.eclipse.syson.sysml.linker.tests;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -40,8 +40,8 @@ import org.eclipse.syson.sysml.linker.tests.adapter.LibraryLoader;
 import org.eclipse.syson.sysml.parser.DanglingLink;
 import org.eclipse.syson.sysml.parser.SysMLModelParser;
 import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.omg.sysml.lang.sysml.ConstructorExpression;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.Feature;
@@ -60,7 +60,7 @@ import org.omg.sysml.util.SysMLLibraryUtil;
  */
 public class SysMLLinkerContextResolutionTests {
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         SysMLLogicStandaloneSetup.doSetup();
         SysMLLibraryUtil.setModelLibraryDirectory(new LibraryLoader().getStandardLibraryPath().toString());
@@ -402,11 +402,11 @@ public class SysMLLinkerContextResolutionTests {
         int actualCount = 0;
         for (DanglingLink link : model.links()) {
             if (link.targets().equals(java.util.List.of(name))) {
-                assertSame(name, expected, link.context().eGet(link.reference()));
+                assertSame(expected, link.context().eGet(link.reference()), name);
                 actualCount++;
             }
         }
-        assertEquals("Number of checked links", count, actualCount);
+        assertEquals(count, actualCount, "Number of checked links");
     }
 
     private LinkedModel link(String source) throws IOException {
@@ -414,7 +414,7 @@ public class SysMLLinkerContextResolutionTests {
         resourceSet.getResourceFactoryRegistry().getExtensionToFactoryMap().put("*", new XMIResourceFactoryImpl());
         resourceSet.getResources().addAll(new LibraryLoader().getStdLibResources());
         var parsed = new SysMLModelParser().parseRootNamespace(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
-        assertTrue(parsed.diagnostic().toString(), parsed.diagnostic().getSeverity() < org.eclipse.emf.common.util.Diagnostic.ERROR);
+        assertTrue(parsed.diagnostic().getSeverity() < org.eclipse.emf.common.util.Diagnostic.ERROR, parsed.diagnostic().toString());
         resourceSet.createResource(URI.createURI("test.sysml")).getContents().add(parsed.model());
         Map<EObject, Map<EReference, Set<QualifiedName>>> links = new LinkedHashMap<>();
         for (DanglingLink link : parsed.danglingLinks()) {
@@ -434,7 +434,7 @@ public class SysMLLinkerContextResolutionTests {
         elements.forEach(completion::complete);
         var linker = new SysMLLinker(resourceSet, links);
         linker.resolveAll();
-        assertTrue("Unresolved references: " + linker.getNotResolved(), linker.getNotResolved().isEmpty());
+        assertTrue(linker.getNotResolved().isEmpty(), "Unresolved references: " + linker.getNotResolved());
         return new LinkedModel(parsed.model(), linker, parsed.danglingLinks());
     }
 

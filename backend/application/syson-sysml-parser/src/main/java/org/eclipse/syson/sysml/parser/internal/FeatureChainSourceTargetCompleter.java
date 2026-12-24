@@ -28,8 +28,11 @@ import org.omg.sysml.lang.sysml.SysMLFactory;
  */
 public final class FeatureChainSourceTargetCompleter {
 
-    private FeatureChainSourceTargetCompleter() {
-        // Utility class.
+    /**
+     * Creates a feature-chain completer.
+     */
+    public FeatureChainSourceTargetCompleter() {
+        // Stateless completer.
     }
 
     /**
@@ -40,12 +43,12 @@ public final class FeatureChainSourceTargetCompleter {
      * @param expression
      *            the {@link FeatureChainExpression} to prepare
      */
-    public static void completeSourceTarget(FeatureChainExpression expression) {
+    public void completeSourceTarget(FeatureChainExpression expression) {
         for (Relationship relationship : expression.getOwnedRelationship()) {
-            Feature source = getOwnedFeature(relationship);
+            Feature source = this.getOwnedFeature(relationship);
             if (source != null && source.getDirection() == FeatureDirectionKind.IN) {
                 for (Relationship nested : source.getOwnedRelationship()) {
-                    if (getOwnedFeature(nested) != null) {
+                    if (this.getOwnedFeature(nested) != null) {
                         return;
                     }
                 }
@@ -66,7 +69,7 @@ public final class FeatureChainSourceTargetCompleter {
      *            the {@link Relationship}
      * @return the owned feature of the given {@link Relationship}
      */
-    private static Feature getOwnedFeature(Relationship relationship) {
+    private Feature getOwnedFeature(Relationship relationship) {
         if (relationship instanceof FeatureMembership && !relationship.getOwnedRelatedElement().isEmpty()) {
             Element element = relationship.getOwnedRelatedElement().get(0);
             if (element instanceof Feature feature) {

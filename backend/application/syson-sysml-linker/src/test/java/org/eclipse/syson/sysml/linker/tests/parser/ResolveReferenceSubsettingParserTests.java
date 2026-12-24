@@ -15,13 +15,16 @@ package org.eclipse.syson.sysml.linker.tests.parser;
 import java.io.IOException;
 import java.util.Collection;
 
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Parser-backed linker resolution tests.
  *
  * @author Arthur Daussy
  */
+@ParameterizedClass(name = "{0}")
+@MethodSource("retrieveTestFolders()")
 public class ResolveReferenceSubsettingParserTests extends AbstractParsedResolveTestSuite {
 
     /**
@@ -41,7 +44,6 @@ public class ResolveReferenceSubsettingParserTests extends AbstractParsedResolve
      *
      * @return test folders from resources/feature
      */
-    @Parameters(name = "{0}")
     public static Collection<Object[]> retrieveTestFolders() {
         return retrieveTestFolders("src/test/resources/org/eclipse/syson/sysml/linker/resolveReferenceSubsetting");
     }

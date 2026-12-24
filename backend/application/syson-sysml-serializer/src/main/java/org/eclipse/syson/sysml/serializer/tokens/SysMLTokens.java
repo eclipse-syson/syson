@@ -41,7 +41,7 @@ package org.eclipse.syson.sysml.serializer.tokens;
  * </p>
  * <p>
  * Space-bearing variants exist for code that builds syntax as a string (expressions, compact bodies); code writing
- * to a {@code TextOutput} should prefer the bare token and let the output own spacing. Add a constant when a new
+ * to a {@code ITextOutput} should prefer the bare token and let the output own spacing. Add a constant when a new
  * grammar token or a recurring token sequence is needed, in the matching group, keeping the group alphabetical.
  * </p>
  *
@@ -50,7 +50,7 @@ package org.eclipse.syson.sysml.serializer.tokens;
 public final class SysMLTokens {
 
     // Whitespace: literal characters whose exact value matters (string building, line splitting). Formatted
-    // output should use the TextOutput layout methods and FormattingOptions instead.
+    // output should use the ITextOutput layout methods and FormattingOptions instead.
 
     public static final String CARRIAGE_RETURN = "\r";
 

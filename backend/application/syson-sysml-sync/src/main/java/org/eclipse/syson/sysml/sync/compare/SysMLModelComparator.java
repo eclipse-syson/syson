@@ -64,7 +64,7 @@ import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
  */
 public final class SysMLModelComparator {
 
-    private final WeightProvider.Descriptor.Registry weights = SysMLWeightProvider.registry();
+    private final WeightProvider.Descriptor.Registry weights = new SysMLWeightProvider().registry();
 
     /**
      * Compares two versions of a set of documents.
@@ -116,16 +116,16 @@ public final class SysMLModelComparator {
      */
     private Comparison run(final List<? extends Resource> left, final List<? extends Resource> right, final List<? extends Resource> origin,
             Consumer<String> reportAmbiguity) {
-        final List<ResourceSetImpl> scopes = new ArrayList<>(List.of(view(left), view(right)));
+        final List<ResourceSetImpl> scopes = new ArrayList<>(List.of(this.view(left), this.view(right)));
         ResourceSetImpl originScope = null;
         if (origin != null) {
-            originScope = view(origin);
+            originScope = this.view(origin);
             scopes.add(originScope);
         }
         try {
             return this.engine(reportAmbiguity).compare(new DefaultComparisonScope(scopes.get(0), scopes.get(1), originScope));
         } finally {
-            detachChangeTrackers(scopes);
+            this.detachChangeTrackers(scopes);
         }
     }
 
@@ -156,9 +156,9 @@ public final class SysMLModelComparator {
      */
     private IMatchEngine documentMatchEngine(Consumer<String> reportAmbiguity) {
         final IEObjectMatcher perDocument = (comparison, left, right, origin, monitor) -> {
-            final Map<URI, List<EObject>> leftDocuments = groupByDocument(left);
-            final Map<URI, List<EObject>> rightDocuments = groupByDocument(right);
-            final Map<URI, List<EObject>> originDocuments = groupByDocument(origin);
+            final Map<URI, List<EObject>> leftDocuments = this.groupByDocument(left);
+            final Map<URI, List<EObject>> rightDocuments = this.groupByDocument(right);
+            final Map<URI, List<EObject>> originDocuments = this.groupByDocument(origin);
             final Set<URI> documents = new LinkedHashSet<>(leftDocuments.keySet());
             documents.addAll(rightDocuments.keySet());
             documents.addAll(originDocuments.keySet());
@@ -189,7 +189,14 @@ public final class SysMLModelComparator {
         matcher.createMatches(comparison, left.iterator(), right.iterator(), origin.iterator(), monitor);
     }
 
-    private static Map<URI, List<EObject>> groupByDocument(final Iterator<? extends EObject> objects) {
+    /**
+     * Groups comparison candidates by their document URI.
+     *
+     * @param objects
+     *            the candidates to collect
+     * @return the candidates in each document, preserving encounter order
+     */
+    private Map<URI, List<EObject>> groupByDocument(final Iterator<? extends EObject> objects) {
         final Map<URI, List<EObject>> documents = new LinkedHashMap<>();
         objects.forEachRemaining(object -> documents.computeIfAbsent(object.eResource().getURI(), uri -> new ArrayList<>()).add(object));
         return documents;
@@ -199,7 +206,7 @@ public final class SysMLModelComparator {
      * Wraps documents in a resource set that lists them without becoming their owner, so they stay in their original
      * resource set and keep resolving their references there.
      */
-    private static ResourceSetImpl view(final List<? extends Resource> documents) {
+    private ResourceSetImpl view(final List<? extends Resource> documents) {
         Objects.requireNonNull(documents);
         return new ResourceSetImpl() {
             @Override
@@ -216,7 +223,7 @@ public final class SysMLModelComparator {
      * long as the documents live.
      * </p>
      */
-    private static void detachChangeTrackers(final List<ResourceSetImpl> scopes) {
+    private void detachChangeTrackers(final List<ResourceSetImpl> scopes) {
         final Set<Adapter> trackers = new HashSet<>();
         scopes.forEach(scope -> scope.eAdapters().stream().filter(ResourceChangeAdapter.class::isInstance).forEach(trackers::add));
         scopes.forEach(scope -> {

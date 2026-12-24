@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 
 import org.eclipse.emf.common.util.BasicEList;
+import org.eclipse.sirius.components.core.api.IIdentityService;
 import org.eclipse.syson.model.services.ModelQueryElementService;
 import org.eclipse.syson.services.api.ViewDefinitionKind;
 import org.eclipse.syson.sysml.Element;
@@ -60,7 +61,7 @@ public class DiagramQueryViewKindCacheTest {
         };
         var view = this.view(qualifiedName);
         var cache = new DiagramQueryCache();
-        var service = new DiagramQueryExposeService(mock(ModelQueryElementService.class));
+        var service = new DiagramQueryExposeService(mock(ModelQueryElementService.class), mock(IIdentityService.class));
         var candidates = List.of(SysmlFactory.eINSTANCE.createPackage(), SysmlFactory.eINSTANCE.createActionUsage(),
                 SysmlFactory.eINSTANCE.createStateUsage(), SysmlFactory.eINSTANCE.createAttributeUsage());
         var exposes = new BasicEList<Relationship>();
@@ -89,7 +90,7 @@ public class DiagramQueryViewKindCacheTest {
         var otherView = this.view(StandardDiagramsConstants.IV_QN);
         when(view.getExposedElement()).thenReturn(new BasicEList<>());
         var cache = new DiagramQueryCache();
-        var service = new DiagramQueryExposeService(mock(ModelQueryElementService.class));
+        var service = new DiagramQueryExposeService(mock(ModelQueryElementService.class), mock(IIdentityService.class));
         var domainType = SysmlPackage.eINSTANCE.getPartUsage();
         assertThat(service.getExposedElements(view, domainType, List.of(), null, null, cache)).isEmpty();
         assertThat(service.getExposedActors(view, domainType, List.of(), null, null, cache)).isEmpty();

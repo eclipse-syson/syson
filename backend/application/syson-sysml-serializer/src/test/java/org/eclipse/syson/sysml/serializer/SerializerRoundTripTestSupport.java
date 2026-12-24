@@ -35,7 +35,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
@@ -58,7 +57,7 @@ import org.eclipse.syson.sysml.parser.internal.StructuralModelCompletionService;
 import org.eclipse.syson.sysml.parser.internal.SysMLLexer;
 import org.eclipse.syson.sysml.parser.internal.SysMLParser;
 import org.eclipse.syson.sysml.serializer.ParserRuleFixtureDiscovery.ParserRuleFolder;
-import org.eclipse.syson.sysml.serializer.rendering.declarations.DefinitionAndUsageRenderer;
+import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.syntax.ParserFragments;
 import org.junit.jupiter.params.provider.Arguments;
 import org.omg.sysml.lang.sysml.Element;
@@ -399,8 +398,8 @@ public final class SerializerRoundTripTestSupport {
     private static Element withImportedComposition(final Element root) {
         if (root != null) {
             root.eAllContents().forEachRemaining(object -> {
-                if (object instanceof final Usage usage && DefinitionAndUsageRenderer.hasKnownReadBackContext(usage)
-                        && StructuralModelCompletionService.isNonCompositeWhateverItsPrefix(usage)) {
+                if (object instanceof final Usage usage && new StoredModel().hasKnownReadBackContext(usage)
+                        && new StructuralModelCompletionService().isNonCompositeWhateverItsPrefix(usage)) {
                     usage.setIsComposite(false);
                 }
             });

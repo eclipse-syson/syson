@@ -1,0 +1,25 @@
+= 2027.2.0
+
+== Key highlights
+
+== New features
+
+* In the textual editor:
+
+** Use completion to insert a `part def`, `requirement def` or `attribute` declaration. Press Tab to move between placeholders.
+
+== Bug fixes
+
+* In export:
+
+** Exported SysML text now keeps user-defined keywords before `exhibit`, `event` and `message`, so declarations such as `#modes exhibit state typed : Modes;` can be imported again with their metadata.
+
+== Improvements
+
+* In diagrams:
+
+** Use _Show in > Textual Editor_ on a diagram node or edge to open its underlying SysML element in the textual editor and reveal its declaration.
+
+== Technical details
+
+* For technical details on this {product} release, including breaking changes, please refer to the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog].

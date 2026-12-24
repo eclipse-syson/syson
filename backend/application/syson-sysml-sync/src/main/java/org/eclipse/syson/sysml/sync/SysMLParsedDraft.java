@@ -17,7 +17,7 @@ import java.util.List;
 import org.eclipse.syson.sysml.Namespace;
 
 /**
- * The model imported from a document's text by a {@link SysMLDraftParser}.
+ * The model imported from a document's text by a {@link ISysMLDraftParser}.
  *
  * @param root
  *            the root namespace of the imported document, or {@code null} if the text could not be imported.

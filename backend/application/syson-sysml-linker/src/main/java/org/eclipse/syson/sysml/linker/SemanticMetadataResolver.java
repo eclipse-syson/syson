@@ -46,7 +46,7 @@ import org.omg.sysml.util.TypeUtil;
  *
  * @author Arthur Daussy
  */
-final class SemanticMetadataResolver {
+public final class SemanticMetadataResolver {
 
     private final Map<EObject, Map<EReference, Set<QualifiedName>>> pendingLinks;
 
@@ -60,7 +60,7 @@ final class SemanticMetadataResolver {
      * @param linkResolver
      *            resolved links
      */
-    SemanticMetadataResolver(Map<EObject, Map<EReference, Set<QualifiedName>>> pendingLinks, BiFunction<EObject, EReference, Set<Element>> linkResolver) {
+    public SemanticMetadataResolver(Map<EObject, Map<EReference, Set<QualifiedName>>> pendingLinks, BiFunction<EObject, EReference, Set<Element>> linkResolver) {
         this.pendingLinks = pendingLinks;
         this.linkResolver = linkResolver;
     }

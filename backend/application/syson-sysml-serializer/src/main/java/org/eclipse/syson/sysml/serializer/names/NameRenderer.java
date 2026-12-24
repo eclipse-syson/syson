@@ -28,7 +28,7 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.syson.sysml.parser.adapter.ITextAdapter;
-import org.eclipse.syson.sysml.serializer.ReferenceNameResolver;
+import org.eclipse.syson.sysml.serializer.IReferenceNameResolver;
 import org.eclipse.syson.sysml.serializer.model.StoredModel;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
@@ -45,12 +45,15 @@ import org.omg.sysml.lang.sysml.Relationship;
  */
 public final class NameRenderer {
 
-    private static final ReferenceNameResolver NO_CONTEXTUAL_NAMES =
+    private static final IReferenceNameResolver NO_CONTEXTUAL_NAMES =
             (target, context) -> "";
+
+    private final StoredModel storedModelHelper = new StoredModel();
+
 
     private final NameEscaper escaper = new NameEscaper();
 
-    private final ReferenceNameResolver referenceNameResolver;
+    private final IReferenceNameResolver referenceNameResolver;
 
     private final boolean contextualReferenceNames;
 
@@ -79,11 +82,11 @@ public final class NameRenderer {
      * @param referenceNameResolver
      *            the caller-defined resolver of contextual names
      */
-    public NameRenderer(final ReferenceNameResolver referenceNameResolver) {
+    public NameRenderer(final IReferenceNameResolver referenceNameResolver) {
         this(referenceNameResolver, true);
     }
 
-    private NameRenderer(final ReferenceNameResolver referenceNameResolver,
+    private NameRenderer(final IReferenceNameResolver referenceNameResolver,
             final boolean contextualReferenceNames) {
         this.referenceNameResolver = Objects
                 .requireNonNull(referenceNameResolver);
@@ -199,7 +202,7 @@ public final class NameRenderer {
         if (qualifiedName != null && !qualifiedName.isBlank()) {
             referenceName = this.referenceName(qualifiedName);
         } else if (referenceName.isBlank()) {
-            final String name = effectiveName(element);
+            final String name = this.effectiveName(element);
             if (name != null) {
                 referenceName = this.escaper.escapeDeclaredName(name);
             }
@@ -215,7 +218,7 @@ public final class NameRenderer {
         final Element context = this.contexts.peek();
         Element result = context;
         if (!(context instanceof Relationship)) {
-            final Element root = containmentRoot(context);
+            final Element root = this.containmentRoot(context);
             final ReferenceContextIndex index = this.referenceContextsByRoot
                     .computeIfAbsent(root, ReferenceContextIndex::new);
             final Relationship relationship = index.firstReferenceIn(context,
@@ -227,7 +230,7 @@ public final class NameRenderer {
         return result;
     }
 
-    private static Element containmentRoot(final Element element) {
+    private Element containmentRoot(final Element element) {
         Element root = element;
         EObject container = root.eContainer();
         while (container instanceof final Element parent) {
@@ -237,11 +240,11 @@ public final class NameRenderer {
         return root;
     }
 
-    private static Element unwrapOwningMembership(final Element target) {
+    private Element unwrapOwningMembership(final Element target) {
         Element candidate = target;
         if (candidate instanceof final OwningMembership membership
-                && StoredModel.memberElement(membership) != null) {
-            candidate = StoredModel.memberElement(membership);
+                && this.storedModelHelper.memberElement(membership) != null) {
+            candidate = this.storedModelHelper.memberElement(membership);
         }
         return candidate;
     }
@@ -256,11 +259,11 @@ public final class NameRenderer {
         if (this.qualifiedNames.containsKey(element)) {
             return this.qualifiedNames.get(element);
         }
-        final Namespace owningNamespace = StoredModel.owningNamespace(element);
+        final Namespace owningNamespace = this.storedModelHelper.owningNamespace(element);
         String result = null;
-        String segment = StoredModel.name(element);
+        String segment = this.storedModelHelper.name(element);
         if (owningNamespace != null && (segment == null || !this.isFirstMemberWithName(owningNamespace, segment, element))) {
-            segment = StoredModel.shortName(element);
+            segment = this.storedModelHelper.shortName(element);
         }
         if (owningNamespace != null && segment != null
                 && this.isFirstMemberWithName(owningNamespace, segment, element)) {
@@ -272,7 +275,7 @@ public final class NameRenderer {
 
     private String buildQualifiedName(final String segment,
             final Namespace owningNamespace) {
-        if (StoredModel.owner(owningNamespace) == null) {
+        if (this.storedModelHelper.owner(owningNamespace) == null) {
             return segment;
         }
         final String qualification = this.cachedQualifiedName(owningNamespace);
@@ -287,7 +290,7 @@ public final class NameRenderer {
             final Namespace owningNamespace, final String name, final Element element) {
         final Map<String, Element> firstMembers = this.firstMembersByName
                 .computeIfAbsent(owningNamespace,
-                        NameRenderer::indexFirstMembersByName);
+                        this::indexFirstMembersByName);
         return firstMembers.get(name) == element;
     }
 
@@ -295,15 +298,15 @@ public final class NameRenderer {
      * Indexes the explicit memberships of a namespace, aliases included, by member name and short name, keeping the
      * member of the first one, since name lookup matches both.
      */
-    private static Map<String, Element> indexFirstMembersByName(
+    private Map<String, Element> indexFirstMembersByName(
             final Namespace owningNamespace) {
         final Map<String, Element> firstMembers = new HashMap<>();
         for (final Relationship relationship : owningNamespace
                 .getOwnedRelationship()) {
             if (!relationship.isImplied()
                     && relationship instanceof final Membership membership) {
-                final Element member = StoredModel.memberElement(membership);
-                for (final String name : Arrays.asList(StoredModel.memberName(membership), StoredModel.memberShortName(membership))) {
+                final Element member = this.storedModelHelper.memberElement(membership);
+                for (final String name : Arrays.asList(this.storedModelHelper.memberName(membership), this.storedModelHelper.memberShortName(membership))) {
                     if (name != null && !firstMembers.containsKey(name)) {
                         firstMembers.put(name, member);
                     }
@@ -314,12 +317,12 @@ public final class NameRenderer {
     }
 
     /** Returns the effective long name, or the effective short name when the element has no long name. */
-    private static String effectiveName(final Element element) {
-        final String name = StoredModel.name(element);
+    private String effectiveName(final Element element) {
+        final String name = this.storedModelHelper.name(element);
         if (name != null) {
             return name;
         }
-        return StoredModel.shortName(element);
+        return this.storedModelHelper.shortName(element);
     }
 
     /**
@@ -337,6 +340,8 @@ public final class NameRenderer {
 
     /** References indexed by containment position for one model root. */
     private static final class ReferenceContextIndex {
+
+        private final StoredModel storedModelHelper = new StoredModel();
 
         private final Map<EObject, Integer> starts = new IdentityHashMap<>();
 
@@ -356,7 +361,7 @@ public final class NameRenderer {
             int position = 0;
             this.starts.put(root, position++);
             final Deque<TraversalFrame> frames = new ArrayDeque<>();
-            frames.push(new TraversalFrame(root, explicitContents(root)));
+            frames.push(new TraversalFrame(root, this.explicitContents(root)));
             while (!frames.isEmpty()) {
                 final TraversalFrame frame = frames.peek();
                 if (frame.children().hasNext()) {
@@ -366,7 +371,7 @@ public final class NameRenderer {
                     if (child instanceof final Relationship relationship) {
                         this.indexRelationshipTargets(relationship, childPosition);
                     }
-                    frames.push(new TraversalFrame(child, explicitContents(child)));
+                    frames.push(new TraversalFrame(child, this.explicitContents(child)));
                 } else {
                     this.ends.put(frame.object(), position - 1);
                     frames.pop();
@@ -375,7 +380,7 @@ public final class NameRenderer {
         }
 
         /** Iterates over the contents of an object, except the implied relationships and thus their subtrees. */
-        private static Iterator<EObject> explicitContents(final EObject object) {
+        private Iterator<EObject> explicitContents(final EObject object) {
             return object.eContents().stream()
                     .filter(child -> !(child instanceof final Relationship relationship && relationship.isImplied()))
                     .iterator();
@@ -392,11 +397,11 @@ public final class NameRenderer {
             if (start == null || end == null) {
                 return null;
             }
-            PositionedRelationship first = firstInRange(
+            PositionedRelationship first = this.firstInRange(
                     this.byTarget.get(target), start, end);
-            final String targetId = StoredModel.existingElementId(target);
+            final String targetId = this.storedModelHelper.existingElementId(target);
             if (!this.byElementId.isEmpty() && targetId != null) {
-                final PositionedRelationship sameId = firstInRange(
+                final PositionedRelationship sameId = this.firstInRange(
                         this.byElementId.get(targetId), start, end);
                 if (first == null || sameId != null
                         && sameId.position() < first.position()) {
@@ -414,12 +419,12 @@ public final class NameRenderer {
                 final int position) {
             final PositionedRelationship positioned =
                     new PositionedRelationship(position, relationship);
-            for (final Element target : StoredModel.targets(relationship)) {
-                final Element comparable = unwrapOwningMembership(target);
+            for (final Element target : this.storedModelHelper.targets(relationship)) {
+                final Element comparable = new NameRenderer().unwrapOwningMembership(target);
                 if (comparable != null) {
                     this.byTarget.computeIfAbsent(comparable,
                             ignored -> new ArrayList<>()).add(positioned);
-                    final String elementId = StoredModel.existingElementId(comparable);
+                    final String elementId = this.storedModelHelper.existingElementId(comparable);
                     if (elementId != null) {
                         this.byElementId.computeIfAbsent(elementId,
                                 ignored -> new ArrayList<>()).add(positioned);
@@ -429,7 +434,7 @@ public final class NameRenderer {
         }
 
         /** Lists are in traversal order; the search interval is (contextStart, contextEnd]. */
-        private static PositionedRelationship firstInRange(
+        private PositionedRelationship firstInRange(
                 final List<PositionedRelationship> relationships,
                 final int contextStart, final int contextEnd) {
             if (relationships == null || relationships.isEmpty()) {

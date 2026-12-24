@@ -10,16 +10,16 @@
  * Contributors:
  *     Obeo - initial API and implementation
  *******************************************************************************/
-package org.eclipse.syson.sysml.serializer.output;
 
-/**
- * Receives the half-open UTF-16 range of a serialized model element.
- *
- * @param <E> the element type
- * @author cbrun
- */
-@FunctionalInterface
-public interface ElementRangeConsumer<E> {
+const locationPrefix = /^line (\d+):(\d+): /;
 
-    void accept(E element, int startOffset, int endOffset);
+export function parseDiagnostic(message: string) {
+  const match = locationPrefix.exec(message);
+  if (!match) {
+    return null;
+  }
+  const line = Number(match[1]);
+  const offset = Number(match[2]);
+  const description = message.slice(match[0].length);
+  return { line, offset, description, label: `line ${line}:${offset + 1}: ${description}` };
 }

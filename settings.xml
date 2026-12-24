@@ -43,7 +43,7 @@
           <id>github-emf-compare</id>
           <name>EMF Compare - Maven Packages</name>
           <url>https://maven.pkg.github.com/eclipse-emf-compare/emf-compare</url>
-          <releases><enabled>false</enabled></releases>
+          <releases><enabled>true</enabled></releases>
           <snapshots><enabled>true</enabled></snapshots>
         </repository>
         <repository>

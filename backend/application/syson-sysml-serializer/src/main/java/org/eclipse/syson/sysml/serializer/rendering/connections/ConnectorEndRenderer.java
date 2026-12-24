@@ -22,9 +22,9 @@ import org.eclipse.syson.sysml.serializer.model.ModelNavigation;
 import org.eclipse.syson.sysml.serializer.model.MultiplicityText;
 import org.eclipse.syson.sysml.serializer.model.ParserAdapterQueries;
 import org.eclipse.syson.sysml.serializer.output.ExpressionAndReferenceWriter;
-import org.eclipse.syson.sysml.serializer.output.TextOutput;
+import org.eclipse.syson.sysml.serializer.output.ITextOutput;
 import org.eclipse.syson.sysml.serializer.references.ReferenceResolver;
-import org.eclipse.syson.sysml.serializer.syntax.CommentRenderer;
+import org.eclipse.syson.sysml.serializer.syntax.SourceNoteRenderer;
 import org.eclipse.syson.sysml.serializer.tokens.SysMLTokens;
 import org.omg.sysml.lang.sysml.Element;
 import org.omg.sysml.lang.sysml.EndFeatureMembership;
@@ -38,6 +38,8 @@ import org.omg.sysml.lang.sysml.SysMLPackage;
  * @author <a href="mailto:cedric.brun@obeo.fr">Cedric Brun</a>
  */
 public final class ConnectorEndRenderer {
+
+    private final SourceNoteRenderer sourceNoteRendererHelper = new SourceNoteRenderer();
 
     private final ReferenceResolver referenceResolver;
 
@@ -100,11 +102,11 @@ public final class ConnectorEndRenderer {
      * @param end
      *            the end feature
      */
-    void writeBinaryConnectorEnd(final TextOutput output, final Element end) {
+    void writeBinaryConnectorEnd(final ITextOutput output, final Element end) {
         this.writeConnectorEndMultiplicity(output, end);
         this.writeEndNameAndTarget(output, end, this.referenceKeyword(end, SysMLTokens.REFERENCES_KEYWORD),
                 this.connectorEndpointPath(end));
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(end));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(end));
     }
 
     /**
@@ -117,17 +119,17 @@ public final class ConnectorEndRenderer {
      * @param end
      *            the end feature
      */
-    void writeNaryConnectorEnd(final TextOutput output, final Element end) {
+    void writeNaryConnectorEnd(final ITextOutput output, final Element end) {
         this.writeConnectorEndMultiplicity(output, end);
         this.writeEndNameAndTarget(output, end, this.referenceKeyword(end, SysMLTokens.REFERENCE_SUBSETTING_OPERATOR),
                 this.connectorEndpointPath(end));
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(end));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(end));
     }
 
     /**
      * Writes the {@code ownedCrossMultiplicityMember} of a connector end, followed by a space when present.
      */
-    private void writeConnectorEndMultiplicity(final TextOutput output, final Element end) {
+    private void writeConnectorEndMultiplicity(final ITextOutput output, final Element end) {
         final String multiplicity = this.endMultiplicity(end);
         if (!multiplicity.isBlank()) {
             this.referenceWriter.writeReferenceText(output, multiplicity, end).space();
@@ -144,8 +146,8 @@ public final class ConnectorEndRenderer {
      * @param endWriter
      *            writes one end in the syntax of the enclosing construct
      */
-    void writeBinaryEnds(final TextOutput output, final List<Element> ends,
-            final BiConsumer<TextOutput, Element> endWriter) {
+    void writeBinaryEnds(final ITextOutput output, final List<Element> ends,
+            final BiConsumer<ITextOutput, Element> endWriter) {
         endWriter.accept(output, ends.get(0));
         output.space().token(SysMLTokens.TO_KEYWORD).space();
         endWriter.accept(output, ends.get(1));
@@ -161,8 +163,8 @@ public final class ConnectorEndRenderer {
      * @param endWriter
      *            writes one end in the syntax of the enclosing construct
      */
-    void writeParenthesizedEnds(final TextOutput output, final List<Element> ends,
-            final BiConsumer<TextOutput, Element> endWriter) {
+    void writeParenthesizedEnds(final ITextOutput output, final List<Element> ends,
+            final BiConsumer<ITextOutput, Element> endWriter) {
         output.token(SysMLTokens.OPEN_PARENTHESIS);
         for (int index = 0; index < ends.size(); index++) {
             if (index > 0) {
@@ -182,14 +184,14 @@ public final class ConnectorEndRenderer {
      * @param end
      *            the end feature
      */
-    void writeCommentedInterfaceEnd(final TextOutput output, final Element end) {
+    void writeCommentedInterfaceEnd(final ITextOutput output, final Element end) {
         output.raw(this.leadingCommentText(end));
         this.writeInterfaceEnd(output, end);
     }
 
     /** Returns the parser comments attached before an end; a line comment is terminated so it does not swallow the end. */
     private String leadingCommentText(final Element end) {
-        return CommentRenderer.terminatedCommentText(this.adapters.leadingComments(end));
+        return this.sourceNoteRendererHelper.terminatedCommentText(this.adapters.leadingComments(end));
     }
 
     /**
@@ -201,14 +203,14 @@ public final class ConnectorEndRenderer {
      * @param end
      *            the end feature
      */
-    public void writeInterfaceEnd(final TextOutput output, final Element end) {
+    public void writeInterfaceEnd(final ITextOutput output, final Element end) {
         final String multiplicity = this.endMultiplicity(end);
         if (!multiplicity.isBlank()) {
             this.referenceWriter.writeReferenceText(output, multiplicity, end);
         }
         this.writeEndNameAndTarget(output, end, this.referenceKeyword(end, SysMLTokens.REFERENCE_SUBSETTING_OPERATOR),
                 this.referenceResolver.endpointPath(end));
-        CommentRenderer.writeFollowingNotes(output, this.adapters.trailingComments(end));
+        this.sourceNoteRendererHelper.writeFollowingNotes(output, this.adapters.trailingComments(end));
     }
 
     /**
@@ -235,7 +237,7 @@ public final class ConnectorEndRenderer {
      * Writes the part of an end after its multiplicity: {@code name referenceKeyword path} for a named end, otherwise the
      * bare path. Either part may be absent.
      */
-    private void writeEndNameAndTarget(final TextOutput output, final Element end, final String referenceKeyword,
+    private void writeEndNameAndTarget(final ITextOutput output, final Element end, final String referenceKeyword,
             final String path) {
         final String declaredName = this.referenceResolver.declaredName(end);
         if (!declaredName.isBlank()) {
@@ -257,7 +259,7 @@ public final class ConnectorEndRenderer {
      * @param contextElement
      *            the element the reference is traced to
      */
-    void writeEndpointReference(final TextOutput output, final String reference, final Element contextElement) {
+    void writeEndpointReference(final ITextOutput output, final String reference, final Element contextElement) {
         if (!reference.isBlank()) {
             output.referenceText(reference, () -> this.referenceWriter.referenceOccurrences(contextElement, reference));
         }
