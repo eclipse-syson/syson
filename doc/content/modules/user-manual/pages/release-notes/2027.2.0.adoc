@@ -4,6 +4,10 @@
 
 == New features
 
+* In the textual editor:
+
+** Use completion to insert a `part def`, `requirement def` or `attribute` declaration. Press Tab to move between placeholders.
+
 == Bug fixes
 
 * In export:

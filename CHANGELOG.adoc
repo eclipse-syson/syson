@@ -69,6 +69,8 @@ Lines are one-based, columns are zero-based Unicode code-point offsets, and the 
 
 === New features
 
+- https://github.com/eclipse-syson/syson/issues/2772[#2772] [textual-view] Add completion snippets for `part def`, `requirement def` and `attribute` in the SysML editor.
+
 == v2026.12.0
 
 === Pitches
