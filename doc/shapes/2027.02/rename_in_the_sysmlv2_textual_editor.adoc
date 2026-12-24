@@ -1,0 +1,149 @@
+:author: Yvan Lussaud <yvan.lussaud@obeo.fr>
+:date: 2026-12-24
+:status: proposed
+:consulted:
+:informed:
+:deciders:
+:issue:
+
+= Rename in the SysML v2 textual editor
+
+== Problem
+
+Renaming a SysML v2 declaration by hand can leave references using the old name.
+Searching for matching text can also pick up unrelated symbols that happen to use the same spelling.
+A declaration may have both a `declaredName` and a `declaredShortName`, and a reference may use either.
+
+The textual editor displays a whole model document.
+When a user edits it, the editor keeps a local draft and uses a snapshot to resolve its references and reconcile it with the live model on Save.
+A reference under the caret can point into a different document, which may have its own draft or belong to a read-only library.
+We need to choose which cases Rename should support and when the change should reach the live model.
+
+== Key Result
+
+Users can rename a declaration from the textual editor and understand which name will change, which document is affected, and when the change will be saved.
+Saving preserves the declaration's identity and the targets of existing references.
+
+=== Acceptance Criteria
+
+* The command distinguishes `declaredName` from `declaredShortName` wherever the selected option supports Rename.
+* A successful rename preserves the element identity and its incoming model references.
+* The editor makes the persistence boundary visible. An immediate rename commits on confirmation. A staged rename is undoable in the draft and commits through Save.
+* An unsupported selection, read-only target, stale result, or unsafe rename produces an actionable explanation without losing pending text.
+* A rejected draft save preserves the draft and leaves the live model unchanged.
+
+== Solution Options
+
+Use the following example to compare the interactions. `Powertrain` contains `part def <eng> Engine;` and `Vehicle` contains `part backup : Powertrain::eng;`.
+Renaming `eng` to `mtr` changes the short name. References using `Engine` retain their binding and do not need a spelling change.
+
+*Open Declaration* follows the reference under the caret to its declaration.
+*Show References* starts from a symbol and lists the source locations that refer to it, including uses of either of its declared names.
+Project-wide results also need to define which document versions are searched, especially when drafts are open.
+
+=== 1. Rename a saved declaration immediately from a clean editor
+
+*Interaction.* With no local draft, place the caret on `eng` or `Engine` in the declaration and invoke *Rename in Model*.
+Enter the new name and confirm to save it immediately. The editor reloads the serialized model and reveals the renamed declaration.
+With a draft open, the action is unavailable. Save or discard the draft explicitly before retrying.
+From a reference, navigate to the declaration before invoking Rename.
+
+*Advantages.* This is the smallest implementation. The editor can map a name token in the displayed serialization to an existing element and property, then reuse the model rename and refresh flow.
+Existing model references retain their target, and clean dependent editors can refresh from serialization.
+The saved declaration's element identity and text range can be reused as a navigation destination for *Open Declaration*.
+
+*Drawbacks.* The backend still needs to check that the displayed revision, element, and selected property are current and that the name is safe.
+The user cannot rename a new declaration in a draft or start Rename from a reference.
+Confirmation commits immediately and Undo uses project history, separate from the editor's draft history.
+*Open Declaration* still needs reference bindings, and *Show References* still needs a lookup of incoming reference locations. Neither lookup comes from mapping names in the saved declaration.
+
+=== 2. Stage Rename from a declaration in the current draft
+
+*Interaction.* Place the caret on the declaration name in the current document, including a declaration added in the draft, and invoke *Rename Symbol*.
+The editor updates the declaration and the references that use that name in the same buffer as one undoable edit. Use *Save* to commit the rename with the other local edits.
+
+*Advantages.* Rename fits the existing draft workflow, and the user can rename while editing without switching to a model view.
+Starting from a declaration gives the backend an explicit name property and avoids resolving a reference under the caret to identify the target.
+The search for affected references can be reused for *Show References* within the current draft. It would also need to collect uses of the declaration's other name.
+
+*Drawbacks.* The backend still needs live-buffer parsing and linking to find affected references and detect name capture.
+Users must find the declaration before renaming, even for a reference in the same document. Cross-document references require opening the owning document manually.
+The command does not expose a reference-under-the-caret lookup for *Open Declaration* or search other documents for *Show References*.
+
+=== 3. Rename a local symbol from either its declaration or a reference
+
+*Interaction.* Invoke *Rename Symbol* on a declaration or on any supported reference segment in the current buffer.
+If the declaration is local, the editor stages the rename as in option 2. If the declaration is external, the editor offers *Go to Declaration*. The user can then invoke Rename in that document if it is editable.
+
+*Advantages.* Common same-document refactors can start where the user is working. Navigation across documents is useful on its own and keeps each Save scoped to one draft.
+The *Go to Declaration* step delivers *Open Declaration* for external targets. The same binding data supports local navigation and *Show References* within the draft.
+
+*Drawbacks.* The linker must expose the binding and the name property used by each reference segment, including qualified names and aliases.
+External rename has a second explicit command, and the user must enter the proposed name in the owning editor.
+*Show References* across the project still requires collecting occurrences from other documents.
+
+=== 4. Stage Rename in the owning draft from any resolved occurrence
+
+*Interaction.* Invoke *Rename Symbol* from a declaration or reference. If the target is local, apply targeted edits in the current buffer.
+If the target is external, open its document at the selected name and continue Rename there against the actual buffer, including any existing draft.
+Offer *Go to Declaration* for a read-only target.
+The rename is one undoable draft edit. Save the owning draft to commit it.
+
+*Advantages.* This is the most integrated option within the current single-document Save workflow. It supports both entry points and both name properties, preserves unrelated source text, and keeps validation and conflict handling in the existing Save flow.
+Identity-aware merge preserves incoming model references and lets clean referring documents refresh from the model.
+Resolving a reference and revealing its exact declaration in the owning buffer provide the core of *Open Declaration*, including for read-only targets. The occurrence data can also power *Show References* within each analyzed buffer.
+
+*Drawbacks.* It requires source ranges from the parser, bindings from the linker, stale-response checks, navigation between buffers, and verified rename intent for existing elements during merge.
+The owning editor's Save also commits its other pending edits. A dirty referring editor can continue to display its original spelling until its own draft is saved or discarded.
+*Show References* still needs a project-wide search that accounts for saved documents and available drafts. Rename computes edits only in the owning buffer.
+
+This is the design selected in xref:../../adrs/006_renaming_symbols_in_the_sysmlv2_textual_editor.adoc[ADR-006].
+
+=== 5. Stage Rename by serializing a renamed draft model
+
+*Interaction.* Invoke *Rename Symbol* in the owning editor, review the regenerated buffer, then use *Save* or undo the replacement in one step.
+When starting from an external reference, open the owning editor before applying the replacement.
+
+*Advantages.* The backend renames the selected property on a detached draft model and lets the serializer generate reference spellings. This reduces the need to construct each replacement range.
+The user still controls when the draft reaches the live model.
+Resolving the selected reference provides a target for *Open Declaration* if the editor can locate that declaration in its current buffer.
+
+*Drawbacks.* Whole-buffer serialization can change unrelated formatting and syntax. Round-trip rendering needs verification that both name spellings and reference bindings survive.
+The backend still has to resolve the selected token, validate the regenerated text, and preserve the existing element's identity on Save.
+Serialization produces locations in the regenerated text. *Show References* needs locations in the buffers users currently see, so it would still need source tracing or a parse of those buffers.
+
+=== 6. Preview an external rename before opening the owning editor
+
+*Interaction.* Invoke *Preview Rename* on `Powertrain::eng` in `Vehicle`. Enter `mtr` and review the affected declaration and whether the referring text can still refer to the same element.
+Cancel or continue to `Powertrain`, where Rename is computed against its actual buffer and staged for Save.
+
+*Advantages.* The user can review the impact from the referring document before switching editors.
+A temporary copy of the snapshot resource can support this preview and leave the historical snapshot available to other drafts.
+The preview identifies the external declaration for *Open Declaration* and could show affected reference locations in the documents it analyzes.
+
+*Drawbacks.* The preview needs to remap or re-link references to the copied resource. It can become stale, especially if the owning document has unsaved edits.
+The preview adds an interaction and has to be checked again against the owning buffer. Saving the referring draft still does not commit the external rename.
+Preview results show the impact of a proposed change in a particular snapshot. They are insufficient for *Show References* across current project buffers.
+
+=== 7. Stage an external rename and save both documents together
+
+*Interaction.* Invoke *Rename Symbol* on the external reference and stay in the referring editor.
+Review the change to the owning document as part of the pending draft. Save the local edits and the external rename in one operation, or undo the pending rename before Save.
+
+*Advantages.* The two changes succeed or fail together. The user can review and complete the refactor from the referring editor. Unrelated edits in the owning document's separate draft can remain pending.
+Resolving the external reference and identifying its owning document provides a target for *Open Declaration*.
+
+*Drawbacks.* This changes the editor's Save contract. It requires permission and revision checks for both documents, atomic persistence and rollback, merge diagnostics across documents, and reconciliation with an already open owning draft.
+The editor must clearly show that Save will modify another document.
+Coordinating Save across two documents does not provide exact locations for *Open Declaration* or discover incoming references for *Show References*. Those capabilities still need their own source lookup and search.
+
+== Rabbit Holes
+
+* A spelling can refer to a long name, a short name, an alias, or one segment of a qualified name. Confirm the selected property and validate that the new name does not capture another reference.
+* The live model or either buffer can change while Rename is being computed. Recheck the target and apply edits only to the buffer version used to compute them. Repeat merge checks at Save and keep the draft if a concurrent rename or deletion blocks it.
+
+== No-gos
+
+* Mutating a retained snapshot to stage a rename.
+* Overwriting another document's unsaved buffer with text generated from the snapshot.
+* Treating a semantic rename as a replace-all by spelling.

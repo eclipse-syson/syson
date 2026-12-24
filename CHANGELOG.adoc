@@ -4,6 +4,8 @@
 
 === Pitches
 
+- link:doc/shapes/2027.02/rename_in_the_sysmlv2_textual_editor.adoc[Rename in the SysML v2 textual editor].
+
 === Architectural decision records
 
 === Breaking changes
