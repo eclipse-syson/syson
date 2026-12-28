@@ -67,6 +67,7 @@ Lines are one-based, columns are zero-based Unicode code-point offsets, and the 
 - https://github.com/eclipse-syson/syson/issues/2801[#2801] [textual-view] Add Show in > Textual Editor to diagram elements.
 - https://github.com/eclipse-syson/syson/issues/2846[#2846] [import] Track position of unresolved links.
 - https://github.com/eclipse-syson/syson/issues/2887[#2887] [syson] Open the _Views_ panel by default when opening a SysML project.
+- https://github.com/eclipse-syson/syson/issues/2887[#2887] [syson] Expand the first two levels of the _Views_ panel by default.
 
 === New features
 
