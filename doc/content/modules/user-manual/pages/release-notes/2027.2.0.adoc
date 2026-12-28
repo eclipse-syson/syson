@@ -20,6 +20,10 @@
 
 ** Draft validation underlines the full qualified name when the reference target is missing or incompatible with the reference. Select a problem in _View diagnostics_ to jump to that occurrence and open its message.
 
+* In the workbench:
+
+** The _Views_ panel is now open by default, below the _Explorer_, when you open a project, making it easier to find its representations.
+
 == Technical details
 
 * For technical details on this {product} release, including breaking changes, please refer to the https://github.com/eclipse-syson/syson/blob/main/CHANGELOG.adoc[changelog].

@@ -789,7 +789,7 @@ test.describe('explorer', () => {
     await page.reload();
     await expect(tabIcon).toHaveJSProperty('naturalWidth', 16);
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('Package1');
-    await page.getByTestId('explorer-reveal-selection-button').click();
+    await page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
     await expect(document).toHaveAttribute('data-testid', 'selected');
     await openEditor();
     await expect(page).toHaveURL((url) => url.pathname === new URL(editorUrl).pathname);
@@ -835,7 +835,7 @@ test.describe('explorer', () => {
 
     await page.keyboard.press('ArrowDown');
     await expect(editor.locator('.active-line-number')).toHaveText('2');
-    await page.getByTestId('explorer-reveal-selection-button').click();
+    await page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="view1 [GeneralView]"]')).toHaveAttribute('data-testid', 'selected');
     await expect(explorer.explorerLocator.locator('[data-treeitemkind="siriusComponents://representation?type=TextualView"]')).toHaveCount(1);
   });
@@ -1367,7 +1367,7 @@ test.describe('explorer', () => {
     await page.reload();
     await selectAndReveal();
     await page.keyboard.press('ArrowUp');
-    await page.getByTestId('explorer-reveal-selection-button').click();
+    await page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
     await expect(explorer.explorerLocator.locator('[data-treeitemlabel="Package1"]')).toHaveAttribute('data-testid', 'selected');
   });
 
@@ -1403,7 +1403,7 @@ test.describe('explorer', () => {
       await expect(lines).toContainText('package RenamedRemotely', { timeout: 10000 });
       await expect(lines).not.toContainText('RenamedLocally');
       await expect(activeLine).toHaveText(lineNumber);
-      await page.getByTestId('explorer-reveal-selection-button').click();
+      await page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
       await expect(explorer.explorerLocator.locator('[data-treeitemlabel="view1 [GeneralView]"]')).toHaveAttribute('data-testid', 'selected');
     } finally {
       await other.close();
@@ -1423,13 +1423,13 @@ test.describe('explorer', () => {
     const lines = page.locator('.monaco-editor .view-line').filter({ hasText: 'wheel' });
     await expect(lines).toHaveCount(2);
     await lines.nth(1).click({ position: { x: 12, y: 6 } });
-    await page.getByTestId('explorer-reveal-selection-button').click();
+    await page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
     await expect(explorer.explorerLocator.locator(`[data-treeitemid="${secondWheel}"]`)).toHaveAttribute('data-testid', 'selected');
     await wheels.first().getByTestId('wheel-more').click();
     await page.getByTestId('toolSection-Show in').click();
     await page.getByRole('menuitem', { name: 'Textual Editor', exact: true }).click();
     await page.keyboard.press('End');
-    await page.getByTestId('explorer-reveal-selection-button').click();
+    await page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
     await expect(wheels.first()).toHaveAttribute('data-testid', 'selected');
   });
 
