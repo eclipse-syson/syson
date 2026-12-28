@@ -23,7 +23,7 @@ At the top of the {explorer}, a toolbar provides quick access to essential actio
 
 The _Views_ panel is open by default below the {explorer}.
 It lists the representations of the project, grouped by kind, then by view definition for diagrams.
-Expand the groups and select a representation to open it, without having to look for the element it is attached to in the {explorer}.
+The groups are expanded by default: select a representation to open it, without having to look for the element it is attached to in the {explorer}.
 
 == Selection
 

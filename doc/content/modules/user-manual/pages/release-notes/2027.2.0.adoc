@@ -23,6 +23,7 @@
 * In the workbench:
 
 ** The _Views_ panel is now open by default, below the _Explorer_, when you open a project, making it easier to find its representations.
+Its first two levels are expanded, so the representations are directly visible.
 
 == Technical details
 

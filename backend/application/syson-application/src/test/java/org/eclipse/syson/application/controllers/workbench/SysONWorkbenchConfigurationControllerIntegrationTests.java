@@ -60,5 +60,8 @@ public class SysONWorkbenchConfigurationControllerIntegrationTests extends Abstr
 
         List<String> activeViews = JsonPath.read(result.data(), PANELS_PATH + "[*].views[?(@.isActive==true)].id");
         assertThat(activeViews).containsExactly("explorer", "views-explorer", "details");
+
+        List<Integer> viewsExplorerDefaultExpandedDepth = JsonPath.read(result.data(), PANELS_PATH + "[*].views[?(@.id=='views-explorer')].defaultExpandedDepth");
+        assertThat(viewsExplorerDefaultExpandedDepth).containsExactly(2);
     }
 }

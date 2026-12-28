@@ -21,6 +21,7 @@ import org.eclipse.sirius.components.collaborative.workbenchconfiguration.dto.Wo
 import org.eclipse.sirius.components.collaborative.workbenchconfiguration.dto.WorkbenchMainPanelConfiguration;
 import org.eclipse.sirius.components.collaborative.workbenchconfiguration.dto.WorkbenchSidePanelConfiguration;
 import org.eclipse.sirius.web.application.studio.services.api.IStudioCapableEditingContextPredicate;
+import org.eclipse.sirius.web.application.views.viewsexplorer.dto.ViewsExplorerViewConfiguration;
 import org.springframework.stereotype.Service;
 
 /**
@@ -49,7 +50,7 @@ public class SysONWorkbenchConfigurationProvider implements IWorkbenchConfigurat
                 List.of(
                         new WorkbenchSidePanelConfiguration("left", true, List.of(
                                 new DefaultViewConfiguration("explorer", true),
-                                new DefaultViewConfiguration("views-explorer", true),
+                                new ViewsExplorerViewConfiguration("views-explorer", true, 2),
                                 new DefaultViewConfiguration("validation", false),
                                 new DefaultViewConfiguration("search", false)
                         )),
