@@ -109,7 +109,7 @@ export class PlaywrightExplorer {
   }
 
   async revealGlobalSelection() {
-    await this.page.getByTestId('explorer-reveal-selection-button').click();
+    await this.page.getByTestId('view-explorer').getByTestId('explorer-reveal-selection-button').click();
   }
 
   async showIn(treeItemLabel: string, selectionTargetLabel: string) {

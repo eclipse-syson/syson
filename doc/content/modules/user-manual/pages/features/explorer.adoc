@@ -19,6 +19,12 @@ At the top of the {explorer}, a toolbar provides quick access to essential actio
 * xref:hands-on/how-tos/model-management.adoc#upload-model[Upload a Model]: Allows users to upload and integrate an external model into the project.
 * xref:hands-on/how-tos/explorer.adoc#select[Select element in Explorer]: Selects in the Explorer view what is already selected in the editor.
 
+== Views panel
+
+The _Views_ panel is open by default below the {explorer}.
+It lists the representations of the project, grouped by kind, then by view definition for diagrams.
+Expand the groups and select a representation to open it, without having to look for the element it is attached to in the {explorer}.
+
 == Selection
 
 Users can select any item in the {explorer}:
