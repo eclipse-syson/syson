@@ -10,6 +10,10 @@
 
 ** Exported SysML text now keeps user-defined keywords before `exhibit`, `event` and `message`, so declarations such as `#modes exhibit state typed : Modes;` can be imported again with their metadata.
 
+* In the REST API:
+
+** The `identity` of each change returned for a commit now has the same identifier as the element it describes, so API clients can match changes with elements.
+
 == Improvements
 
 * In diagrams:
