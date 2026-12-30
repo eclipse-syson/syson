@@ -57,6 +57,7 @@ Lines are one-based, columns are zero-based Unicode code-point offsets, and the 
 === Bug fixes
 
 - https://github.com/eclipse-syson/syson/issues/2868[#2868] [export] Preserve user-defined keywords before `exhibit`, `event` and `message` when exporting SysML text.
+- https://github.com/eclipse-syson/syson/issues/2815[#2815] [rest-apis] Allow the createCommit REST API to create elements from changes whose identity does not exist yet, and add new elements without owner to the root `Namespace`.
 
 === Improvements
 
