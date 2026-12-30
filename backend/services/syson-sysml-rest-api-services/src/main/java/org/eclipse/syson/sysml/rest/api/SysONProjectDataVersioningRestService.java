@@ -31,6 +31,7 @@ import org.eclipse.sirius.web.application.project.data.versioning.services.api.I
 import org.eclipse.sirius.web.application.project.data.versioning.services.api.IProjectDataVersioningRestServiceDelegate;
 import org.eclipse.sirius.web.projects.semanticdata.domain.ProjectSemanticData;
 import org.eclipse.sirius.web.projects.semanticdata.domain.services.api.IProjectSemanticDataSearchService;
+import org.eclipse.syson.sysml.Element;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 
@@ -95,7 +96,7 @@ public class SysONProjectDataVersioningRestService implements IProjectDataVersio
                 var changeId = UUID.nameUUIDFromBytes((commitId + elementId).getBytes());
                 Map<String, Object> elementAsMap = this.sysMLv2SerializerConfig.getCustomObjectMapper().convertValue(element, new TypeReference<>() {
                 });
-                var dataVersion = new RestDataVersion(changeId, new RestDataIdentity(UUID.fromString(elementId)), elementAsMap);
+                var dataVersion = new RestDataVersion(changeId, new RestDataIdentity(this.getDataIdentityId(element, elementId)), elementAsMap);
                 dataVersions.add(dataVersion);
             }
         }
@@ -115,7 +116,7 @@ public class SysONProjectDataVersioningRestService implements IProjectDataVersio
                     if (Objects.equals(changeId.toString(), computedChangeId.toString())) {
                         Map<String, Object> elementAsMap = this.sysMLv2SerializerConfig.getCustomObjectMapper().convertValue(element, new TypeReference<>() {
                         });
-                        dataVersion = new RestDataVersion(changeId, new RestDataIdentity(UUID.fromString(elementId)), elementAsMap);
+                        dataVersion = new RestDataVersion(changeId, new RestDataIdentity(this.getDataIdentityId(element, elementId)), elementAsMap);
                         break;
                     }
                 }
@@ -142,6 +143,19 @@ public class SysONProjectDataVersioningRestService implements IProjectDataVersio
     @Override
     public RestBranch deleteBranch(IEditingContext editingContext, UUID branchId) {
         return this.defaultProjectDataVersioningRestService.getBranchById(editingContext, branchId);
+    }
+
+    /**
+     * The specification requires the id of a DataIdentity to be the id of its Data, which is the elementId for a SysML
+     * element. It may be different from the id used internally by Sirius Web to identify the object.
+     */
+    private UUID getDataIdentityId(Object object, String defaultId) {
+        return Optional.of(object)
+                .filter(Element.class::isInstance)
+                .map(Element.class::cast)
+                .map(Element::getElementId)
+                .flatMap(new UUIDParser()::parse)
+                .orElseGet(() -> UUID.fromString(defaultId));
     }
 
     protected Optional<String> getProjectId(String editingContextId) {
