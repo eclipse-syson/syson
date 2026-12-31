@@ -169,6 +169,65 @@ The JSON response:
 ----
 
 
+[TIP]
+====
+Steps 2.1 and 2.2 can be replaced by a single request.
+Instead of leaving `identity` empty, provide the identifier of the new element in `identity`:
+
+* If no element has this identifier, {product} creates the element described by `payload` with this identifier.
+You don't have to repeat it in `payload`.
+* If an element already has this identifier, {product} updates it.
+
+[source, json]
+----
+{
+	"@type": "Commit",
+	"change": [
+		{
+			"@type": "DataVersion",
+			"identity": {
+				"@id": "4d4596e7-27a3-493a-8c6a-de63dddfca2b", // a random ID, used as the @id/elementId of the PartDefinition
+				"@type": "DataIdentity"
+			},
+			"payload": {
+				"@type": "PartDefinition",
+				"declaredName": "MyRESTNewPartDef"
+			}
+		},
+		{
+			"@type": "DataVersion",
+			"identity": {
+				"@id": "8e57348e-338f-4272-9e01-bb896784d849", // another random ID, used as the @id/elementId of the OwningMembership
+				"@type": "DataIdentity"
+			},
+			"payload": {
+				"@type": "OwningMembership",
+				"ownedRelatedElement": [{
+					"@id": "4d4596e7-27a3-493a-8c6a-de63dddfca2b" // the PartDefinition
+				}]
+			}
+		},
+		{
+			"@type": "DataVersion",
+			"identity": {
+				"@id": "b2426313-e795-47e8-a2b2-7e29adb12a56", // Package1 elementId
+				"@type": "DataIdentity"
+			},
+			"payload": {
+				"@type": "Package",
+				"ownedRelationship": [{
+					"@id": "8e57348e-338f-4272-9e01-bb896784d849" // the OwningMembership
+				}]
+			}
+		}
+	]
+}
+----
+
+The `@type` property is required in each `identity`.
+A new element that isn't attached to an owner is added to the root _Namespace_ of the model.
+====
+
 3) Finally and optionally, retrieve the elements one last with */elements* GET request to confirm the new _OwningMembership_ & _PartDefinition_ have been created by the POST requests.
 
 [source, bash]
